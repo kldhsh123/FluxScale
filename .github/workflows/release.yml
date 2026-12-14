@@ -1,0 +1,64 @@
+name: Windows build and release
+on:
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install build tools
+        shell: pwsh
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
+          if ($LASTEXITCODE) { exit 1 }
+          rustup default stable-x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit 1 }
+          choco install nsis -y --no-progress
+      - name: Build and test
+        shell: pwsh
+        run: ./build.ps1 -Test
+      - name: Package Windows x64
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: ./packaging/release.ps1 -Tag "$env:RELEASE_TAG"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FluxScale-windows-x64
+          if-no-files-found: error
+          path: |
+            artifacts/*-Setup.exe
+            artifacts/*-Portable.zip
+            artifacts/*-SHA256SUMS.txt
+  publish:
+    needs: build
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: FluxScale-windows-x64
+          path: assets
+      - name: Verify and attach release assets
+        working-directory: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          sha256sum -c *-SHA256SUMS.txt
+          gh release upload "$RELEASE_TAG" *-Setup.exe *-Portable.zip *-SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber

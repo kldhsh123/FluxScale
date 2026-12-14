@@ -1,0 +1,37 @@
+[package]
+name = "flyhigh-engine"
+description = "FlyHigh Engine: wgpu / WGSL frame generation (FlyHighFG network), native and browser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "flyhigh_engine"
+
+[dependencies]
+flyhigh-options.workspace = true
+wgpu.workspace = true
+pollster.workspace = true
+bytemuck.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+libm.workspace = true
+half.workspace = true
+anyhow.workspace = true
+
+# vulkan_interop.rs: memory and semaphores of another Vulkan device (the version wgpu-hal uses)
+[target.'cfg(all(any(windows, target_os = "linux"), not(target_arch = "wasm32")))'.dependencies]
+ash = "0.38"
+
+# interop.rs: D3D11 shared textures into the Vulkan or the DX12 device (the version wgpu-hal uses)
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_Graphics_Direct3D12"] }
+
+# tests/interop_d3d11.rs makes a D3D11 texture to import
+[dev-dependencies]
+# live resource counts, for the tests that check what a dropped stream leaves behind
+wgpu = { workspace = true, features = ["counters"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"] }

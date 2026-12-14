@@ -1,0 +1,86 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using System.Runtime.InteropServices;
+
+namespace FluxScale;
+
+public sealed partial class MainWindow
+{
+    private void Navigate(object sender,RoutedEventArgs e)
+    {
+        string page=(string)((Button)sender).Tag;
+        Visibility Show(string name)=>page=="all" || page==name ? Visibility.Visible:Visibility.Collapsed;
+        VideoSection.Visibility=Show("video");
+        CameraSection.Visibility=KeysSection.Visibility=Show("input");
+        MonitorSection.Visibility=Show("monitor");
+        AppSection.Visibility=page=="app"?Visibility.Visible:Visibility.Collapsed;
+        Presets.Visibility=Show("video");
+        RenderSection.Visibility=GpuSection.Visibility=page=="video"?Visibility.Collapsed:Visibility.Visible;
+        foreach(var item in Sections.Children.OfType<Button>())
+            item.Style=(Style)Application.Current.Resources[ReferenceEquals(item,sender)?"AccentButtonStyle":"DefaultButtonStyle"];
+        Options.ChangeView(null,0,null,true);
+    }
+
+    private static string StartupFile=>Path.Combine(Environment.GetCommandLineArgs().Contains("--test-profiles") ? ProfileDir : Environment.GetFolderPath(Environment.SpecialFolder.Startup),"FluxScale.lnk");
+    private void LoginChanged(object sender,RoutedEventArgs e)
+    {
+        try
+        {
+            if(Login.IsChecked==true)
+            {
+                dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell",true)!)!;
+                dynamic shortcut=shell.CreateShortcut(StartupFile);
+                shortcut.TargetPath=Environment.ProcessPath!;
+                shortcut.WorkingDirectory=AppContext.BaseDirectory;
+                shortcut.Save();
+            }
+            else File.Delete(StartupFile);
+        }
+        catch(Exception ex){Status.Text=ex.Message;}
+        Login.IsChecked=File.Exists(StartupFile);
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+    private struct NotifyData
+    {
+        public uint Size;
+        public nint Window;
+        public uint Id,Flags,Message;
+        public nint Icon;
+        [MarshalAs(UnmanagedType.ByValTStr,SizeConst=128)] public string Tip;
+        public uint State,Mask;
+        [MarshalAs(UnmanagedType.ByValTStr,SizeConst=256)] public string Info;
+        public uint Version;
+        [MarshalAs(UnmanagedType.ByValTStr,SizeConst=64)] public string Title;
+        public uint InfoFlags;
+        public Guid Guid;
+        public nint Balloon;
+    }
+    [DllImport("shell32.dll",CharSet=CharSet.Unicode)]
+    private static extern bool Shell_NotifyIconW(uint command,ref NotifyData data);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+    private static extern nint LoadImageW(nint module,string path,uint type,int width,int height,uint flags);
+    [DllImport("user32.dll")] private static extern bool DestroyIcon(nint icon);
+    private static string LogoPath=>Path.Combine(AppContext.BaseDirectory,"Assets","FluxScale.ico");
+    private NotifyData tray;
+    private void HideToTray(object sender,RoutedEventArgs e)
+    {
+        tray=new NotifyData{Size=(uint)Marshal.SizeOf<NotifyData>(),Window=WinRT.Interop.WindowNative.GetWindowHandle(this),
+            Id=1,Flags=7,Message=Hotkeys.TrayMessage,Icon=LoadImageW(0,LogoPath,1,0,0,0x50),Tip="FluxScale · "+T("restoreTray"),Info="",Title=""};
+        if(Shell_NotifyIconW(0,ref tray)) AppWindow.Hide();
+        else {RemoveTray(); Status.Text=T("trayError");}
+    }
+    private void RemoveTray()
+    {
+        if(tray.Window!=0)Shell_NotifyIconW(2,ref tray);
+        if(tray.Icon!=0)DestroyIcon(tray.Icon);
+        tray=default;
+    }
+    private void RestoreTray()
+    {
+        if(closed)return;
+        RemoveTray();
+        AppWindow.Show();
+        Activate();
+    }
+}

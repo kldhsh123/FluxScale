@@ -1,0 +1,8 @@
+/.tools/
+/target/
+/artifacts/
+**/bin/
+**/obj/
+.vs/
+*.user
+/flyhigh-engine-main

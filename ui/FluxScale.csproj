@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <ApplicationIcon>Assets\FluxScale.ico</ApplicationIcon>
+    <Authors>kldhsh123</Authors>
+    <Copyright>Copyright © 2026 kldhsh123</Copyright>
+    <RepositoryUrl>https://github.com/kldhsh123/FluxScale</RepositoryUrl>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="Assets\FluxScale.png;Assets\FluxScale.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\LICENSE" Link="LICENSE-FluxScale.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Languages\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+  </ItemGroup>
+  <Target Name="CopyEngine" AfterTargets="Build">
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\target\$(Configuration)\fluxscale-engine.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(MSBuildProjectDirectory)\..\target\$(Configuration)\fluxscale-engine.exe')" />
+  </Target>
+</Project>

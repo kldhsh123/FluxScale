@@ -1,0 +1,46 @@
+param([switch]$Demo,[switch]$Test,[switch]$EngineOnly,[switch]$UIOnly)
+$ErrorActionPreference="Stop"
+Set-Location $PSScriptRoot
+if(!$EngineOnly -or $Demo){ & "$PSScriptRoot\packaging\dxc.ps1" }
+if(Test-Path .tools/cargo/bin/cargo.exe){
+    $env:CARGO_HOME="$pwd\.tools\cargo"
+    $env:RUSTUP_HOME="$pwd\.tools\rustup"
+    $env:Path="$env:CARGO_HOME\bin;$env:Path"
+}
+if(Test-Path .tools/sdk/c){
+    $env:LIB="$pwd\.tools\sdk\c\um\x64;$pwd\.tools\sdk\c\ucrt\x64;$env:LIB"
+}
+if(Test-Path .tools/nuget){
+    $env:DOTNET_CLI_HOME="$pwd\.tools"
+    $env:NUGET_PACKAGES="$pwd\.tools\nuget"
+}
+if(!$UIOnly){
+    if(!(Get-Command link.exe -ErrorAction SilentlyContinue) -and (Test-Path .tools/sdk/c)){
+        $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER="rust-lld.exe"
+        $vs=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+        $lib=Get-Item "$vs\VC\Tools\MSVC\*\lib\onecore\x64" | Select-Object -Last 1
+        $env:LIB="$lib;$env:LIB"
+    }
+    if($env:FLUX_FORMAT -eq "1"){rustfmt --edition 2024 engine/main.rs examples/compare.rs}
+    if($Demo){
+        cargo build --locked --release --example compare
+        if($LASTEXITCODE){exit 1}
+        Copy-Item target/debug/dx*.dll target/release/examples
+        & target/release/examples/compare.exe
+        exit $LASTEXITCODE
+    }
+    if($Test){cargo test --release --locked; if($LASTEXITCODE){exit 1}}
+    cargo build --locked --release
+    if($LASTEXITCODE){exit 1}
+}
+if($EngineOnly -and (Test-Path artifacts/FluxScale-win-x64)){ Copy-Item target/release/fluxscale-engine.exe artifacts/FluxScale-win-x64 -Force }
+if(!$EngineOnly){
+    dotnet build ui -p:RestoreLockedMode=true -c Release -p:Platform=x64 -p:NuGetAudit=false -o artifacts/FluxScale-win-x64
+    if($LASTEXITCODE){exit 1}
+}
+if(!$EngineOnly){
+    Copy-Item LICENSE-Scaling.txt artifacts/FluxScale-win-x64
+    Copy-Item target/debug/dxcompiler.dll, target/debug/dxil.dll, target/debug/LICENSE-dxcompiler.txt, target/debug/LICENSE-dxil.txt artifacts/FluxScale-win-x64
+    Copy-Item vendor/flyhigh/models artifacts/FluxScale-win-x64 -Recurse -Force
+    Copy-Item vendor/flyhigh/NOTICE, vendor/flyhigh/LICENSE artifacts/FluxScale-win-x64
+}

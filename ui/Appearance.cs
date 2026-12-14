@@ -1,0 +1,89 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.UI.Windowing;
+using System.Text.Json;
+
+namespace FluxScale;
+
+public sealed partial class MainWindow
+{
+    private static string AppearancePath=>Path.Combine(ProfileDir,"theme.txt");
+    private static readonly string[] Notices={"LICENSE-FluxScale.txt","NOTICE","LICENSE","models/WEIGHTS_LICENSE.md","LICENSE-Scaling.txt","LICENSE-dxcompiler.txt","LICENSE-dxil.txt"};
+    private void InitAppearance()
+    {
+        var version=typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
+        VersionLabel.Text="v"+version;
+        AboutTitle.Text="FluxScale  "+version;
+        BrandIcon.Source=AboutIcon.Source=new BitmapImage(new Uri("ms-appx:///Assets/FluxScale.png"));
+        if(AppWindowTitleBar.IsCustomizationSupported())
+        {
+            ExtendsContentIntoTitleBar=true;
+            SetTitleBar(FluxTitleBar);
+            AppWindow.TitleBar.PreferredHeightOption=TitleBarHeightOption.Tall;
+            RootLayout.ActualThemeChanged+=(_,_)=>TintTitleBar();
+            RootLayout.Loaded+=(_,_)=>TintTitleBar();
+        }
+        else FluxTitleBar.Visibility=Visibility.Collapsed;
+        LicensePicker.ItemsSource=new[]{"FluxScale · GPL v3","FlyHigh Engine · NOTICE","FlyHigh Engine · Apache 2.0","FlyHighFG · CC BY-NC 4.0","AMD FSR 1 / NVIDIA NIS · MIT","DirectX Shader Compiler","DXIL"};
+        LicensePicker.SelectedIndex=0;
+        try
+        {
+            int theme=0;
+            if(File.Exists(AppearancePath)) int.TryParse(File.ReadAllText(AppearancePath),out theme);
+            else if(File.Exists(Path.Combine(ProfileDir,"default.json")))
+                theme=JsonSerializer.Deserialize<Settings>(File.ReadAllText(Path.Combine(ProfileDir,"default.json")))?.Theme??0;
+            ThemePicker.SelectedIndex=Math.Clamp(theme,0,2);
+        }
+        catch(Exception ex){Status.Text=ex.Message;}
+    }
+
+    private void TintTitleBar()
+    {
+        bool dark=RootLayout.ActualTheme==ElementTheme.Dark;
+        var bar=AppWindow.TitleBar;
+        var ink=dark?Microsoft.UI.Colors.White:Microsoft.UI.Colors.Black;
+        bar.ButtonForegroundColor=ink;
+        bar.ButtonInactiveForegroundColor=Windows.UI.Color.FromArgb(140,ink.R,ink.G,ink.B);
+        bar.ButtonBackgroundColor=bar.ButtonInactiveBackgroundColor=Microsoft.UI.Colors.Transparent;
+        bar.ButtonHoverBackgroundColor=Windows.UI.Color.FromArgb(48,30,185,151);
+        bar.ButtonPressedBackgroundColor=Windows.UI.Color.FromArgb(85,30,185,151);
+        bar.ButtonHoverForegroundColor=bar.ButtonPressedForegroundColor=ink;
+    }
+
+    private void SaveAppearance()
+    {
+        try{
+            Directory.CreateDirectory(ProfileDir);
+            File.WriteAllText(AppearancePath,ThemePicker.SelectedIndex.ToString());
+        }catch(Exception ex){Status.Text=ex.Message;}
+    }
+
+    private void SettingsLanguageChanged(object sender,SelectionChangedEventArgs e)
+    {
+        if(!applying && SettingsLanguage.SelectedIndex>=0)
+            LanguagePicker.SelectedIndex=SettingsLanguage.SelectedIndex;
+    }
+
+    private void ReadLicense(object sender,SelectionChangedEventArgs e)
+    {
+        int index=LicensePicker.SelectedIndex;
+        if(index<0)return;
+        try{LicenseText.Text=File.ReadAllText(Path.Combine(AppContext.BaseDirectory,Notices[index]));}
+        catch(Exception ex){LicenseText.Text=ex.Message;}
+    }
+
+    private void LoadPreset(object sender,RoutedEventArgs e)
+    {
+        var settings=ReadSettings() with {Generate=true,Nearest=false,Sharp=false,Warp=false,Ratio=0};
+        var preset=(string)((Button)sender).Tag;
+        Apply(preset switch {
+            "Competitive"=>settings with {Mode=4,Target=144,Fast=true,Responsive=true,Latency=1,Depth=2,Sync=1,Filter=1,Strength=0},
+            "Balanced"=>settings with {Mode=0,Target=120,Fast=true,Responsive=false,Latency=1,Depth=3,Sync=0,Filter=0,Sharp=true,Strength=75},
+            "Casual"=>settings with {Mode=1,Target=120,Fast=false,Responsive=false,Latency=2,Depth=3,Sync=0,Filter=4,Strength=90},
+            "Video"=>settings with {Mode=0,Target=60,Fast=false,Responsive=false,Latency=3,Depth=3,Sync=0,Filter=3,Strength=0},
+            _=>throw new ArgumentException(nameof(preset))
+        });
+        PresetHint.Text=T("presetApplied",T(preset));
+    }
+}
