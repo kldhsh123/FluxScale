@@ -61,6 +61,6 @@ Install NSIS 3 with the Modern UI 2 files. Start from a fresh checkout for distr
 .\packaging\release.ps1 -Tag v0.1.0
 ```
 
-Use `-PortableOnly` to skip NSIS. The installer is a single executable that installs both processes and their runtime files under the current user's local Programs directory. The portable archive contains one FluxScale folder. The packages are unsigned.
+Use `-PortableOnly` to skip NSIS. The installer is a single executable that installs both processes and their runtime files in a user-selected writable folder, defaulting to `%LOCALAPPDATA%\Programs\FluxScale`. The release script runs `packaging/manifest.ps1` to generate the uninstall file list before compiling the installer. The portable archive contains one FluxScale folder. The packages are unsigned.
 
 For a new release, synchronize the version in `Cargo.toml`, `Cargo.lock` and `ui/FluxScale.csproj`. Publish a GitHub Release from the matching tag, for example `v0.1.0`. The [workflow](.github/workflows/release.yml) builds on Windows and attaches the installer, portable ZIP and SHA-256 checksums to that release. Publishing a prerelease works too. A tag push alone does not trigger publication. Pull requests and manual runs only produce Actions artifacts. The release job needs repository contents write access and a release that accepts asset uploads.

@@ -26,6 +26,7 @@ try{
     } finally {$zip.Dispose()}
 } finally {$stream.Dispose()}
 if(!$PortableOnly){
+    & "$PSScriptRoot\manifest.ps1"
     $compiler=Get-Command makensis.exe -ErrorAction SilentlyContinue
     if(!$compiler){$compiler="${env:ProgramFiles(x86)}\NSIS\makensis.exe"}
     & $compiler /V2 "/DVERSION=$version" packaging/setup.nsi
