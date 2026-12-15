@@ -1,17 +1,29 @@
 <p align="center"><img src="../ui/Assets/FluxScale.png" width="88" alt="FluxScale 标志"></p>
 <h1 align="center">FluxScale</h1>
 <p align="center">Windows 实时插帧与空间超分工具</p>
+
+<p align="center">
+  <a href="https://github.com/kldhsh123/FluxScale/releases"><img src="https://img.shields.io/github/v/release/kldhsh123/FluxScale?style=flat-square&labelColor=57606a&color=0d9488&label=release" alt="Release"></a>
+  <a href="https://github.com/kldhsh123/FluxScale/releases"><img src="https://img.shields.io/github/downloads/kldhsh123/FluxScale/total?style=flat-square&labelColor=57606a&color=0d9488&label=downloads" alt="总下载量"></a>
+  <a href="https://github.com/getflyhigh/flyhigh-engine"><img src="https://img.shields.io/badge/uses-FlyHigh-1c1c1f?style=flat-square&labelColor=57606a&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMi40MiAtNC41Nikgc2NhbGUoMS4wNjk4KSIgZmlsbD0iI0ZGRkZGRiI%2BPHBhdGggZD0iTTkxLjM2IDcuNTFMNi4wMCA4NC4wMEw0OC4wMSA2MS40OFoiLz48cGF0aCBmaWxsLW9wYWNpdHk9Ii40NSIgZD0iTTkyLjY0IDguNDlMNTEuOTkgNjQuNTJMNzAuMDAgOTQuMDBaIi8%2BPC9nPjwvc3ZnPg%3D%3D" alt="Uses FlyHigh"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078d4?style=flat-square&labelColor=57606a" alt="平台：Windows 10/11 x64">
+  <img src="https://img.shields.io/badge/GPU-DirectX%2012-1c1c1f?style=flat-square&labelColor=57606a" alt="GPU：DirectX 12">
+  <a href="../LICENSE"><img src="https://img.shields.io/badge/license-GPL%20v3-1c1c1f?style=flat-square&labelColor=57606a" alt="许可证：GPL v3"></a>
+</p>
+
 <p align="center"><a href="https://github.com/kldhsh123/FluxScale/releases">下载</a> · <a href="../README.md">English</a> · <a href="../CONTRIBUTING.md">本地开发</a></p>
 
 FluxScale 捕获窗口化游戏或视频播放器的画面，在 GPU 上生成中间帧，再输出到可拖动的预览窗口或允许点击穿透的全屏覆盖层。插帧和缩放可以独立使用。WinUI 3 前端通过本地 JSON 消息控制 Rust 引擎。
 
-## 插帧前后对比
+<p align="center"><a href="FluxScale-zh-CN.png"><img src="FluxScale-zh-CN.png" width="680" alt="FluxScale 主界面，展示游戏配置、快速预设、帧生成、超分辨率和输出设置"></a></p>
 
-### 12 FPS 对比 48 FPS
+<h2 align="center">插帧前后对比</h2>
 
-[![左侧为 12 FPS 原片，右侧为 FluxScale 四倍插帧](FluxScale-preview.gif)](FluxScale-12vs48.gif)
+<h3 align="center">12 FPS 对比 48 FPS</h3>
 
-这段视频选自 Rick Astley 的《Never Gonna Give You Up》。
+<p align="center"><a href="FluxScale-12vs48.gif"><img src="FluxScale-preview.gif" width="624" alt="左侧为 12 FPS 原片，右侧为 FluxScale 四倍插帧"></a></p>
+
+<p align="center">这段视频选自 Rick Astley 的《Never Gonna Give You Up》。</p>
 
 ## 快速开始
 

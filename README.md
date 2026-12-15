@@ -1,17 +1,29 @@
 <p align="center"><img src="ui/Assets/FluxScale.png" width="88" alt="FluxScale logo"></p>
 <h1 align="center">FluxScale</h1>
 <p align="center">Real-time frame generation and spatial upscaling for Windows</p>
+
+<p align="center">
+  <a href="https://github.com/kldhsh123/FluxScale/releases"><img src="https://img.shields.io/github/v/release/kldhsh123/FluxScale?style=flat-square&labelColor=57606a&color=0d9488&label=release" alt="Release"></a>
+  <a href="https://github.com/kldhsh123/FluxScale/releases"><img src="https://img.shields.io/github/downloads/kldhsh123/FluxScale/total?style=flat-square&labelColor=57606a&color=0d9488&label=downloads" alt="Downloads"></a>
+  <a href="https://github.com/getflyhigh/flyhigh-engine"><img src="https://img.shields.io/badge/uses-FlyHigh-1c1c1f?style=flat-square&labelColor=57606a&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMi40MiAtNC41Nikgc2NhbGUoMS4wNjk4KSIgZmlsbD0iI0ZGRkZGRiI%2BPHBhdGggZD0iTTkxLjM2IDcuNTFMNi4wMCA4NC4wMEw0OC4wMSA2MS40OFoiLz48cGF0aCBmaWxsLW9wYWNpdHk9Ii40NSIgZD0iTTkyLjY0IDguNDlMNTEuOTkgNjQuNTJMNzAuMDAgOTQuMDBaIi8%2BPC9nPjwvc3ZnPg%3D%3D" alt="Uses FlyHigh"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078d4?style=flat-square&labelColor=57606a" alt="Platform: Windows 10/11 x64">
+  <img src="https://img.shields.io/badge/GPU-DirectX%2012-1c1c1f?style=flat-square&labelColor=57606a" alt="GPU: DirectX 12">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL%20v3-1c1c1f?style=flat-square&labelColor=57606a" alt="License: GPL v3"></a>
+</p>
+
 <p align="center"><a href="https://github.com/kldhsh123/FluxScale/releases">Download</a> · <a href="readme/README.zh-CN.md">简体中文</a> · <a href="CONTRIBUTING.md">Build from source</a></p>
 
 FluxScale captures a windowed game or video player, generates intermediate frames on the GPU and displays the result in a draggable preview or a click-through fullscreen overlay. You can use frame generation and scaling independently. A WinUI 3 interface controls a separate Rust engine via local JSON messages.
 
-## See the difference
+<p align="center"><a href="readme/FluxScale-en-US.png"><img src="readme/FluxScale-en-US.png" width="680" alt="FluxScale with game profiles, quick presets, frame generation, super resolution and output settings"></a></p>
 
-### 12 FPS vs 48 FPS
+<h2 align="center">See the difference</h2>
 
-[![Original 12 FPS on the left, FluxScale 4× on the right](readme/FluxScale-preview.gif)](readme/FluxScale-12vs48.gif)
+<h3 align="center">12 FPS vs 48 FPS</h3>
 
-This clip is from Rick Astley’s *Never Gonna Give You Up*.
+<p align="center"><a href="readme/FluxScale-12vs48.gif"><img src="readme/FluxScale-preview.gif" width="624" alt="Original 12 FPS on the left, FluxScale 4× on the right"></a></p>
+
+<p align="center">This clip is from Rick Astley’s <em>Never Gonna Give You Up</em>.</p>
 
 ## Get started
 
