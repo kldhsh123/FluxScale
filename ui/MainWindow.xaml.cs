@@ -47,7 +47,7 @@ public sealed partial class MainWindow : Window
         bool Warp = false, int Fov = 106, bool ToggleEnabled = false, string ToggleKey = "F8",
         bool PauseEnabled = false, string PauseKey = "F9", int Filter = -1, int Strength = 85, int WarpStrength = 100,
         int Osd = 0,int Corner = 0,int Color = 0,int Font = 18,int Alpha = 75,bool Csv = false,
-        bool OsdEnabled = false, string OsdKey = "F10", int Theme = 0, string? Screen=null,bool AutoStart=false,string? Executable=null,bool Dxgi=false,bool Hdr=false,bool Independent=false,int PointerScale=100,string? ProcessName=null,string? WindowKey=null);
+        bool OsdEnabled = false, string OsdKey = "F10", int Theme = 0, string? Screen=null,bool AutoStart=false,string? Executable=null,bool Dxgi=false,bool Hdr=false,bool Independent=false,int PointerScale=100,string? ProcessName=null,string? WindowKey=null,bool SuperResolutionEnabled=true);
 
     private static readonly string ProfileDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FluxScale",
@@ -138,7 +138,7 @@ public sealed partial class MainWindow : Window
         Warp.IsChecked == true, Integer(Fov,106), ToggleEnabled.IsChecked == true, ToggleKey.Text.Trim(),
         PauseEnabled.IsChecked == true, PauseKey.Text.Trim(),Sharp.SelectedIndex,(int)Strength.Value,(int)WarpStrength.Value,
         Osd.SelectedIndex,Corner.SelectedIndex,TextColor.SelectedIndex,Integer(FontSizeBox,18),(int)Alpha.Value,
-        Csv.IsChecked==true,OsdEnabled.IsChecked==true,OsdKey.Text.Trim(),ThemePicker.SelectedIndex,(ScreenPicker.SelectedItem as ComboBoxItem)?.Tag as string,AutoStart.IsChecked==true,executable,CaptureApi.SelectedIndex==1,HdrOutput.IsChecked==true,CursorCapture.SelectedIndex==2,(int)CursorScale.Value,processName,windowKey);
+        Csv.IsChecked==true,OsdEnabled.IsChecked==true,OsdKey.Text.Trim(),ThemePicker.SelectedIndex,(ScreenPicker.SelectedItem as ComboBoxItem)?.Tag as string,AutoStart.IsChecked==true,executable,CaptureApi.SelectedIndex==1,HdrOutput.IsChecked==true,CursorCapture.SelectedIndex==2,(int)CursorScale.Value,processName,windowKey,SuperResolution.IsOn);
 
     private void PointerChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -152,6 +152,36 @@ public sealed partial class MainWindow : Window
         PointerChanged(sender,e);
         CaptureHelp.Visibility = CursorCapture.IsEnabled ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    private bool updatingScale;
+    private void UpdateScaling()
+    {
+        if (applying || updatingScale || Strength == null || ScaleHint == null) return;
+        bool enabled = SuperResolution.IsOn;
+        QualityMode.IsEnabled = Sharp.IsEnabled = enabled;
+        Strength.IsEnabled = enabled && Sharp.SelectedIndex is 0 or 4 or 5;
+        ScaleHint.Text = T(enabled ? "srHelp" : "srOff");
+        updatingScale = true;
+        QualityMode.SelectedIndex = (Sharp.SelectedIndex, (int)Strength.Value) switch {
+            (4, 60) => 1, (0, 85) => 2, (1, _) => 3, _ => 0
+        };
+        updatingScale = false;
+    }
+
+    private void QualityChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (applying || updatingScale || QualityMode.SelectedIndex < 1) return;
+        updatingScale = true;
+        (Sharp.SelectedIndex, Strength.Value) = QualityMode.SelectedIndex switch {
+            1 => (4, 60d), 2 => (0, 85d), _ => (1, 0d)
+        };
+        updatingScale = false;
+        UpdateScaling();
+    }
+
+    private void ScalingToggled(object sender, RoutedEventArgs e) => UpdateScaling();
+    private void FilterChanged(object sender, SelectionChangedEventArgs e) => UpdateScaling();
+    private void StrengthChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e) => UpdateScaling();
 
     private void OutputChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -174,6 +204,7 @@ public sealed partial class MainWindow : Window
         ShowBinding();
         AutoStart.IsEnabled=Profiles.SelectedIndex>0 && processName.Length>0;
         AutoStart.IsChecked=AutoStart.IsEnabled && s.AutoStart;
+        SuperResolution.IsOn=s.SuperResolutionEnabled;
         Strength.Value=s.Strength;
         WarpStrength.Value=s.WarpStrength;
         Osd.SelectedIndex=Math.Clamp(s.Osd,0,2);
@@ -207,6 +238,7 @@ public sealed partial class MainWindow : Window
         PauseEnabled.IsChecked = s.PauseEnabled;
         PauseKey.Text = s.PauseKey ?? "F9";
         applying = false;
+        UpdateScaling();
         BindKeys();
     }
 
@@ -414,6 +446,7 @@ public sealed partial class MainWindow : Window
         var id = ++sequence;
         var target = (Targets.SelectedItem as ComboBoxItem)?.Tag as JsonElement?;
         var cfg = ReadSettings();
+        if (!cfg.SuperResolutionEnabled) cfg = cfg with { Filter=1, Sharp=false, Nearest=false, Strength=0 };
         if(command=="start") logFile=cfg.Csv ? Path.Combine(LogsDir,$"{DateTime.Now:yyyyMMdd-HHmmss-fff}.csv") : null;
         if (command == "start" && (cfg.Full || cfg.Dxgi) && target.HasValue)
             SetForegroundWindow(nint.Parse(target.Value.GetProperty("hwnd").GetString()!));
@@ -483,6 +516,14 @@ public sealed partial class MainWindow : Window
             "error" => EngineText(data.GetProperty("message").GetString()),
             _ => T("idle")
         };
+        if (state == "running" && data.TryGetProperty("output_scale", out var factor))
+        {
+            int w = data.GetProperty("width").GetInt32(), h = data.GetProperty("height").GetInt32();
+            float k = factor.GetSingle();
+            ResolutionInfo.Text = T("resolutionInfo", w, h, MathF.Round(w*k, MidpointRounding.AwayFromZero),
+                MathF.Round(h*k, MidpointRounding.AwayFromZero), k);
+        }
+        else if (state != "paused") ResolutionInfo.Text = T("resolutionHint");
         if (state == "error") Metrics.Text = "";
         if (state == "running")
             Metrics.Text = T("stats", data.GetProperty("fps"), data.GetProperty("output_fps"), data.GetProperty("generated"), data.GetProperty("skipped"), data.GetProperty("delay_ms"), data.GetProperty("capture_ms"), data.GetProperty("work_ms"), data.GetProperty("pacing_ms"), data.GetProperty("bypassed"), data.GetProperty("queue_ms"), data.GetProperty("copy_ms"), data.GetProperty("surface_ms"), data.GetProperty("surface_per_output_ms"), data.GetProperty("surface_p95_ms"));

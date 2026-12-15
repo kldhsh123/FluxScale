@@ -99,7 +99,7 @@
     </StackPanel>
     <Grid x:Name="VideoSection" ColumnSpacing="14" RowSpacing="14">
      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
      <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
       <StackPanel Spacing="10">
        <TextBlock x:Name="LabelGeneration"  Style="{StaticResource SubtitleTextBlockStyle}"/>
@@ -113,15 +113,31 @@
      <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
       <StackPanel Spacing="10">
        <TextBlock x:Name="LabelScaling"  Style="{StaticResource SubtitleTextBlockStyle}"/>
-       <ComboBox x:Name="Full" SelectionChanged="OutputChanged" HorizontalAlignment="Stretch"/>
-       <ComboBox x:Name="ScreenPicker" HorizontalAlignment="Stretch"/>
-       <ComboBox x:Name="Ratio"  HorizontalAlignment="Stretch"/>
-       <ComboBox x:Name="Sharp"  HorizontalAlignment="Stretch"/>
-       <Slider x:Name="Strength" Minimum="0" Maximum="150" Value="85"/>
-       <CheckBox x:Name="ShowFps" IsChecked="True" />
+       <ToggleSwitch x:Name="SuperResolution" IsOn="True" Toggled="ScalingToggled"/>
+       <ComboBox x:Name="QualityMode" HorizontalAlignment="Stretch" SelectionChanged="QualityChanged"/>
+       <ComboBox x:Name="Sharp" HorizontalAlignment="Stretch" SelectionChanged="FilterChanged"/>
+       <Slider x:Name="Strength" Minimum="0" Maximum="150" Value="85" ValueChanged="StrengthChanged"/>
+       <TextBlock x:Name="ScaleHint" TextWrapping="Wrap" Opacity="0.75"/>
       </StackPanel>
      </Border>
-     <Border x:Name="RenderSection" Grid.Row="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
+     <Border Grid.Row="1" Grid.ColumnSpan="2" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
+      <StackPanel Spacing="10">
+       <TextBlock x:Name="LabelOutput" Style="{StaticResource SubtitleTextBlockStyle}"/>
+       <Grid ColumnSpacing="14">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <StackPanel Spacing="8">
+         <ComboBox x:Name="Full" SelectionChanged="OutputChanged" HorizontalAlignment="Stretch"/>
+         <ComboBox x:Name="ScreenPicker" HorizontalAlignment="Stretch"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="8">
+         <ComboBox x:Name="Ratio" HorizontalAlignment="Stretch"/>
+         <CheckBox x:Name="ShowFps" IsChecked="True"/>
+        </StackPanel>
+       </Grid>
+       <TextBlock x:Name="ResolutionInfo" TextWrapping="Wrap"/>
+      </StackPanel>
+     </Border>
+     <Border x:Name="RenderSection" Grid.Row="2" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
       <StackPanel Spacing="10">
        <TextBlock x:Name="LabelRender"  Style="{StaticResource SubtitleTextBlockStyle}"/>
        <ComboBox x:Name="CaptureApi" HorizontalAlignment="Stretch" SelectionChanged="CaptureChanged"/>
@@ -132,7 +148,7 @@
        <NumberBox x:Name="QueueDepth"  Minimum="1" Maximum="3" Value="3" SpinButtonPlacementMode="Inline"/>
       </StackPanel>
      </Border>
-     <Border x:Name="GpuSection" Grid.Row="1" Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
+     <Border x:Name="GpuSection" Grid.Row="2" Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
       <StackPanel Spacing="10">
        <TextBlock x:Name="LabelGpucursor"  Style="{StaticResource SubtitleTextBlockStyle}"/>
        <ComboBox x:Name="Gpu"  HorizontalAlignment="Stretch"/>

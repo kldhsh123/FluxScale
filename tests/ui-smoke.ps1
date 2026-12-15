@@ -68,7 +68,14 @@ try{
     Check-Choices "Pacing" @($english.uniform,$english.responsive)
     Check-Choices "Full" @($english.fullscreen,$english.preview)
     Check-Choices "Ratio" @($english.fit,$english.one,$english.half,$english.two,$english.integer)
+    Check-Choices "QualityMode" @($english.srBalanced,$english.srCustom,$english.srQuality,$english.srFast)
     Check-Choices "Sharp" @($english.sharp,$english.linear,$english.nearest,$english.lanczos,$english.fsr,$english.nis)
+    $sr=(Find-Control SuperResolution).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+    $sr.Toggle()
+    Wait-Pattern 6
+    if((Find-Control Sharp).Current.IsEnabled -or !(Find-Control Generation).Current.IsEnabled){throw "SR toggle failed"}
+    $sr.Toggle()
+    Wait-Pattern 6
     Check-Choices "CaptureApi" @($english.wgc,$english.desktop)
     Check-Choices "SyncMode" @($english.vsync,$english.nosync,$english.vrr)
     Check-Choices "CursorCapture" @($english.off,$english.cursor,$english.independent)
@@ -86,6 +93,7 @@ try{
     Check-Choices "Pacing" @($chinese.uniform,$chinese.responsive)
     Check-Choices "Full" @($chinese.fullscreen,$chinese.preview)
     Check-Choices "Ratio" @($chinese.fit,$chinese.one,$chinese.half,$chinese.two,$chinese.integer)
+    Check-Choices "QualityMode" @($chinese.srBalanced,$chinese.srCustom,$chinese.srQuality,$chinese.srFast)
     Check-Choices "Sharp" @($chinese.sharp,$chinese.linear,$chinese.nearest,$chinese.lanczos,$chinese.fsr,$chinese.nis)
     Check-Choices "CaptureApi" @($chinese.wgc,$chinese.desktop)
     Check-Choices "SyncMode" @($chinese.vsync,$chinese.nosync,$chinese.vrr)
@@ -189,11 +197,21 @@ try{
     if(!(Get-Content -Raw $file|ConvertFrom-Json).WindowKey){throw "Missing window key"}
     if((Get-Content -Raw $file|ConvertFrom-Json).ProcessName -ne "powershell"){throw "Rebind failed"}
     function Select-Preview {
-        $picker=(Find-Control Full).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
-        $picker.Expand()
-        Wait-Pattern 8
+        $control=Find-Control Full
+        $scroll=$null
+        if($control.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern,[ref]$scroll)){
+            $scroll.ScrollIntoView()
+            Wait-Pattern 10
+        }
+        $picker=$control.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
         $language=if((Find-Control Refresh).Current.Name -eq $english.refresh){$english}else{$chinese}
-        $choice=$root.FindFirst([Windows.Automation.TreeScope]::Descendants,(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$language.preview)))
+        for($retry=0;$retry -lt 8;$retry++){
+            if($picker.Current.ExpandCollapseState -eq 'Collapsed'){$picker.Expand()}
+            Wait-Pattern 10
+            $choice=$root.FindFirst([Windows.Automation.TreeScope]::Descendants,(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$language.preview)))
+            if($choice){break}
+        }
+        if(!$choice){throw "Preview option unavailable"}
         $choice.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
         $picker.Collapse()
         Wait-Pattern 8
@@ -264,6 +282,7 @@ try{
     }
     (Find-Control Status).Current.Name
     $metric
+    if((Find-Control ResolutionInfo).Current.Name -notmatch '[0-9]+.+[0-9]+.+[0-9]+.+[0-9]+'){throw "Missing output size"}
     $engineLog=Join-Path (Split-Path $file) 'Logs\engine.log'
     $trace=Get-Content -Raw $engineLog
     if($trace -notmatch 'capture=WGC' -or $trace -notmatch 'DX12 GPU:' -or $trace -match '"hwnd"'){throw "Engine diagnostics missing or unexpected target data"}

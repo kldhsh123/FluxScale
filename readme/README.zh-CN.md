@@ -46,3 +46,5 @@ FluxScale 捕获窗口化游戏或视频播放器的画面，在 GPU 上生成�
 FluxScale 由 [kldhsh123](https://github.com/kldhsh123) 开发，按 [GPL v3](../LICENSE) 发布。感谢 getflyhigh 的 [FlyHigh Engine](https://github.com/getflyhigh/flyhigh-engine) 提供插帧与帧调度能力。[引擎代码](../vendor/flyhigh/LICENSE) 使用 Apache 2.0。**随附的 FlyHighFG 权重单独采用 [CC BY-NC 4.0](../vendor/flyhigh/models/WEIGHTS_LICENSE.md)，商业使用需要另行授权。** 详见[上游声明](../vendor/flyhigh/NOTICE)。
 
 感谢 [AMD FidelityFX FSR](https://github.com/GPUOpen-Effects/FidelityFX-FSR)、[NVIDIA Image Scaling](https://github.com/NVIDIAGameWorks/NVIDIAImageScaling) 和 [Microsoft DirectX Shader Compiler](https://github.com/microsoft/DirectXShaderCompiler)。相关声明见[缩放算法许可](../LICENSE-Scaling.txt)及程序目录内的许可文件。
+
+友情链接: [LINUX DO](https://linux.do/)  

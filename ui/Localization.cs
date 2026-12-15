@@ -120,6 +120,12 @@ public sealed partial class MainWindow
         Pacing.Header = T("pacing");
         Fast.Content = T("fast");
         LabelScaling.Text = T("scaling");
+        LabelOutput.Text = T("outputSettings");
+        SuperResolution.OnContent = T("srOn");
+        SuperResolution.OffContent = T("off");
+        Choices(QualityMode,"srCustom","srQuality","srBalanced","srFast");
+        QualityMode.Header = T("qualityMode");
+        ResolutionInfo.Text = T("resolutionHint");
         Choices(Full, "preview", "fullscreen");
         Full.Header = T("outputMode");
         Choices(Ratio, "fit", "one", "half", "two","integer");
@@ -206,5 +212,6 @@ public sealed partial class MainWindow
         Menuimport.Text=T("import");
         Menuexport.Text=T("export");
         applying = previousApplying;
+        UpdateScaling();
     }
 }

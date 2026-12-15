@@ -466,20 +466,13 @@ pub fn run(
         filter,
         strength,
     );
+    let output_scale = crate::cursor::fit_scale(config.width as f32, config.height as f32, w as f32, h as f32, ratio);
     let fsr = if filter == 4 {
-        let fit = (config.width as f32 / w as f32).min(config.height as f32 / h as f32);
-        let k = if ratio == -1. && fit >= 1. {
-            fit.floor()
-        } else if ratio > 0. {
-            fit.min(ratio)
-        } else {
-            fit
-        };
         let tmp = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("FSR EASU output"),
             size: wgpu::Extent3d {
-                width: ((w as f32 * k).round() as u32).max(1),
-                height: ((h as f32 * k).round() as u32).max(1),
+                width: ((w as f32 * output_scale).round() as u32).max(1),
+                height: ((h as f32 * output_scale).round() as u32).max(1),
                 depth_or_array_layers: 1,
             },
             mip_level_count: 1,
@@ -812,7 +805,7 @@ pub fn run(
             samples.clear();
 
             let per_output = |ms: f64| (ms * 10. / outputs.max(1) as f64).round() / 10.;
-            *state.lock().unwrap() = json!({"cursor_draws":pointer.as_ref().map(|p|p.borrow().draws),"hdr":hdr,"filter":filter,"pacer":scheduler.as_ref().map(|p|p.stats()),"desktop_merged":cap.desktop_merged,"cross_gpu":cap.cross_gpu(),"capture_api":api,"depth":config.desired_maximum_frame_latency,"surface_p95_ms":p95,"surface_per_output_ms":per_output(surface_ms),"warp_cpu_ms":per_output(warp_cpu.take().as_secs_f64()*1000.),"warped":motion.as_ref().map(|m|m.applied),"surface_ms":mean(surface_ms),"copy_ms":mean(copy_ms),"queue_ms":mean((capture_ms-copy_ms).max(0.)),"capture_ms":mean(capture_ms),"pacing_ms":mean(pacing_ms),"work_ms":mean((delay-capture_ms-pacing_ms).max(0.)),"bypassed":bypassed,"state":"running","width":w,"height":h,"frames":frames,"generated":generated,"fps":fps,"output_fps":output,"delay_ms":(delay*10./count.max(1) as f64).round()/10.,"skipped":skipped+cap.dropped,"gpu":gpu.adapter.get_info().name});
+            *state.lock().unwrap() = json!({"output_scale":output_scale,"cursor_draws":pointer.as_ref().map(|p|p.borrow().draws),"hdr":hdr,"filter":filter,"pacer":scheduler.as_ref().map(|p|p.stats()),"desktop_merged":cap.desktop_merged,"cross_gpu":cap.cross_gpu(),"capture_api":api,"depth":config.desired_maximum_frame_latency,"surface_p95_ms":p95,"surface_per_output_ms":per_output(surface_ms),"warp_cpu_ms":per_output(warp_cpu.take().as_secs_f64()*1000.),"warped":motion.as_ref().map(|m|m.applied),"surface_ms":mean(surface_ms),"copy_ms":mean(copy_ms),"queue_ms":mean((capture_ms-copy_ms).max(0.)),"capture_ms":mean(capture_ms),"pacing_ms":mean(pacing_ms),"work_ms":mean((delay-capture_ms-pacing_ms).max(0.)),"bypassed":bypassed,"state":"running","width":w,"height":h,"frames":frames,"generated":generated,"fps":fps,"output_fps":output,"delay_ms":(delay*10./count.max(1) as f64).round()/10.,"skipped":skipped+cap.dropped,"gpu":gpu.adapter.get_info().name});
             if let Some(o) = &overlay {
                 let labels = labels.lock().unwrap();
                 let lines = [
