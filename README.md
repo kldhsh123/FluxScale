@@ -19,7 +19,7 @@ Use Windows 10 version 2004 or later on x64, a DirectX 12 GPU and an up-to-date 
 
 1. Open [Releases](https://github.com/kldhsh123/FluxScale/releases). Run the **Setup.exe** for a per-user installation, or extract the **Portable.zip** and run **FluxScale.exe** inside the folder. Keep the engine, models and runtime files together.
 2. Start a game in windowed or borderless mode. Refresh the window list and select the game.
-3. Try **Balanced**, **WGC** and **Preview** first. Select **Start**. Compare input and output FPS, then try fullscreen.
+3. Select **Balanced** and **WGC**, then select **Start**. All four presets use **Full screen**. For a separate window, choose **Windowed preview** after applying a preset.
 4. Add a game profile and save your settings. Selecting that profile later looks for the saved program and window. Global shortcuts start disabled.
 
 ## Quick presets

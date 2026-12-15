@@ -113,7 +113,7 @@
      <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
       <StackPanel Spacing="10">
        <TextBlock x:Name="LabelScaling"  Style="{StaticResource SubtitleTextBlockStyle}"/>
-       <ComboBox x:Name="Full"  HorizontalAlignment="Stretch"/>
+       <ComboBox x:Name="Full" SelectionChanged="OutputChanged" HorizontalAlignment="Stretch"/>
        <ComboBox x:Name="ScreenPicker" HorizontalAlignment="Stretch"/>
        <ComboBox x:Name="Ratio"  HorizontalAlignment="Stretch"/>
        <ComboBox x:Name="Sharp"  HorizontalAlignment="Stretch"/>

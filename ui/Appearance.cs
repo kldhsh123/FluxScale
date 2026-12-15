@@ -75,7 +75,7 @@ public sealed partial class MainWindow
 
     private void LoadPreset(object sender,RoutedEventArgs e)
     {
-        var settings=ReadSettings() with {Generate=true,Nearest=false,Sharp=false,Warp=false,Ratio=0};
+        var settings=ReadSettings() with {Full=true,Generate=true,Nearest=false,Sharp=false,Warp=false,Ratio=0};
         var preset=(string)((Button)sender).Tag;
         Apply(preset switch {
             "Competitive"=>settings with {Mode=4,Target=144,Fast=true,Responsive=true,Latency=1,Depth=2,Sync=1,Filter=1,Strength=0},

@@ -40,7 +40,7 @@ public sealed partial class MainWindow : Window
         _ = Execute(LoadWindows);
     }
 
-    private sealed record Settings(bool Generate = true, bool Sharp = true, bool Full = false,
+    private sealed record Settings(bool Generate = true, bool Sharp = true, bool Full = true,
         int Mode = 0, int Target = 120, bool Fast = false, int Ratio = 0,
         int Sync = 0, int Latency = 1, int Depth = 3, int Gpu = 0, bool Clip = false,
         bool Cursor = false, bool Show = true, bool Responsive = false, bool Nearest = false,
@@ -151,6 +151,13 @@ public sealed partial class MainWindow : Window
         HdrOutput.IsEnabled=CursorCapture.IsEnabled;
         PointerChanged(sender,e);
         CaptureHelp.Visibility = CursorCapture.IsEnabled ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OutputChanged(object sender, SelectionChangedEventArgs e)
+    {
+        bool fullscreen = Full.SelectedIndex == 1;
+        ScreenPicker.IsEnabled = Clip.IsEnabled = fullscreen;
+        ShowFps.IsEnabled = !fullscreen;
     }
 
     private void Apply(Settings s)

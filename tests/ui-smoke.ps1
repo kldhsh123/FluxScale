@@ -66,7 +66,7 @@ try{
     }
     Check-Choices "Mode" @($english.fixed2,$english.adaptive,$english.fixed3,$english.fixed4,$english.pacer)
     Check-Choices "Pacing" @($english.uniform,$english.responsive)
-    Check-Choices "Full" @($english.preview,$english.fullscreen)
+    Check-Choices "Full" @($english.fullscreen,$english.preview)
     Check-Choices "Ratio" @($english.fit,$english.one,$english.half,$english.two,$english.integer)
     Check-Choices "Sharp" @($english.sharp,$english.linear,$english.nearest,$english.lanczos,$english.fsr,$english.nis)
     Check-Choices "CaptureApi" @($english.wgc,$english.desktop)
@@ -84,7 +84,7 @@ try{
     Select-Language $chinese "zh-CN"
     Check-Choices "Mode" @($chinese.fixed2,$chinese.adaptive,$chinese.fixed3,$chinese.fixed4,$chinese.pacer)
     Check-Choices "Pacing" @($chinese.uniform,$chinese.responsive)
-    Check-Choices "Full" @($chinese.preview,$chinese.fullscreen)
+    Check-Choices "Full" @($chinese.fullscreen,$chinese.preview)
     Check-Choices "Ratio" @($chinese.fit,$chinese.one,$chinese.half,$chinese.two,$chinese.integer)
     Check-Choices "Sharp" @($chinese.sharp,$chinese.linear,$chinese.nearest,$chinese.lanczos,$chinese.fsr,$chinese.nis)
     Check-Choices "CaptureApi" @($chinese.wgc,$chinese.desktop)
@@ -188,14 +188,27 @@ try{
     Wait-Pattern 10
     if(!(Get-Content -Raw $file|ConvertFrom-Json).WindowKey){throw "Missing window key"}
     if((Get-Content -Raw $file|ConvertFrom-Json).ProcessName -ne "powershell"){throw "Rebind failed"}
+    function Select-Preview {
+        $picker=(Find-Control Full).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+        $picker.Expand()
+        Wait-Pattern 8
+        $language=if((Find-Control Refresh).Current.Name -eq $english.refresh){$english}else{$chinese}
+        $choice=$root.FindFirst([Windows.Automation.TreeScope]::Descendants,(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$language.preview)))
+        $choice.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        $picker.Collapse()
+        Wait-Pattern 8
+        if(!(Find-Control ShowFps).Current.IsEnabled){throw "Preview controls disabled"}
+    }
     foreach($preset in @("Competitive","Casual","Video","Balanced")){
         $before=Get-Content -Raw $file
+        Select-Preview
         (Find-Control ($preset+"Preset")).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
         Wait-Pattern 6
         if((Get-Content -Raw $file) -ne $before){throw "Preset overwrote profile"}
         (Find-Control SaveProfile).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
         Wait-Pattern 6
         $saved=Get-Content -Raw $file|ConvertFrom-Json
+        if(!$saved.Full -or (Find-Control ShowFps).Current.IsEnabled){throw "Fullscreen preset failed: $preset"}
         $actual="$($saved.Mode),$($saved.Filter),$($saved.Latency),$($saved.Responsive)"
         $expected=@{Competitive="4,1,1,True";Casual="1,4,2,False";Video="0,3,3,False";Balanced="0,0,1,False"}[$preset]
         if($actual -ne $expected){throw "Preset mismatch $preset $actual"}
@@ -241,6 +254,7 @@ try{
     foreach($id in @("Full","Sharp")){
         if((Find-Control $id).Current.ControlType -ne [Windows.Automation.ControlType]::ComboBox){throw "missing dropdown"}
     }
+    Select-Preview
     $button=(Find-Control Action).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
     $button.Invoke()
     for($i=0;$i -lt 25;$i++){
