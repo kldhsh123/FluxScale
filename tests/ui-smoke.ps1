@@ -264,6 +264,9 @@ try{
     }
     (Find-Control Status).Current.Name
     $metric
+    $engineLog=Join-Path (Split-Path $file) 'Logs\engine.log'
+    $trace=Get-Content -Raw $engineLog
+    if($trace -notmatch 'capture=WGC' -or $trace -notmatch 'DX12 GPU:' -or $trace -match '"hwnd"'){throw "Engine diagnostics missing or unexpected target data"}
     if($i -ge 25){throw "missing generated frames"}
     Select-Language $chinese "zh-CN"
     Wait-Pattern 55

@@ -242,6 +242,7 @@ pub fn run(
         ..Default::default()
     })?;
     let gpu = engine.gpu();
+    eprintln!("DX12 GPU: {:?}", gpu.adapter.get_info());
     let dxgi = opt["dxgi"] == true;
     let api = if dxgi { "DXGI" } else { "WGC" };
     let hdr = opt["hdr"] == true;

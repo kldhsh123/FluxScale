@@ -101,6 +101,8 @@ public sealed partial class MainWindow
         InputPage.Content=T("inputPage");
         MonitorPage.Content=T("monitorPage");
         AppPage.Content=T("appPage");
+        ErrorLogs.Content=OpenLogs.Content=T("openLogs");
+        ClearLogs.Content=T("clearLogs");
         Login.Content=T("login");
         ToolTipService.SetToolTip(TrayButton,T("tray"));
         Targets.PlaceholderText = T("window");

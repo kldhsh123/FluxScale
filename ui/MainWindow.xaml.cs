@@ -329,6 +329,8 @@ public sealed partial class MainWindow : Window
             if (closed) return;
             timer.Stop();
             running = false;
+            LogEngine(ex.ToString());
+            ErrorLogs.Visibility = Visibility.Visible;
             Status.Text = T("failure", ex.Message);
             Targets.Items.Clear();
             Disconnect();
@@ -354,6 +356,8 @@ public sealed partial class MainWindow : Window
         {
             timer.Stop();
             running = false;
+            LogEngine(ex.ToString());
+            ErrorLogs.Visibility = Visibility.Visible;
             Status.Text = T("failure", ex.Message);
             Targets.Items.Clear();
             Disconnect();
@@ -371,10 +375,10 @@ public sealed partial class MainWindow : Window
             {
                 UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.UTF8, StandardInputEncoding = new UTF8Encoding(false)
+                StandardErrorEncoding = Encoding.UTF8, StandardOutputEncoding = Encoding.UTF8, StandardInputEncoding = new UTF8Encoding(false)
             };
             engine = Process.Start(info) ?? throw new IOException(T("launch"));
-            engine.ErrorDataReceived += (_, e) => Debug.WriteLine(e.Data);
+            engine.ErrorDataReceived += (_, e) => { if (e.Data is { Length: > 0 } line) LogEngine(line); };
             engine.BeginErrorReadLine();
             var ready = await Read(engine);
             if (ready.GetProperty("event").GetString() != "ready" ||
@@ -391,6 +395,7 @@ public sealed partial class MainWindow : Window
             if (pid == Environment.ProcessId) continue;
             Targets.Items.Add(new ComboBoxItem { Content = $"{item.GetProperty("title")}  ·  {pid}", Tag = item });
         }
+        ErrorLogs.Visibility = Visibility.Collapsed;
         Status.Text = T("ready", Targets.Items.Count);
         SelectProgram();
         Metrics.Text = T("hint");
@@ -409,10 +414,10 @@ public sealed partial class MainWindow : Window
         var id = ++sequence;
         var target = (Targets.SelectedItem as ComboBoxItem)?.Tag as JsonElement?;
         var cfg = ReadSettings();
-        if(command=="start") logFile=cfg.Csv ? Path.Combine(Directory.GetParent(ProfileDir)!.FullName,"Logs",$"{DateTime.Now:yyyyMMdd-HHmmss-fff}.csv") : null;
+        if(command=="start") logFile=cfg.Csv ? Path.Combine(LogsDir,$"{DateTime.Now:yyyyMMdd-HHmmss-fff}.csv") : null;
         if (command == "start" && (cfg.Full || cfg.Dxgi) && target.HasValue)
             SetForegroundWindow(nint.Parse(target.Value.GetProperty("hwnd").GetString()!));
-        await p.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new {
+        var request = JsonSerializer.Serialize(new {
             id, command, preview = new[]{T("previewTitle"),T("input"),T("output")}, hwnd = target?.GetProperty("hwnd").GetString(), pid = target?.GetProperty("pid").GetInt32(),
             hdr=cfg.Hdr && !cfg.Dxgi,dxgi=cfg.Dxgi,screen=cfg.Screen,osd=cfg.Osd,corner=cfg.Corner,color=cfg.Color,font=cfg.Font,opacity=cfg.Alpha,
             strength=cfg.Strength/100.0,filter=cfg.Filter,warp_strength=cfg.WarpStrength/100.0,
@@ -422,7 +427,15 @@ public sealed partial class MainWindow : Window
             vrr = cfg.Sync == 2, nosync = cfg.Sync == 1, latency = cfg.Responsive ? 1 : cfg.Latency, queue = cfg.Depth,
             gpu = cfg.Gpu switch { 1 => "high-performance", 2 => "low-power", _ => null },
             independent=cfg.Independent && !cfg.Dxgi,cursor_scale=cfg.PointerScale/100.0,clip = cfg.Clip, cursor = cfg.Cursor, show = cfg.Show
-        }));
+        });
+        if (command == "start")
+        {
+            LogNotice.Text = "";
+            var options = System.Text.Json.Nodes.JsonNode.Parse(request)!.AsObject();
+            foreach (var key in new[] { "hwnd", "pid", "preview" }) options.Remove(key);
+            LogEngine($"capture={(cfg.Dxgi ? "DXGI" : "WGC")} {options.ToJsonString()}");
+        }
+        await p.StandardInput.WriteLineAsync(request);
         var reply = await Read(p);
         if (reply.GetProperty("id").GetInt32() != id) throw new IOException(T("sequence"));
         if (!reply.GetProperty("ok").GetBoolean())
@@ -453,8 +466,11 @@ public sealed partial class MainWindow : Window
 
     private void Display(JsonElement data)
     {
+        if (data.GetProperty("state").GetString() == "error" && !data.Equals(lastState))
+            LogEngine(data.GetRawText());
         lastState=data;
         var state = data.GetProperty("state").GetString();
+        ErrorLogs.Visibility = state == "error" ? Visibility.Visible : Visibility.Collapsed;
         running = state is "starting" or "running" or "paused" or "resuming";
         if (running) timer.Start(); else timer.Stop();
         var manual = state == "paused" && data.TryGetProperty("manual", out var flag) && flag.GetBoolean();
@@ -467,6 +483,7 @@ public sealed partial class MainWindow : Window
             "error" => EngineText(data.GetProperty("message").GetString()),
             _ => T("idle")
         };
+        if (state == "error") Metrics.Text = "";
         if (state == "running")
             Metrics.Text = T("stats", data.GetProperty("fps"), data.GetProperty("output_fps"), data.GetProperty("generated"), data.GetProperty("skipped"), data.GetProperty("delay_ms"), data.GetProperty("capture_ms"), data.GetProperty("work_ms"), data.GetProperty("pacing_ms"), data.GetProperty("bypassed"), data.GetProperty("queue_ms"), data.GetProperty("copy_ms"), data.GetProperty("surface_ms"), data.GetProperty("surface_per_output_ms"), data.GetProperty("surface_p95_ms"));
         if(state=="running") {
