@@ -153,7 +153,7 @@
   "aboutInfo": "Thanks to getflyhigh for FlyHigh Engine (Apache 2.0) and FlyHighFG. Model weights require attribution under CC BY-NC 4.0. Commercial use requires separate permission. Thanks also to AMD FidelityFX FSR 1, NVIDIA Image Scaling, Microsoft DirectX Shader Compiler and DXIL.",
   "queueHelp": "Lower values reduce queueing. Try 2 frames under heavy GPU load.",
   "depthHelp": "Capture and rendering reuse these textures. Start with 3.",
-  "osdHelp": "Shows submission rates and the last 240 submission intervals. Logs are in %LOCALAPPDATA%\\FluxScale\\Logs.",
+  "osdHelp": "Shows submission rates and the last 240 submission intervals. Open the log folder in Settings.",
   "manage": "Manage profiles",
   "exe": "Add from EXE",
   "copy": "Duplicate",

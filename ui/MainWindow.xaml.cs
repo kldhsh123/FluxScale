@@ -21,7 +21,7 @@ public sealed partial class MainWindow : Window
         InitLanguages();
         AppWindow.SetIcon(LogoPath);
         InitAppearance();
-        Login.IsChecked=File.Exists(StartupFile);
+        _ = UpdateStartup();
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1160, 900));
         keys = new Hotkeys(WinRT.Interop.WindowNative.GetWindowHandle(this),
             pause => DispatcherQueue.TryEnqueue(() => Shortcut(pause)));
@@ -50,7 +50,8 @@ public sealed partial class MainWindow : Window
         bool OsdEnabled = false, string OsdKey = "F10", int Theme = 0, string? Screen=null,bool AutoStart=false,string? Executable=null,bool Dxgi=false,bool Hdr=false,bool Independent=false,int PointerScale=100,string? ProcessName=null,string? WindowKey=null,bool SuperResolutionEnabled=true);
 
     private static readonly string ProfileDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FluxScale",
+        Packaged ? Windows.Storage.ApplicationData.Current.LocalFolder.Path :
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FluxScale"),
         Environment.GetCommandLineArgs().Contains("--test-profiles") ? $"Test-{Environment.ProcessId}" : "Profiles");
     private string? gameName,gamePath;
     private string processName="";
@@ -405,7 +406,7 @@ public sealed partial class MainWindow : Window
             Disconnect();
             var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "fluxscale-engine.exe"))
             {
-                UseShellExecute = false, CreateNoWindow = true,
+                WorkingDirectory = AppContext.BaseDirectory, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardErrorEncoding = Encoding.UTF8, StandardOutputEncoding = Encoding.UTF8, StandardInputEncoding = new UTF8Encoding(false)
             };

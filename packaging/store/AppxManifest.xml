@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+ xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+ xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+ xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+ IgnorableNamespaces="uap desktop rescap">
+  <Identity Name="kldhsh123.FluxScale" Publisher="CN=3EBB68B6-8C26-4CD2-8749-D4FD5801EAD0"
+            Version="0.1.0.0" ProcessorArchitecture="x64"/>
+  <Properties>
+    <DisplayName>FluxScale</DisplayName>
+    <PublisherDisplayName>kldhsh123</PublisherDisplayName>
+    <Logo>Store\Logo50.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/>
+    <PackageDependency Name="Microsoft.VCLibs.140.00.UWPDesktop" MinVersion="14.0.30704.0"
+     Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"/>
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-US"/>
+    <Resource Language="zh-CN"/>
+  </Resources>
+  <Applications>
+    <Application Id="FluxScale" Executable="FluxScale.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="FluxScale" Description="FluxScale"
+       BackgroundColor="transparent" Square150x150Logo="Store\Logo150.png" Square44x44Logo="Store\Logo44.png"/>
+      <Extensions>
+        <desktop:Extension Category="windows.startupTask" Executable="FluxScale.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="FluxScaleStartup" Enabled="false" DisplayName="FluxScale"/>
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust"/>
+  </Capabilities>
+</Package>

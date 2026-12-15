@@ -153,7 +153,7 @@
   "aboutInfo": "感谢 getflyhigh 提供 FlyHigh Engine（Apache 2.0）和 FlyHighFG 模型。模型权重按 CC BY-NC 4.0 署名非商业许可提供，商业使用须另行取得授权。感谢 AMD FidelityFX FSR 1、NVIDIA Image Scaling、Microsoft DirectX Shader Compiler 和 DXIL。",
   "queueHelp": "较小的值减少排队。显卡繁忙时可尝试 2 帧。",
   "depthHelp": "共享纹理在捕获和渲染之间轮换，推荐 3。",
-  "osdHelp": "显示提交速率。曲线记录最近 240 次提交间隔。日志位于 %LOCALAPPDATA%\\FluxScale\\Logs。",
+  "osdHelp": "显示提交速率。曲线记录最近 240 次提交间隔。可在软件设置中打开日志目录。",
   "manage": "管理配置",
   "exe": "从 EXE 添加",
   "copy": "复制配置",

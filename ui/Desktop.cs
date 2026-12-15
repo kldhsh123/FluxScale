@@ -1,3 +1,4 @@
+using Windows.ApplicationModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System.Runtime.InteropServices;
@@ -22,8 +23,44 @@ public sealed partial class MainWindow
     }
 
     private static string StartupFile=>Path.Combine(Environment.GetCommandLineArgs().Contains("--test-profiles") ? ProfileDir : Environment.GetFolderPath(Environment.SpecialFolder.Startup),"FluxScale.lnk");
-    private void LoginChanged(object sender,RoutedEventArgs e)
+    [DllImport("kernel32.dll")]
+    private static extern int GetCurrentPackageFullName(ref uint length, nint buffer);
+
+    private static bool HasPackageIdentity()
     {
+        uint length = 0;
+        return GetCurrentPackageFullName(ref length, 0) == 122; // ERROR_INSUFFICIENT_BUFFER
+    }
+
+    private static bool Packaged => HasPackageIdentity();
+    private async Task UpdateStartup(bool? enable = null)
+    {
+        if (!Packaged)
+        {
+            Login.IsChecked = File.Exists(StartupFile);
+            return;
+        }
+        Login.IsEnabled = false;
+        try
+        {
+            var task = await StartupTask.GetAsync("FluxScaleStartup");
+            if (enable == true && task.State == StartupTaskState.Disabled)
+                await task.RequestEnableAsync();
+            else if (enable == false && task.State == StartupTaskState.Enabled)
+                task.Disable();
+            Login.IsChecked = task.State is StartupTaskState.Enabled or StartupTaskState.EnabledByPolicy;
+            Login.IsEnabled = task.State is StartupTaskState.Disabled or StartupTaskState.Enabled;
+        }
+        catch (Exception ex) { Status.Text = ex.Message; }
+    }
+
+    private async void LoginChanged(object sender,RoutedEventArgs e)
+    {
+        if (Packaged)
+        {
+            await UpdateStartup(Login.IsChecked);
+            return;
+        }
         try
         {
             if(Login.IsChecked==true)
