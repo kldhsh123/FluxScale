@@ -485,15 +485,35 @@ public sealed partial class MainWindow : Window
         if(!applying && ThemePicker.SelectedIndex>=0) SaveAppearance();
     }
 
+    private static string CsvField(JsonElement data, string key)
+    {
+        if (key.StartsWith("pacer_", StringComparison.Ordinal))
+        {
+            if (data.TryGetProperty("pacer", out var pacer) && pacer.ValueKind == JsonValueKind.Object
+                && pacer.TryGetProperty(key["pacer_".Length..], out var v))
+                return v.ValueKind == JsonValueKind.Number && key == "pacer_pressure"
+                    ? v.GetDouble().ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
+                    : v.GetRawText();
+            return "";
+        }
+        return data.TryGetProperty(key, out var prop) && prop.ValueKind != JsonValueKind.Null ? prop.GetRawText() : "";
+    }
+
     private void LogSample(JsonElement data)
     {
         if(logFile==null || data.GetProperty("frames").GetInt64()==loggedFrame)return;
         try{
             Directory.CreateDirectory(Path.GetDirectoryName(logFile)!);
-            string[] fields={"frames","generated","fps","output_fps","capture_ms","work_ms","delay_ms","surface_p95_ms","skipped","depth","desktop_merged","cross_gpu"};
+            string[] fields={
+                "frames","generated","fps","output_fps","capture_ms","work_ms","delay_ms","surface_p95_ms",
+                "skipped","depth","desktop_merged","cross_gpu",
+                "queue_ms","copy_ms","pacing_ms","bypassed",
+                "max_dt_ms","max_capture_ms","max_work_ms","max_surface_ms","resets","stutters",
+                "pacer_factor","pacer_dropped","pacer_held","pacer_pressure"
+            };
             using var writer=new StreamWriter(logFile,true);
             if(writer.BaseStream.Length==0)writer.WriteLine("utc,"+string.Join(",",fields));
-            writer.WriteLine(DateTime.UtcNow.ToString("O")+","+string.Join(",",fields.Select(k=>data.GetProperty(k).GetRawText())));
+            writer.WriteLine(DateTime.UtcNow.ToString("O")+","+string.Join(",",fields.Select(k=>CsvField(data,k))));
             loggedFrame=data.GetProperty("frames").GetInt64();
         }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){logFile=null;Status.Text=ex.Message;}
     }

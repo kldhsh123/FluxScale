@@ -530,6 +530,7 @@ pub fn run(
     });
     let overlay = crate::osd::Overlay::new(&engine, config.format, opt);
     let waits = std::cell::RefCell::new(Vec::<Duration>::with_capacity(240));
+    let frame_max_surface = std::cell::Cell::new(0.0_f64);
     let warp_cpu = std::cell::Cell::new(Duration::ZERO);
     let mut frequency = 0;
     unsafe {
@@ -562,7 +563,9 @@ pub fn run(
             | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
             e => anyhow::bail!("engine.surface {e:?}"),
         };
-        waits.borrow_mut().push(acquire.elapsed());
+        let wait = acquire.elapsed();
+        waits.borrow_mut().push(wait);
+        frame_max_surface.set(frame_max_surface.get().max(wait.as_secs_f64() * 1000.));
         let mut corrected = None;
         if let (Some(m), Some((s, shown))) = (motion.as_mut(), stream_frame) {
             let t = Instant::now();
@@ -618,6 +621,13 @@ pub fn run(
     let mut capture_ms = 0.;
     let mut pacing_ms = 0.;
     let mut bypassed = 0usize;
+    let mut max_dt_ms = 0.0_f64;
+    let mut max_capture_ms = 0.0_f64;
+    let mut max_work_ms = 0.0_f64;
+    let mut resets = 0usize;
+    let mut stutters = 0usize;
+    let mut suppressed_stutters = 0usize;
+    let mut last_stutter_log = Instant::now() - Duration::from_secs(1);
     let mut delay: f64 = 0.;
     let mut generated = 0usize;
     let mut start = Instant::now();
@@ -732,6 +742,13 @@ pub fn run(
                 copy_ms = 0.;
                 pacing_ms = 0.;
                 bypassed = 0;
+                max_dt_ms = 0.;
+                max_capture_ms = 0.;
+                max_work_ms = 0.;
+                resets = 0;
+                stutters = 0;
+                suppressed_stutters = 0;
+                frame_max_surface.set(0.);
                 waits.borrow_mut().clear();
                 warp_cpu.take();
                 start = Instant::now();
@@ -753,7 +770,21 @@ pub fn run(
                     Shown::Output(i) => s.output_texture(i),
                 }
                 .clone();
+                frame_max_surface.set(0.);
                 present(&tex, Some((s, shown)), &mut motion)?;
+                let surf_ms = frame_max_surface.take();
+                if surf_ms > 20. {
+                    stutters += 1;
+                    if last_stutter_log.elapsed() >= Duration::from_millis(250) {
+                        eprintln!(
+                            "[stutter] reason=surface frame={frames} surface={surf_ms:.1}ms paced=true suppressed={suppressed_stutters}"
+                        );
+                        suppressed_stutters = 0;
+                        last_stutter_log = Instant::now();
+                    } else {
+                        suppressed_stutters += 1;
+                    }
+                }
                 p.submitted += 1;
                 if let Some(pts) = pts {
                     let mut ticks = 0;
@@ -802,10 +833,14 @@ pub fn run(
             let p95 = samples
                 .get((samples.len() * 95).div_ceil(100).saturating_sub(1))
                 .map_or(0., |d| (d.as_secs_f64() * 10000.).round() / 10.);
+            let max_surface = samples
+                .last()
+                .map_or(0., |d| (d.as_secs_f64() * 10000.).round() / 10.);
             samples.clear();
 
+            let round1 = |ms: f64| (ms * 10.).round() / 10.;
             let per_output = |ms: f64| (ms * 10. / outputs.max(1) as f64).round() / 10.;
-            *state.lock().unwrap() = json!({"output_scale":output_scale,"cursor_draws":pointer.as_ref().map(|p|p.borrow().draws),"hdr":hdr,"filter":filter,"pacer":scheduler.as_ref().map(|p|p.stats()),"desktop_merged":cap.desktop_merged,"cross_gpu":cap.cross_gpu(),"capture_api":api,"depth":config.desired_maximum_frame_latency,"surface_p95_ms":p95,"surface_per_output_ms":per_output(surface_ms),"warp_cpu_ms":per_output(warp_cpu.take().as_secs_f64()*1000.),"warped":motion.as_ref().map(|m|m.applied),"surface_ms":mean(surface_ms),"copy_ms":mean(copy_ms),"queue_ms":mean((capture_ms-copy_ms).max(0.)),"capture_ms":mean(capture_ms),"pacing_ms":mean(pacing_ms),"work_ms":mean((delay-capture_ms-pacing_ms).max(0.)),"bypassed":bypassed,"state":"running","width":w,"height":h,"frames":frames,"generated":generated,"fps":fps,"output_fps":output,"delay_ms":(delay*10./count.max(1) as f64).round()/10.,"skipped":skipped+cap.dropped,"gpu":gpu.adapter.get_info().name});
+            *state.lock().unwrap() = json!({"output_scale":output_scale,"cursor_draws":pointer.as_ref().map(|p|p.borrow().draws),"hdr":hdr,"filter":filter,"pacer":scheduler.as_ref().map(|p|p.stats()),"desktop_merged":cap.desktop_merged,"cross_gpu":cap.cross_gpu(),"capture_api":api,"depth":config.desired_maximum_frame_latency,"surface_p95_ms":p95,"surface_per_output_ms":per_output(surface_ms),"warp_cpu_ms":per_output(warp_cpu.take().as_secs_f64()*1000.),"warped":motion.as_ref().map(|m|m.applied),"surface_ms":mean(surface_ms),"copy_ms":mean(copy_ms),"queue_ms":mean((capture_ms-copy_ms).max(0.)),"capture_ms":mean(capture_ms),"pacing_ms":mean(pacing_ms),"work_ms":mean((delay-capture_ms-pacing_ms).max(0.)),"bypassed":bypassed,"max_dt_ms":round1(max_dt_ms),"max_capture_ms":round1(max_capture_ms),"max_work_ms":round1(max_work_ms),"max_surface_ms":max_surface,"resets":resets,"stutters":stutters,"state":"running","width":w,"height":h,"frames":frames,"generated":generated,"fps":fps,"output_fps":output,"delay_ms":(delay*10./count.max(1) as f64).round()/10.,"skipped":skipped+cap.dropped,"gpu":gpu.adapter.get_info().name});
             if let Some(o) = &overlay {
                 let labels = labels.lock().unwrap();
                 let lines = [
@@ -825,6 +860,11 @@ pub fn run(
             capture_ms = 0.;
             pacing_ms = 0.;
             bypassed = 0;
+            max_dt_ms = 0.;
+            max_capture_ms = 0.;
+            max_work_ms = 0.;
+            resets = 0;
+            stutters = 0;
             previous = frames;
             previous_generated = generated;
             start = Instant::now();
@@ -863,13 +903,66 @@ pub fn run(
             QueryPerformanceCounter(&mut ready)?;
         }
         let age = (ready as f64 * 1000. / frequency as f64 - pts).max(0.);
-        copy_ms += cap.copy_time.as_secs_f64() * 1000.;
+        let copy = cap.copy_time.as_secs_f64() * 1000.;
+        copy_ms += copy;
         capture_ms += age;
+        max_capture_ms = max_capture_ms.max(age);
         let before = generated;
         let mut slept = Duration::ZERO;
         last_accepted = Some(pts);
+        let has_prev = last > 0.;
         let dt = pts - last;
         last = pts;
+        if has_prev {
+            max_dt_ms = max_dt_ms.max(dt.max(0.));
+        }
+        frame_max_surface.set(0.);
+        let mut did_reset = false;
+        let dropped_delta = cap.dropped.saturating_sub(prev_drop);
+        prev_drop = cap.dropped;
+        let mut log_stutter = |work_cost: f64, surf_ms: f64, is_reset: bool| {
+            let mut reasons: [&str; 6] = [""; 6];
+            let mut n = 0;
+            if is_reset {
+                reasons[n] = "reset";
+                n += 1;
+            } else if has_prev && dt > 50. {
+                reasons[n] = "gap";
+                n += 1;
+            }
+            if age > 25. {
+                reasons[n] = "capture";
+                n += 1;
+            }
+            if work_cost > 35. {
+                reasons[n] = "work";
+                n += 1;
+            }
+            if surf_ms > 20. {
+                reasons[n] = "surface";
+                n += 1;
+            }
+            if dropped_delta > 0 {
+                reasons[n] = "drop";
+                n += 1;
+            }
+            if n == 0 {
+                return;
+            }
+            stutters += 1;
+            if is_reset || last_stutter_log.elapsed() >= Duration::from_millis(250) {
+                let reason = reasons[..n].join("+");
+                let dt_val = if has_prev { dt } else { 0. };
+                eprintln!(
+                    "[stutter] reason={reason} frame={frames} dt={dt_val:.1}ms capture={age:.1}ms(queue={:.1}ms,copy={copy:.1}ms) work={work_cost:.1}ms surface={surf_ms:.1}ms dropped={dropped_delta} paced={paced} suppressed={suppressed_stutters}",
+                    (age - copy).max(0.)
+                );
+                suppressed_stutters = 0;
+                last_stutter_log = Instant::now();
+            } else {
+                suppressed_stutters += 1;
+            }
+        };
         if let Some(s) = stream.as_mut() {
             let slot = frames % s.inputs();
             convert.draw(
@@ -882,17 +975,22 @@ pub fn run(
             );
             cap.submitted(&gpu.queue);
             if !(1.0..=150.).contains(&dt) {
+                if has_prev {
+                    resets += 1;
+                    did_reset = true;
+                }
                 s.reset();
                 if let Some(p) = &mut scheduler {
                     p.reset();
                 }
             }
             if let Some(p) = &mut scheduler {
-                let missed = cap.dropped.saturating_sub(prev_drop);
-                prev_drop = cap.dropped;
-                if !p.source(&engine, s, slot, pts, missed as u32)? {
+                if !p.source(&engine, s, slot, pts, dropped_delta as u32)? {
                     bypassed += 1;
                 }
+                let work_cost = now.elapsed().as_secs_f64() * 1000.;
+                max_work_ms = max_work_ms.max(work_cost);
+                log_stutter(work_cost, frame_max_surface.take(), did_reset);
                 frames += 1;
                 continue;
             }
@@ -961,6 +1059,8 @@ pub fn run(
         pacing_ms += slept.as_secs_f64() * 1000.;
         // Only charge actual generated work. A bypass must never extend its own cooldown.
         let cost = now.elapsed().saturating_sub(slept).as_secs_f64() * 1000.;
+        max_work_ms = max_work_ms.max(cost);
+        log_stutter(cost, frame_max_surface.take(), did_reset);
         if adaptive && generated > before {
             if cost > dt.clamp(8., 50.) {
                 budget_factor = ((generated - before) as usize).max(2);
