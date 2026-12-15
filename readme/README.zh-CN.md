@@ -7,11 +7,11 @@ FluxScale 捕获窗口化游戏或视频播放器的画面，在 GPU 上生成�
 
 ## 插帧前后对比
 
-![左边保持原帧，右边插入 FlyHigh 实际生成的中间帧，两侧同步正常速度播放](comparison.gif)
+### 12 FPS 对比 48 FPS
 
-观察前轮经过路面标线时的位置。**左侧**是 12 FPS 原始序列，**右侧**在相邻原帧间插入三帧，形成 48 FPS 序列。两边以正常速度同步播放。
+[![左侧为 12 FPS 原片，右侧为 FluxScale 四倍插帧](FluxScale-preview.gif)](FluxScale-12vs48.gif)
 
-演示使用原创合成场景，通过与 FluxScale 相同的 FlyHigh Stream 接口离线处理。GIF 包含 48 张原帧和 144 张 GPU 实际生成的中间帧，边缘可能出现插值伪影。实际游戏帧率受 GPU 余量、输入节奏和显示器刷新率影响。[复现演示](../CONTRIBUTING.md#reproduce-the-comparison)
+这段视频选自 Rick Astley 的《Never Gonna Give You Up》。
 
 ## 快速开始
 

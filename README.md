@@ -7,11 +7,11 @@ FluxScale captures a windowed game or video player, generates intermediate frame
 
 ## See the difference
 
-![The same car at normal speed. The left view holds each source frame while the right view inserts three FlyHigh-generated frames.](readme/comparison.gif)
+### 12 FPS vs 48 FPS
 
-Watch the front wheel as the car crosses the road markings. **Left** holds the 12 FPS input. **Right** inserts three GPU-generated frames between each pair for a 48 FPS sequence. Both sides play at normal speed.
+[![Original 12 FPS on the left, FluxScale 4× on the right](readme/FluxScale-preview.gif)](readme/FluxScale-12vs48.gif)
 
-This is an original synthetic scene processed offline through the same FlyHigh Stream API used by FluxScale. The GIF contains 48 source frames and 144 generated frames. It illustrates interpolation quality, including possible edge artifacts. Live performance depends on GPU headroom, source cadence and display refresh rate. [Reproduce the GIF](CONTRIBUTING.md#reproduce-the-comparison).
+This clip is from Rick Astley’s *Never Gonna Give You Up*.
 
 ## Get started
 
