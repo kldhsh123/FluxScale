@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+### Fixed
+
+- Fixed black generated frames when fast rendering and precise motion estimation were used together at certain window sizes, including 1920 × 1032, 1680 × 1050, 1536 × 864 and 2560 × 1552.
+- Updated FlyHigh Engine to [0.23.1](https://github.com/getflyhigh/flyhigh-engine/commit/f7c9dc143ab5818ec133cb71072299cc89d38599). The downscaling shader now uses consistent row bounds. Added a GPU regression test covering 26 padded frame heights.
+
 ## 0.2.0
 
 ### Frame generation and image quality

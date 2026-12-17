@@ -5,7 +5,7 @@
  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
  IgnorableNamespaces="uap desktop rescap">
   <Identity Name="kldhsh123.FluxScale" Publisher="CN=3EBB68B6-8C26-4CD2-8749-D4FD5801EAD0"
-            Version="0.2.0.0" ProcessorArchitecture="x64"/>
+            Version="0.2.1.0" ProcessorArchitecture="x64"/>
   <Properties>
     <DisplayName>FluxScale</DisplayName>
     <PublisherDisplayName>kldhsh123</PublisherDisplayName>
