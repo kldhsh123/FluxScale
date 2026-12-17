@@ -11,9 +11,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL%20v3-1c1c1f?style=flat-square&labelColor=57606a" alt="License: GPL v3"></a>
 </p>
 
-<p align="center"><a href="https://github.com/kldhsh123/FluxScale/releases">Download</a> · <a href="readme/README.zh-CN.md">简体中文</a> · <a href="CONTRIBUTING.md">Build from source</a></p>
+<p align="center"><a href="https://github.com/kldhsh123/FluxScale/releases">Download</a> · <a href="readme/README.zh-CN.md">简体中文</a> · <a href="CONTRIBUTING.md">Build from source</a> · <a href="https://discord.gg/CKrvgCyK4y">Discord</a> · <a href="https://qm.qq.com/cgi-bin/qm/qr?k=7rvmrvR100Is9aAp0ZsjmfiG7e0Cv6ZB&amp;jump_from=webapi&amp;authKey=mEN/epjvPHcT+Sb61/XO0Mi5egs2xJBhZm9Wm5MmgEWrpNa0ZOY3fzUf+pvqfijD">QQ Group: 330316577</a></p>
 
-FluxScale brings real-time GPU frame generation and spatial upscaling to any windowed game, video, or app on Windows—with low-latency mouse responsiveness, independent scaling, and a clean fullscreen overlay.
+FluxScale brings real-time GPU frame generation and spatial upscaling to any windowed game, video, or app on Windows—with low-latency pacing, independent scaling, and a clean fullscreen overlay.
 
 <p align="center"><a href="readme/FluxScale-en-US.png"><img src="readme/FluxScale-en-US.png" width="680" alt="FluxScale with game profiles, quick presets, frame generation, super resolution and output settings"></a></p>
 
@@ -55,7 +55,7 @@ Frame generation can add latency. Output FPS counts submissions to the swap chai
 
 ## Development and credits
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, testing and release packaging. [Report an issue](https://github.com/kldhsh123/FluxScale/issues) with your GPU, Windows version, capture method and reproduction steps.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, testing and release packaging. [Report an issue](https://github.com/kldhsh123/FluxScale/issues) with your GPU, Windows version, capture method and reproduction steps, or join the community on [Discord](https://discord.gg/CKrvgCyK4y) and [QQ Group (330316577)](https://qm.qq.com/cgi-bin/qm/qr?k=7rvmrvR100Is9aAp0ZsjmfiG7e0Cv6ZB&jump_from=webapi&authKey=mEN/epjvPHcT+Sb61/XO0Mi5egs2xJBhZm9Wm5MmgEWrpNa0ZOY3fzUf+pvqfijD).
 
 FluxScale by [kldhsh123](https://github.com/kldhsh123) is distributed under [GPL v3](LICENSE). Thanks to [FlyHigh Engine](https://github.com/getflyhigh/flyhigh-engine) by getflyhigh for frame generation and pacing. The [engine code](vendor/flyhigh/LICENSE) uses Apache 2.0. **The bundled FlyHighFG, FlyHighFG2 and FlyHighFG2s weights are licensed separately under [CC BY-NC 4.0](vendor/flyhigh/models/WEIGHTS_LICENSE.md). Commercial use of those weights requires separate permission.** See the [upstream notice](vendor/flyhigh/NOTICE).
 
