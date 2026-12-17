@@ -20,6 +20,9 @@ $assembly = [IO.File]::ReadAllBytes("$source\FluxScale.dll")
 if ([Text.Encoding]::ASCII.GetString($assembly).Contains('FindRelease') -or [Text.Encoding]::Unicode.GetString($assembly).Contains('api.github.com/repos/kldhsh123/FluxScale')) {
     throw 'Unexpected desktop updater in Store build'
 }
+if (![Text.Encoding]::ASCII.GetString($assembly).Contains('CheckStoreUpdates')) {
+    throw 'Missing Microsoft Store updater in Store build'
+}
 $dest = "$root\artifacts\FluxScale-$version-x64.msix"
 foreach ($name in 'FluxScale.exe','FluxScale.dll','fluxscale-engine.exe','models\WEIGHTS_LICENSE.md','dxil.dll','dxcompiler.dll','LICENSE-FluxScale.txt','LICENSE-Scaling.txt','NOTICE','LICENSE') {
     if (!(Test-Path "$source\$name")) { throw "Missing $name. Run build.ps1 first." }
@@ -28,7 +31,7 @@ foreach ($name in 'FluxScale.exe','FluxScale.dll','fluxscale-engine.exe','models
 $work = New-Item -ItemType Directory -Path "$root\artifacts\msix-$([guid]::NewGuid())"
 try {
     # Filter standalone updater strings in the temporary package mapping only.
-    $updateKeys = 'releaseTitle','autoUpdate','checkUpdate','getUpdate','skipUpdate','storeUpdates','ignored','checking','invalidRelease','upToDate','available','noInstaller','updateFailure','downloading','badHash','verified'
+    $updateKeys = 'autoUpdate','getUpdate','skipUpdate','ignored','invalidRelease','available','noInstaller','downloading','badHash','verified'
     $manifest.Save("$work\AppxManifest.xml")
     $map = @('[Files]', """$work\AppxManifest.xml"" ""AppxManifest.xml""")
     $map += Get-ChildItem $source -Recurse -File -Exclude *.pdb | ForEach-Object {

@@ -21,6 +21,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Releases.cs" Condition="'$(StoreBuild)' == 'true'" />
+    <Compile Remove="StoreUpdates.cs" Condition="'$(StoreBuild)' != 'true'" />
     <Content Include="Assets\FluxScale.png;Assets\FluxScale.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\LICENSE" Link="LICENSE-FluxScale.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Languages\*.json" CopyToOutputDirectory="PreserveNewest" />
