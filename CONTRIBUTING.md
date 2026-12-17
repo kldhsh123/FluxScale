@@ -66,14 +66,16 @@ Open a focused pull request explaining what changed, why, and which checks you r
 
 Install NSIS 3 with the Modern UI 2 files. Start from a fresh checkout for distribution.
 
+For a new release, run `py packaging/version.py` with Python 3.9+ to increment the patch version. Pass `minor`, `major` or a specific version such as `0.3.0`. Append `--dry-run` to preview the Rust, WinUI and Store manifest changes. Update `CHANGELOG.md` separately.
+
 ```powershell
 .\build.ps1 -Test
-.\packaging\release.ps1 -Tag v0.1.0
+.\packaging\release.ps1
 ```
 
 Use `-PortableOnly` to skip NSIS. The installer is a single executable that installs both processes and their runtime files in a user-selected writable folder, defaulting to `%LOCALAPPDATA%\Programs\FluxScale`. The release script runs `packaging/manifest.ps1` to generate the uninstall file list before compiling the installer. The portable archive contains one FluxScale folder. The packages are unsigned.
 
-For a new release, synchronize the version in `Cargo.toml`, `Cargo.lock` and `ui/FluxScale.csproj`. Publish a GitHub Release from the matching tag, for example `v0.1.0`. The [workflow](.github/workflows/release.yml) builds on Windows and attaches the installer, portable ZIP and SHA-256 checksums to that release. Publishing a prerelease works too. A tag push alone does not trigger publication. Pull requests and manual runs only produce Actions artifacts. The release job needs repository contents write access and a release that accepts asset uploads.
+Publish a GitHub Release from the matching tag, for example `v0.3.0`. The [workflow](.github/workflows/release.yml) builds on Windows and attaches the installer, portable ZIP and SHA-256 checksums to that release. Publishing a prerelease works too. A tag push alone does not trigger publication. Pull requests and manual runs only produce Actions artifacts. The release job needs repository contents write access and a release that accepts asset uploads.
 
 ### Runtime verification
 
