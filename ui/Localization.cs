@@ -195,6 +195,12 @@ public sealed partial class MainWindow
         SettingsLanguage.SelectedIndex=LanguagePicker.SelectedIndex;
         WindowLabel.Text=T("sourceWindow");
         Personalization.Text=T("personal");
+        CommunityTitle.Text=T("communityTitle");
+        CommunityHint.Text=T("communityHint");
+        JoinDiscord.Content=T("joinDiscord");
+        JoinQqGroup.Content=T("joinQqGroup");
+        CopyQqGroup.Content=T("copyQqGroup");
+        ReportIssue.Content=T("reportIssue");
         ThanksTitle.Text=T("thanks");
         AuthorLine.Text=T("author");
         Rights.Text=T("rights");

@@ -1,4 +1,6 @@
 using Windows.ApplicationModel;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System.Runtime.InteropServices;
@@ -115,5 +117,47 @@ public sealed partial class MainWindow
         RemoveTray();
         AppWindow.Show();
         Activate();
+    }
+
+    private const string QqGroupNumber = "330316577";
+    private async void OpenCommunityLink(object sender, RoutedEventArgs e)
+    {
+        var url = ((sender as FrameworkElement)?.Tag as string) switch
+        {
+            "discord" => "https://discord.gg/CKrvgCyK4y",
+            "qq" => "https://qm.qq.com/cgi-bin/qm/qr?k=7rvmrvR100Is9aAp0ZsjmfiG7e0Cv6ZB&jump_from=webapi&authKey=mEN/epjvPHcT+Sb61/XO0Mi5egs2xJBhZm9Wm5MmgEWrpNa0ZOY3fzUf+pvqfijD",
+            "issues" => "https://github.com/kldhsh123/FluxScale/issues",
+            _ => null
+        };
+        if (url == null) return;
+        try
+        {
+            CommunityStatus.Visibility = Visibility.Collapsed;
+            CommunityStatus.Text = "";
+            await Launcher.LaunchUriAsync(new Uri(url));
+        }
+        catch (Exception ex) when (!closed)
+        {
+            CommunityStatus.Text = ex.Message;
+            CommunityStatus.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void CopyQqGroup_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var package = new DataPackage();
+            package.SetText(QqGroupNumber);
+            Clipboard.SetContent(package);
+            Clipboard.Flush();
+            CommunityStatus.Text = T("qqGroupCopied", QqGroupNumber);
+            CommunityStatus.Visibility = Visibility.Visible;
+        }
+        catch (Exception ex)
+        {
+            CommunityStatus.Text = ex.Message;
+            CommunityStatus.Visibility = Visibility.Visible;
+        }
     }
 }

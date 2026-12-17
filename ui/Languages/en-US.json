@@ -406,5 +406,12 @@
   "timeChart": "Interval / delay ms",
   "loadChart": "GPU / generation %",
   "chartHint": "Start output for a 60-second chart",
-  "chartRange": "60 s · blue first, orange second · range 0–{0} · {1} samples"
+  "chartRange": "60 s · blue first, orange second · range 0–{0} · {1} samples",
+  "communityTitle": "Community & feedback",
+  "communityHint": "Join the community for tips, testing and updates, or report issues on GitHub.",
+  "joinDiscord": "Discord",
+  "joinQqGroup": "QQ Group: 330316577",
+  "copyQqGroup": "Copy QQ group ID",
+  "reportIssue": "Report an issue",
+  "qqGroupCopied": "Copied QQ group ID: {0}"
 }

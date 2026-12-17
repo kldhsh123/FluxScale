@@ -406,5 +406,12 @@
   "timeChart": "提交间隔 / 延迟 ms",
   "loadChart": "GPU / 插帧成功率 %",
   "chartHint": "运行后显示最近 60 秒曲线",
-  "chartRange": "最近 60 秒 · 蓝色为前项，橙色为后项 · 纵轴 0–{0} · {1} 个样本"
+  "chartRange": "最近 60 秒 · 蓝色为前项，橙色为后项 · 纵轴 0–{0} · {1} 个样本",
+  "communityTitle": "社区与反馈",
+  "communityHint": "欢迎加入社区交流使用技巧、参与测试，或在 GitHub 提交问题反馈。",
+  "joinDiscord": "Discord",
+  "joinQqGroup": "QQ 群：330316577",
+  "copyQqGroup": "复制 QQ 群号",
+  "reportIssue": "问题反馈",
+  "qqGroupCopied": "已复制 QQ 群号：{0}"
 }
