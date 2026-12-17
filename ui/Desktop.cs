@@ -9,14 +9,11 @@ public sealed partial class MainWindow
 {
     private void Navigate(object sender,RoutedEventArgs e)
     {
-        string page=(string)((Button)sender).Tag;
-        Visibility Show(string name)=>page=="all" || page==name ? Visibility.Visible:Visibility.Collapsed;
-        VideoSection.Visibility=Show("video");
-        CameraSection.Visibility=KeysSection.Visibility=Show("input");
-        MonitorSection.Visibility=Show("monitor");
-        AppSection.Visibility=page=="app"?Visibility.Visible:Visibility.Collapsed;
-        Presets.Visibility=Show("video");
-        RenderSection.Visibility=GpuSection.Visibility=page=="video"?Visibility.Collapsed:Visibility.Visible;
+        var button = (Button)sender;
+        string page = (string)button.Tag;
+        GameOptions.Visibility = page == "all" ? Visibility.Visible : Visibility.Collapsed;
+        LabSection.Visibility=page=="lab"?Visibility.Visible:Visibility.Collapsed;
+        AppSection.Visibility = page == "app" ? Visibility.Visible : Visibility.Collapsed;
         foreach(var item in Sections.Children.OfType<Button>())
             item.Style=(Style)Application.Current.Resources[ReferenceEquals(item,sender)?"AccentButtonStyle":"DefaultButtonStyle"];
         Options.ChangeView(null,0,null,true);

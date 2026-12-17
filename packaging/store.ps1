@@ -13,19 +13,34 @@ $version = ([xml](Get-Content "$root\ui\FluxScale.csproj" -Raw)).Project.Propert
 if ($version -notmatch '^(\d+\.\d+\.\d+)(?:-[\w.-]+)?$') { throw 'Invalid version' }
 $manifest = [xml](Get-Content "$PSScriptRoot\store\AppxManifest.xml" -Raw)
 $manifest.Package.Identity.Version = "$($Matches[1]).0"
-$source = "$root\artifacts\FluxScale-win-x64"
+& "$root\build.ps1" -UIOnly -StoreBuild
+if ($LASTEXITCODE) { throw 'Store UI build failed' }
+$source = "$root\artifacts\FluxScale-store-x64"
+$assembly = [IO.File]::ReadAllBytes("$source\FluxScale.dll")
+if ([Text.Encoding]::ASCII.GetString($assembly).Contains('FindRelease') -or [Text.Encoding]::Unicode.GetString($assembly).Contains('api.github.com/repos/kldhsh123/FluxScale')) {
+    throw 'Unexpected desktop updater in Store build'
+}
 $dest = "$root\artifacts\FluxScale-$version-x64.msix"
 foreach ($name in 'FluxScale.exe','FluxScale.dll','fluxscale-engine.exe','models\WEIGHTS_LICENSE.md','dxil.dll','dxcompiler.dll','LICENSE-FluxScale.txt','LICENSE-Scaling.txt','NOTICE','LICENSE') {
     if (!(Test-Path "$source\$name")) { throw "Missing $name. Run build.ps1 first." }
 }
-if ((Get-FileHash "$source\models\flyhighfg.bin").Hash -ne '7580818cad626fb862fbb16f883fd20f9fc1abaa36b866d182f2e70085738de6') { throw 'Model checksum mismatch' }
+& "$PSScriptRoot/models.ps1" -Root "$source/models"
 $work = New-Item -ItemType Directory -Path "$root\artifacts\msix-$([guid]::NewGuid())"
 try {
+    # Filter standalone updater strings in the temporary package mapping only.
+    $updateKeys = 'releaseTitle','autoUpdate','checkUpdate','getUpdate','skipUpdate','storeUpdates','ignored','checking','invalidRelease','upToDate','available','noInstaller','updateFailure','downloading','badHash','verified'
     $manifest.Save("$work\AppxManifest.xml")
     $map = @('[Files]', """$work\AppxManifest.xml"" ""AppxManifest.xml""")
     $map += Get-ChildItem $source -Recurse -File -Exclude *.pdb | ForEach-Object {
         $relative = $_.FullName.Substring($source.Length+1)
-        """$($_.FullName)"" ""$relative"""
+        $payload = $_.FullName
+        if ($relative -like 'Languages\*.json') {
+            $strings = Get-Content -LiteralPath $payload -Raw -Encoding UTF8 | ConvertFrom-Json
+            foreach ($key in $updateKeys) { $strings.PSObject.Properties.Remove($key) }
+            $payload = Join-Path $work $_.Name
+            [IO.File]::WriteAllText($payload, ($strings | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
+        }
+        """$payload"" ""$relative"""
     }
     $map += Get-ChildItem "$PSScriptRoot\store\Logo*.png" | ForEach-Object {
         """$($_.FullName)"" ""Store\$($_.Name)"""

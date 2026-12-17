@@ -1,3 +1,4 @@
+param([switch]$LiveTest,[string]$BuildFolder="FluxScale-win-x64")
 $ErrorActionPreference="Stop"
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Windows.Forms
@@ -12,7 +13,7 @@ function Wait-Pattern($count){
         Start-Sleep -Milliseconds 30
     }
 }
-$p=Start-Process .\artifacts\FluxScale-win-x64\FluxScale.exe -ArgumentList "--test-profiles" -PassThru
+$p=Start-Process ".\artifacts\$BuildFolder\FluxScale.exe" -ArgumentList "--test-profiles" -PassThru
 try{
     for($attempt=0;$attempt -lt 60;$attempt++){
         Wait-Pattern 10
@@ -25,17 +26,24 @@ try{
     $root=[Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
     function Find-Control($id){
         $cond=New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::AutomationIdProperty,$id)
+        if($id -in @("Metrics","ResolutionInfo","LiveData")){
+            return $debugRoot.FindFirst([Windows.Automation.TreeScope]::Descendants,$cond)
+        }
         $root.FindFirst([Windows.Automation.TreeScope]::Descendants,$cond)
     }
-    $langs="$pwd\artifacts\FluxScale-win-x64\Languages"
+    $langs="$pwd\artifacts\$BuildFolder\Languages"
     $english=Get-Content "$langs\en-US.json" -Raw -Encoding UTF8|ConvertFrom-Json
     $chinese=Get-Content "$langs\zh-CN.json" -Raw -Encoding UTF8|ConvertFrom-Json
     function Select-Language($pack,$code){
         $picker=Find-Control LanguagePicker
         $pattern=$picker.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
-        $pattern.Expand()
-        Wait-Pattern 10
-        $choice=$root.FindFirst([Windows.Automation.TreeScope]::Descendants,(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$pack.name)))
+        for($retry=0;$retry -lt 10;$retry++){
+            if($pattern.Current.ExpandCollapseState -eq 'Collapsed'){$pattern.Expand()}
+            Wait-Pattern 10
+            $choice=$root.FindFirst([Windows.Automation.TreeScope]::Descendants,(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$pack.name)))
+            if($choice){break}
+        }
+        if(!$choice){throw "Language unavailable: $code"}
         $choice.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
         $pattern.Collapse()
         Wait-Pattern 12
@@ -46,6 +54,10 @@ try{
     $expected=if((Get-UICulture).TwoLetterISOLanguageName -eq "zh"){$chinese}else{$english}
     if((Find-Control Refresh).Current.Name -ne $expected.refresh){throw "system language mismatch"}
     Select-Language $english "en-US"
+    (Find-Control AllPage).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Wait-Pattern 12
+    if(!(Find-Control FrameModel) -or (Find-Control FastHelp)){throw "Unexpected settings layout"}
+    if((Find-Control Mode).Current.HelpText -ne $english.helpMode){throw "Missing mode help"}
     function Check-Choices($controlId,$expected){
         $control=Find-Control $controlId
         if(!$control){Wait-Pattern 20; $control=Find-Control $controlId}; if(!$control){throw "missing control $controlId"}
@@ -64,12 +76,13 @@ try{
         $pattern.Collapse()
         Wait-Pattern 12
     }
+    Check-Choices "FrameModel" @($english.classicModel,$english.fullModel,$english.lightModel)
     Check-Choices "Mode" @($english.fixed2,$english.adaptive,$english.fixed3,$english.fixed4,$english.pacer)
     Check-Choices "Pacing" @($english.uniform,$english.responsive)
     Check-Choices "Full" @($english.fullscreen,$english.preview)
     Check-Choices "Ratio" @($english.fit,$english.one,$english.half,$english.two,$english.integer)
     Check-Choices "QualityMode" @($english.srBalanced,$english.srCustom,$english.srQuality,$english.srFast)
-    Check-Choices "Sharp" @($english.sharp,$english.linear,$english.nearest,$english.lanczos,$english.fsr,$english.nis)
+    Check-Choices "Sharp" @($english.sharp,$english.linear,$english.nearest,$english.lanczos,$english.fsr,$english.nis,$english.bicubic)
     $sr=(Find-Control SuperResolution).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
     $sr.Toggle()
     Wait-Pattern 6
@@ -89,12 +102,14 @@ try{
     (Find-Control AllPage).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     Wait-Pattern 8
     Select-Language $chinese "zh-CN"
+    if((Find-Control Fast).Current.HelpText -ne $chinese.helpFast){throw "Help translation failed"}
+    Check-Choices "FrameModel" @($chinese.classicModel,$chinese.fullModel,$chinese.lightModel)
     Check-Choices "Mode" @($chinese.fixed2,$chinese.adaptive,$chinese.fixed3,$chinese.fixed4,$chinese.pacer)
     Check-Choices "Pacing" @($chinese.uniform,$chinese.responsive)
     Check-Choices "Full" @($chinese.fullscreen,$chinese.preview)
     Check-Choices "Ratio" @($chinese.fit,$chinese.one,$chinese.half,$chinese.two,$chinese.integer)
     Check-Choices "QualityMode" @($chinese.srBalanced,$chinese.srCustom,$chinese.srQuality,$chinese.srFast)
-    Check-Choices "Sharp" @($chinese.sharp,$chinese.linear,$chinese.nearest,$chinese.lanczos,$chinese.fsr,$chinese.nis)
+    Check-Choices "Sharp" @($chinese.sharp,$chinese.linear,$chinese.nearest,$chinese.lanczos,$chinese.fsr,$chinese.nis,$chinese.bicubic)
     Check-Choices "CaptureApi" @($chinese.wgc,$chinese.desktop)
     Check-Choices "SyncMode" @($chinese.vsync,$chinese.nosync,$chinese.vrr)
     Check-Choices "CursorCapture" @($chinese.off,$chinese.cursor,$chinese.independent)
@@ -108,10 +123,10 @@ try{
     (Find-Control AllPage).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     Wait-Pattern 8
     Select-Language $english "en-US"
-    foreach($page in @("VideoPage","InputPage","MonitorPage","AllPage","AppPage")){
+    foreach($page in @("AllPage","LabPage","AppPage")){
         (Find-Control $page).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
         Wait-Pattern 7
-        $expectedControl=@{VideoPage="Mode";InputPage="Warp";MonitorPage="Osd";AppPage="Login";AllPage="Gpu"}[$page]
+        $expectedControl=@{LabPage="TrialStart";AppPage="Login";AllPage="Gpu"}[$page]
         if(!(Find-Control $expectedControl)){throw "Navigation failed: $page"}
     }
     if((Find-Control AuthorLine).Current.Name -notmatch 'kldhsh123'){throw "Author missing"}
@@ -124,6 +139,7 @@ try{
     foreach($state in @("Maximized","Normal")){
         $window.SetWindowVisualState([Windows.Automation.WindowVisualState]::$state)
         Wait-Pattern 12
+        for($retry=0;$retry -lt 20 -and $window.Current.WindowVisualState.ToString() -ne $state;$retry++){Wait-Pattern 5}
         if($window.Current.WindowVisualState.ToString() -ne $state){throw "Window failed to enter $state"}
     }
     $lnk=Join-Path $env:LOCALAPPDATA "FluxScale\Test-$($p.Id)\FluxScale.lnk"
@@ -196,8 +212,8 @@ try{
     Wait-Pattern 10
     if(!(Get-Content -Raw $file|ConvertFrom-Json).WindowKey){throw "Missing window key"}
     if((Get-Content -Raw $file|ConvertFrom-Json).ProcessName -ne "powershell"){throw "Rebind failed"}
-    function Select-Preview {
-        $control=Find-Control Full
+    function Select-Preview($id="Full",$option="preview") {
+        $control=Find-Control $id
         $scroll=$null
         if($control.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern,[ref]$scroll)){
             $scroll.ScrollIntoView()
@@ -208,15 +224,16 @@ try{
         for($retry=0;$retry -lt 8;$retry++){
             if($picker.Current.ExpandCollapseState -eq 'Collapsed'){$picker.Expand()}
             Wait-Pattern 10
-            $choice=$root.FindFirst([Windows.Automation.TreeScope]::Descendants,(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$language.preview)))
+            $choice=$root.FindFirst([Windows.Automation.TreeScope]::Descendants,(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$language.$option)))
             if($choice){break}
         }
         if(!$choice){throw "Preview option unavailable"}
         $choice.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
         $picker.Collapse()
         Wait-Pattern 8
-        if(!(Find-Control ShowFps).Current.IsEnabled){throw "Preview controls disabled"}
+        if($id -eq "Full" -and !(Find-Control ShowFps).Current.IsEnabled){throw "Preview controls disabled"}
     }
+    Select-Preview FrameModel lightModel
     foreach($preset in @("Competitive","Casual","Video","Balanced")){
         $before=Get-Content -Raw $file
         Select-Preview
@@ -227,6 +244,9 @@ try{
         Wait-Pattern 6
         $saved=Get-Content -Raw $file|ConvertFrom-Json
         if(!$saved.Full -or (Find-Control ShowFps).Current.IsEnabled){throw "Fullscreen preset failed: $preset"}
+        $generation="$($saved.FrameModel),$($saved.MotionSize),$($saved.Trajectory),$($saved.HudPin),$($saved.Strength)"
+        $profile=@{Competitive="2,2,0,True,0";Balanced="2,3,0,True,85";Casual="1,1,0,True,60";Video="1,1,1,False,0"}[$preset]
+        if($generation -ne $profile -or $saved.MiddleWarp -or $saved.BlendMode -ne 0){throw "Generation mismatch $preset $generation"}
         $actual="$($saved.Mode),$($saved.Filter),$($saved.Latency),$($saved.Responsive)"
         $expected=@{Competitive="4,1,1,True";Casual="1,4,2,False";Video="0,3,3,False";Balanced="0,0,1,False"}[$preset]
         if($actual -ne $expected){throw "Preset mismatch $preset $actual"}
@@ -265,7 +285,7 @@ try{
     if((Find-Control KeyStatus).Current.Name -notmatch "1"){throw "registration failed"}
     $latency=Find-Control Latency
     $range=$latency.GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern)
-    if($latency.Current.IsEnabled -or $range.Current.Value -ne 1){throw "responsive latency mismatch"}
+    if(!$latency.Current.IsEnabled -or $range.Current.Value -ne 2){throw "responsive latency mismatch"}
     (Find-Control SaveProfile).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     Wait-Pattern 8
     if((Get-Content -Raw $file|ConvertFrom-Json).Latency -ne 2){throw "uniform preference lost"}
@@ -273,6 +293,17 @@ try{
         if((Find-Control $id).Current.ControlType -ne [Windows.Automation.ControlType]::ComboBox){throw "missing dropdown"}
     }
     Select-Preview
+    (Find-Control AppPage).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Wait-Pattern 8
+    if((Find-Control AutoUpdate).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne "On"){throw "Default update check disabled"}
+    $toggle=(Find-Control DebugToggle).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+    $toggle.Toggle()
+    Wait-Pattern 30
+    $windows=[Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children,(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ProcessIdProperty,$p.Id)))
+    $debugRoot=$windows|Where-Object {$_.Current.Name -like "FluxScale *$($english.debugWindow)"}|Select-Object -First 1
+    if(!$debugRoot){throw "Debug window missing"}
+    (Find-Control AllPage).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Wait-Pattern 8
     $button=(Find-Control Action).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
     $button.Invoke()
     for($i=0;$i -lt 25;$i++){
@@ -283,6 +314,7 @@ try{
     (Find-Control Status).Current.Name
     $metric
     if((Find-Control ResolutionInfo).Current.Name -notmatch '[0-9]+.+[0-9]+.+[0-9]+.+[0-9]+'){throw "Missing output size"}
+    if((Find-Control LiveData).Current.Name -notmatch 'GPU'){throw "Performance report missing"}
     $engineLog=Join-Path (Split-Path $file) 'Logs\engine.log'
     $trace=Get-Content -Raw $engineLog
     if($trace -notmatch 'capture=WGC' -or $trace -notmatch 'DX12 GPU:' -or $trace -match '"hwnd"'){throw "Engine diagnostics missing or unexpected target data"}
@@ -309,13 +341,74 @@ try{
     }
     Invoke-WhenReady PauseButton
     Wait-Pattern 35
-    if((Find-Control Metrics).Current.Name -match "FPS"){throw "pause failed"}
+    if((Find-Control Status).Current.Name -ne $chinese.manual){throw "pause failed"}
+    $snapshot=(Find-Control Metrics).Current.Name
+    if($snapshot -notmatch "FPS" -or (Find-Control LiveData).Current.Name -notmatch "GPU" -or !(Find-Control ResolutionInfo).Current.Name){throw "Missing paused statistics"}
+    Wait-Pattern 25
+    if((Find-Control Metrics).Current.Name -ne $snapshot){throw "Paused statistics changed"}
     Invoke-WhenReady PauseButton
     Wait-Pattern 75
-    if((Find-Control Metrics).Current.Name -notmatch "FPS"){throw "resume failed"}
+    if((Find-Control Metrics).Current.Name -notmatch "FPS" -or (Find-Control Status).Current.Name -ne $chinese.debugRunning){throw "resume failed"}
     Invoke-WhenReady Action
     Wait-Pattern 30
     if(!(Find-Control Refresh).Current.IsEnabled){throw "stop failed"}
+    $debugRoot.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()
+    Wait-Pattern 12
+    if($toggle.Current.ToggleState -ne "Off"){throw "Debug toggle failed to reset"}
+    if($LiveTest){
+        Invoke-WhenReady LabPage
+        Wait-Pattern 10
+        Invoke-WhenReady TrialStart
+        for($k=0;$k -lt 250;$k++){
+            Wait-Pattern 16
+            if((Find-Control TrialApply).Current.IsEnabled){break}
+        }
+        $text=(Find-Control TrialResult).Current.Name
+        Write-Output $text
+        if($k -ge 250 -or $text -notmatch "FlyHighFG2s" -or $text -notmatch "P95"){throw "Trial failed $text"}
+        Invoke-WhenReady TrialApply
+        Wait-Pattern 10
+    }
+    Invoke-WhenReady AllPage
+    Wait-Pattern 10
+    (Find-Control Countdown).GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue(5)
+    Wait-Pattern 6
+    Invoke-WhenReady Action
+    Wait-Pattern 10
+    if((Find-Control Action).Current.Name -ne $chinese.cancel){throw "Countdown unavailable"}
+    Invoke-WhenReady Action
+    Wait-Pattern 12
+    if(!(Find-Control Refresh).Current.IsEnabled){throw "Countdown cancellation failed"}
+    Invoke-WhenReady LabPage
+    Wait-Pattern 10
+    (Find-Control BenchPanel).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    Wait-Pattern 16
+    $usage=(Find-Control GameLoad).GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern)
+    $usage.SetValue(0)
+    (Find-Control BenchSource).GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue(10)
+    Invoke-WhenReady BenchStart
+    for($i=0;$i -lt 120;$i++){
+        Wait-Pattern 16
+        if((Find-Control BenchApply).Current.IsEnabled){break}
+    }
+    $bench=(Find-Control BenchResult).Current.Name
+    if($bench -notmatch "FlyHighFG2s" -or $bench -notmatch "P95" -or $i -eq 120){throw "Benchmark failed $bench"}
+    $usage.SetValue(100)
+    Wait-Pattern 8
+    if((Find-Control BenchApply).Current.IsEnabled){throw "Overloaded GPU recommendation"}
+    $usage.SetValue(0)
+    Wait-Pattern 8
+    Invoke-WhenReady BenchApply
+    Wait-Pattern 10
+    Invoke-WhenReady AllPage
+    Wait-Pattern 10
+    Invoke-WhenReady SaveProfile
+    Wait-Pattern 10
+    $profile=Get-Content -Raw $file|ConvertFrom-Json
+    if(!$profile.Fast -or $profile.MotionSize -notin @(2,3) -or $profile.Countdown -ne 5){throw "Benchmark profile failed"}
+    if(!(Test-Path "$file.bak")){throw "Profile backup missing"}
+    if($profile.Rows.Count -ne 4){throw "Overlay rows missing"}
+    Write-Output "UI smoke passed"
 }finally{
     $form.Dispose()
     if(!$p.HasExited){$p.CloseMainWindow()}

@@ -10,7 +10,7 @@ $dir=Resolve-Path 'artifacts/FluxScale-win-x64'
 foreach($file in @('FluxScale.exe','fluxscale-engine.exe','Assets/FluxScale.ico','Languages/en-US.json','Languages/zh-CN.json','dxcompiler.dll','dxil.dll','NOTICE','LICENSE','LICENSE-FluxScale.txt','LICENSE-Scaling.txt','LICENSE-dxil.txt','LICENSE-dxcompiler.txt','models/WEIGHTS_LICENSE.md','models/flyhighfg.json','models/graph.json','models/models.json')){
     if(!(Test-Path "$dir/$file")){throw "Missing release file $file"}
 }
-if((Get-FileHash "$dir/models/flyhighfg.bin").Hash -ne '7580818cad626fb862fbb16f883fd20f9fc1abaa36b866d182f2e70085738de6'){throw 'Model checksum mismatch'}
+& "$PSScriptRoot/models.ps1" -Root "$dir/models"
 $prefix="artifacts/FluxScale-$version"
 $assets=@("$prefix-Portable.zip")
 Add-Type -AssemblyName System.IO.Compression

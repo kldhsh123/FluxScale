@@ -41,11 +41,12 @@ public sealed partial class MainWindow
         try
         {
             var active=new HashSet<int>();
-            foreach(var name in Profiles.Items.OfType<string>().ToList())
+            foreach(var name in Profiles.Items.OfType<string>().OrderByDescending(n=>Equals(n,Profiles.SelectedItem)).ThenBy(n=>n).ToList())
             {
                 var path=Path.Combine(ProfileDir,$"game-{name}.json");
                 if(!File.Exists(path))continue;
-                var cfg=ReadProfile(name);
+                Settings cfg;
+                try{cfg=ReadProfile(name);}catch(Exception ex){Status.Text=ex.Message;continue;}
                 if(!cfg.AutoStart || string.IsNullOrEmpty(cfg.ProcessName))continue;
                 foreach(var process in Process.GetProcessesByName(cfg.ProcessName))
                 using(process)
@@ -79,7 +80,7 @@ public sealed partial class MainWindow
     private static Settings ReadProfile(string name)
     {
         var path=Path.Combine(ProfileDir,$"game-{name}.json");
-        var cfg=JsonSerializer.Deserialize<Settings>(File.ReadAllText(path))??new();
+        var cfg=LoadSafe(path);
         // Older profiles used the filename as the process name. Empty means explicitly detached.
         return cfg with {ProcessName=cfg.ProcessName??Path.GetFileNameWithoutExtension(cfg.Executable)??name};
     }
@@ -139,7 +140,7 @@ public sealed partial class MainWindow
                 }
                 var key=action=="bindCurrent" && Targets.SelectedItem is ComboBoxItem {Tag:JsonElement target}?TitleKey(target):null;
                 var saved=ReadProfile(name) with {Executable=selectedPath,ProcessName=selectedName,WindowKey=key,AutoStart=false};
-                File.WriteAllText(ProfileFile,JsonSerializer.Serialize(saved));
+                WriteProfile(ProfileFile,saved);
                 windowKey=key;
                 executable=selectedPath;
                 processName=selectedName;
@@ -155,14 +156,14 @@ public sealed partial class MainWindow
                 save.FileTypeChoices.Add("JSON",new List<string>{".json"});
                 WinRT.Interop.InitializeWithWindow.Initialize(save,hwnd);
                 var dest=await save.PickSaveFileAsync();
-                if(dest!=null)await File.WriteAllTextAsync(dest.Path,JsonSerializer.Serialize(cfg));
+                if(dest!=null)await File.WriteAllTextAsync(dest.Path,JsonSerializer.Serialize(Shared(cfg)));
                 return;
             }
             if(action=="remove"){
                 if(name==null)return;
                 var confirm=new ContentDialog{XamlRoot=RootLayout.XamlRoot,Title=T(action),Content=name,PrimaryButtonText=T(action),CloseButtonText=T("cancel")};
                 if(await confirm.ShowAsync()!=ContentDialogResult.Primary)return;
-                File.Delete(ProfileFile);
+                File.Delete(ProfileFile);File.Delete(ProfileFile+".bak");
                 Profiles.SelectedIndex=0;
                 Profiles.Items.Remove(name);
                 return;
@@ -176,7 +177,7 @@ public sealed partial class MainWindow
                 if(file==null)return;
                 next=Path.GetFileNameWithoutExtension(file.Name);
                 if(action=="exe")cfg=cfg with {Executable=file.Path,WindowKey=null,ProcessName=next,AutoStart=false};
-                else cfg=(JsonSerializer.Deserialize<Settings>(await File.ReadAllTextAsync(file.Path))??new()) with {Dxgi=false,AutoStart=false,Executable=null,WindowKey=null,ProcessName="",PauseEnabled=false,ToggleEnabled=false,OsdEnabled=false};
+                else cfg=Shared(ImportSettings(file.Path));
             }else{
                 if(action=="rename" && name==null)return;
                 var input=new TextBox{Text=name??"",PlaceholderText=T("profileName")};
@@ -184,7 +185,7 @@ public sealed partial class MainWindow
                 var dialog=new ContentDialog{XamlRoot=RootLayout.XamlRoot,Content=input,Title=T(action),PrimaryButtonText=T("save"),CloseButtonText=T("cancel")};
                 if(await dialog.ShowAsync()!=ContentDialogResult.Primary)return;
                 next=input.Text.Trim();
-                if(action=="copy")cfg=cfg with {AutoStart=false,Executable=null,WindowKey=null,ProcessName=""};
+                if(action=="copy")cfg=cfg with {AutoStart=false};
             }
             if(string.IsNullOrWhiteSpace(next)||next.IndexOfAny(Path.GetInvalidFileNameChars())>=0 || next.EndsWith('.'))throw new IOException(T("profileName"));
             Directory.CreateDirectory(ProfileDir);
@@ -194,8 +195,9 @@ public sealed partial class MainWindow
                 var old=ProfileFile;
                 if(File.Exists(path) && !string.Equals(next,name,StringComparison.OrdinalIgnoreCase))throw new IOException(T("exists"));
                 var saved=ReadProfile(name);
-                File.WriteAllText(old,JsonSerializer.Serialize(saved));
+                WriteProfile(old,saved);
                 File.Move(old,path);
+                if(File.Exists(old+".bak"))File.Move(old+".bak",path+".bak",true);
                 Profiles.Items.Add(next);
                 Profiles.SelectedItem=next;
                 Profiles.Items.Remove(name);
@@ -204,7 +206,7 @@ public sealed partial class MainWindow
                 return;
             }
             if(File.Exists(path))throw new IOException(T("exists"));
-            File.WriteAllText(path,JsonSerializer.Serialize(cfg));
+            WriteProfile(path,cfg);
 
             Profiles.Items.Add(next);
             Profiles.SelectedItem=next;

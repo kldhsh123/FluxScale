@@ -6,4 +6,6 @@ FluxScale reads window titles and process information to list and match applicat
 
 Store installations keep profiles and logs in the app's LocalState folder. Standalone builds use the FluxScale folder under Local App Data. Use Settings to open the log folder or clear engine logs. Delete CSV files separately. Delete game profiles through the profile menu. Uninstalling the Store app normally removes its local data.
 
+Standalone builds check GitHub Releases at startup by default. You can disable this in Software Settings. GitHub receives your IP address and the application user agent. Store builds omit the updater.
+
 External sites and the Microsoft Store have their own privacy policies. For questions contact [kldhsh123 through the project](https://github.com/kldhsh123/FluxScale/issues). Issues are public, so omit personal information.

@@ -1,0 +1,227 @@
+use super::*;
+unsafe extern "system" fn output_proc(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    unsafe { DefWindowProcW(hwnd, message, w, l) }
+}
+pub(super) struct Window(pub HWND);
+impl Drop for Window {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = DestroyWindow(self.0);
+        }
+    }
+}
+
+pub(super) fn create(source: HWND, opt: &Config) -> Result<(Window, RECT, Option<f64>)> {
+    let (full, dxgi) = (opt.full, opt.dxgi);
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, MonitorFromWindow,
+    };
+    let mut hz = None;
+    let mut monitor = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe {
+        let handle = if let Some((x, y)) = opt.screen.as_deref().and_then(|s| s.split_once(',')) {
+            MonitorFromPoint(
+                POINT {
+                    x: x.parse()?,
+                    y: y.parse()?,
+                },
+                MONITOR_DEFAULTTONEAREST,
+            )
+        } else {
+            MonitorFromWindow(source, MONITOR_DEFAULTTONEAREST)
+        };
+        GetMonitorInfoW(handle, &mut monitor).ok()?;
+        {
+            use windows::Win32::Graphics::Gdi::*;
+            let mut ext = MONITORINFOEXW::default();
+            ext.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+            GetMonitorInfoW(handle, &mut ext.monitorInfo).ok()?;
+            let mut mode = DEVMODEW {
+                dmSize: size_of::<DEVMODEW>() as u16,
+                ..Default::default()
+            };
+            if EnumDisplaySettingsW(
+                windows::core::PCWSTR(ext.szDevice.as_ptr()),
+                ENUM_CURRENT_SETTINGS,
+                &mut mode,
+            )
+            .as_bool()
+                && mode.dmDisplayFrequency > 1
+            {
+                hz = Some(mode.dmDisplayFrequency as f64);
+            }
+        }
+    }
+    let bounds = monitor.rcMonitor;
+    let (sw, sh) = (bounds.right - bounds.left, bounds.bottom - bounds.top);
+    let (ow, oh, style, ex) = if full {
+        (
+            sw,
+            sh,
+            WS_POPUP,
+            WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+        )
+    } else {
+        (
+            sw.min(1024),
+            sh.min(640),
+            WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
+            WS_EX_TOPMOST
+                | WS_EX_TOOLWINDOW
+                | if dxgi {
+                    WS_EX_NOACTIVATE
+                } else {
+                    WINDOW_EX_STYLE(0)
+                },
+        )
+    };
+    let instance = HINSTANCE(unsafe { GetModuleHandleW(None)? }.0);
+    let class = WNDCLASSW {
+        hInstance: instance,
+        lpszClassName: w!("FluxScaleOutput"),
+        lpfnWndProc: Some(output_proc),
+        hCursor: unsafe { LoadCursorW(None, IDC_ARROW)? },
+        ..Default::default()
+    };
+    unsafe {
+        if RegisterClassW(&class) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
+            return Err(windows::core::Error::from_thread().into());
+        }
+    }
+    let window = Window(unsafe {
+        CreateWindowExW(
+            ex,
+            class.lpszClassName,
+            w!("FluxScale"),
+            style,
+            if full { bounds.left } else { bounds.left + 48 },
+            if full { bounds.top } else { bounds.top + 48 },
+            ow,
+            oh,
+            None,
+            None,
+            Some(instance),
+            None,
+        )?
+    });
+    let mut rect = RECT::default();
+    unsafe {
+        if dxgi {
+            SetWindowDisplayAffinity(window.0, WDA_EXCLUDEFROMCAPTURE)?;
+        }
+        if full {
+            SetLayeredWindowAttributes(window.0, COLORREF(0), 255, LWA_ALPHA)?;
+        }
+        // Recovery and resize also recreate the window. Never reactivate a game on those paths.
+        if opt.initial_start && (full || dxgi) && GetForegroundWindow() != source {
+            let _ = SetForegroundWindow(source);
+        }
+        GetClientRect(window.0, &mut rect)?;
+    }
+    Ok((window, rect, hz))
+}
+impl Window {
+    pub(super) fn pump(
+        &self,
+        full: bool,
+        paused: bool,
+        engine: &Engine,
+        motion: Option<&crate::motion::Motion>,
+        stream: &mut Option<Stream>,
+        drag: &mut Option<(i32, i32)>,
+    ) -> Result<bool> {
+        unsafe {
+            let mut msg = MSG::default();
+            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                if msg.message == WM_INPUT && !paused {
+                    if let (Some(m), Some(s)) = (motion, stream.as_mut()) {
+                        m.input(&msg, engine, s)?;
+                    }
+                }
+                if msg.message == WM_CLOSE {
+                    return Ok(false);
+                }
+                // Avoid entering the modal system move loop on the render thread.
+                if !full && msg.hwnd == self.0 {
+                    match msg.message {
+                        WM_LBUTTONDOWN | WM_NCLBUTTONDOWN
+                            if msg.message == WM_LBUTTONDOWN
+                                || msg.wParam.0 == HTCAPTION as usize =>
+                        {
+                            let mut bounds = RECT::default();
+                            GetWindowRect(self.0, &mut bounds)?;
+                            *drag = Some((msg.pt.x - bounds.left, msg.pt.y - bounds.top));
+                            let _ = SetCapture(self.0);
+                            continue;
+                        }
+                        WM_MOUSEMOVE if GetCapture() == self.0 => {
+                            if let Some((x, y)) = *drag {
+                                SetWindowPos(
+                                    self.0,
+                                    None,
+                                    msg.pt.x - x,
+                                    msg.pt.y - y,
+                                    0,
+                                    0,
+                                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                                )?;
+                                continue;
+                            }
+                        }
+                        WM_LBUTTONUP if drag.take().is_some() => {
+                            if GetCapture() == self.0 {
+                                ReleaseCapture()?;
+                            }
+                            continue;
+                        }
+                        _ => {}
+                    }
+                }
+                DispatchMessageW(&msg);
+            }
+        }
+        Ok(true)
+    }
+}
+pub(super) struct ClipGuard(pub Option<(RECT, RECT)>);
+impl ClipGuard {
+    pub(super) unsafe fn apply(&mut self, source: HWND) -> Result<()> {
+        unsafe {
+            let mut old = RECT::default();
+            GetClipCursor(&mut old)?;
+            let mut bounds = RECT::default();
+            GetClientRect(source, &mut bounds)?;
+            let mut origin = POINT::default();
+            windows::Win32::Graphics::Gdi::ClientToScreen(source, &mut origin).ok()?;
+            bounds.left = origin.x;
+            bounds.top = origin.y;
+            bounds.right += origin.x;
+            bounds.bottom += origin.y;
+            // Respect any narrower restriction already set by the game.
+            bounds.left = bounds.left.max(old.left);
+            bounds.top = bounds.top.max(old.top);
+            bounds.right = bounds.right.min(old.right);
+            bounds.bottom = bounds.bottom.min(old.bottom);
+            if bounds.left < bounds.right && bounds.top < bounds.bottom && bounds != old {
+                ClipCursor(Some(&bounds))?;
+                self.0 = Some((old, bounds));
+            }
+            Ok(())
+        }
+    }
+}
+impl Drop for ClipGuard {
+    fn drop(&mut self) {
+        if let Some((old, applied)) = self.0.take() {
+            unsafe {
+                let mut current = RECT::default();
+                if GetClipCursor(&mut current).is_ok() && current == applied {
+                    let _ = ClipCursor(Some(&old));
+                }
+            }
+        }
+    }
+}

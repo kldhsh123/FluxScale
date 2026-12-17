@@ -89,3 +89,27 @@ fn reconstruct(uv:vec2f, pixel:vec2f, base:vec3f)->vec3f {
     let p=pointerRect.xy+uv*pointerRect.zw;
     return Vertex(vec4f(p*vec2f(2,-2)+vec2f(-1,1),0,1),uv);
 }
+
+// Catmull-Rom reconstruction with a local clamp to limit ringing around text.
+fn cubicWeights(t:f32)->vec4f{
+    let t2=t*t;
+    let t3=t2*t;
+    return vec4f(-t+2*t2-t3,2-5*t2+3*t3,t+4*t2-3*t3,t3-t2)*0.5;
+}
+@fragment fn bicubic(v:Vertex)->@location(0) vec4f{
+    let size=vec2f(textureDimensions(src));
+    let p=v.uv*size-0.5;
+    let wx=cubicWeights(fract(p.x));
+    let wy=cubicWeights(fract(p.y));
+    var sum=vec3f(0);
+    var lo=vec3f(1);
+    var hi=vec3f(0);
+    for(var j=0;j<4;j++){
+        for(var i=0;i<4;i++){
+            let c=sampleAt((floor(p)+vec2f(f32(i),f32(j))-0.5)/size);
+            sum+=wx[i]*wy[j]*c;
+            if(i>0 && i<3 && j>0 && j<3){lo=min(lo,c);hi=max(hi,c);}
+        }
+    }
+    return vec4f(clamp(sum,lo,hi),1);
+}
