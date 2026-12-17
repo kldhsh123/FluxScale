@@ -130,6 +130,8 @@
          </Grid>
          <Grid Background="Transparent" Loaded="HelpRowLoaded">
           <CheckBox x:Name="HudPin"/>
+         </Grid>
+         <Grid Background="Transparent" Loaded="HelpRowLoaded">
           <CheckBox x:Name="StaticHud"/>
          </Grid>
          <Grid Background="Transparent" Loaded="HelpRowLoaded">
