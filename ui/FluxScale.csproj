@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>0.2.2</Version>
+    <Version>0.2.3</Version>
     <ApplicationIcon>Assets\FluxScale.ico</ApplicationIcon>
     <Authors>kldhsh123</Authors>
     <Copyright>Copyright © 2026 kldhsh123</Copyright>
@@ -21,6 +21,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Releases.cs" Condition="'$(StoreBuild)' == 'true'" />
+    <Compile Remove="StoreUpdates.cs" Condition="'$(StoreBuild)' != 'true'" />
     <Content Include="Assets\FluxScale.png;Assets\FluxScale.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\LICENSE" Link="LICENSE-FluxScale.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Languages\*.json" CopyToOutputDirectory="PreserveNewest" />

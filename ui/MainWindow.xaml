@@ -130,6 +130,8 @@
          </Grid>
          <Grid Background="Transparent" Loaded="HelpRowLoaded">
           <CheckBox x:Name="HudPin"/>
+         </Grid>
+         <Grid Background="Transparent" Loaded="HelpRowLoaded">
           <CheckBox x:Name="StaticHud"/>
          </Grid>
          <Grid Background="Transparent" Loaded="HelpRowLoaded">
@@ -337,6 +339,19 @@
         <Button x:Name="OpenLogs" Click="OpenLogs_Click"/>
         <Button x:Name="ClearLogs" Click="ClearLogs_Click"/>
        </StackPanel>
+      </StackPanel>
+     </Border>
+     <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="20">
+      <StackPanel Spacing="10">
+       <TextBlock x:Name="CommunityTitle" Style="{StaticResource SubtitleTextBlockStyle}"/>
+       <TextBlock x:Name="CommunityHint" TextWrapping="Wrap" Opacity="0.78"/>
+       <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button x:Name="JoinDiscord" Tag="discord" Click="OpenCommunityLink"/>
+        <Button x:Name="JoinQqGroup" Tag="qq" Click="OpenCommunityLink"/>
+        <Button x:Name="CopyQqGroup" Click="CopyQqGroup_Click"/>
+        <Button x:Name="ReportIssue" Tag="issues" Click="OpenCommunityLink"/>
+       </StackPanel>
+       <TextBlock x:Name="CommunityStatus" TextWrapping="Wrap" Visibility="Collapsed"/>
       </StackPanel>
      </Border>
      <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="20">
