@@ -1,0 +1,60 @@
+# Changelog
+
+## 0.2.0
+
+### Frame generation and image quality
+
+- Updated FlyHigh Engine from 0.22.0 to 0.23.0. Choose FlyHighFG, FlyHighFG2 or FlyHighFG2s per game. Existing profiles keep FlyHighFG.
+- Set motion estimation resolution independently of output resolution. Choose automatic sizing, native resolution or a 360p, 480p, 600p or 800p target.
+- Override the performance preset for fast rendering, linear time interpolation, motion estimation passes and repeating-pattern repair. Second-generation models also support trajectory correction.
+- Added blend modes, static HUD protection and camera compensation for generated frames. Mark up to 16 protected regions on a reference screenshot. Profiles store the coordinates only.
+- Added scene-change detection to skip interpolation across cuts and large changes in visible content.
+- Added Catmull-Rom bicubic scaling with local clamping to limit ringing around high-contrast edges.
+
+### Capture, scheduling and latency
+
+- Moved Windows Graphics Capture texture copies to a worker thread. The renderer can select the latest completed copy after waiting for a display buffer.
+- Responsive WGC output can acquire the next display buffer in the background and reuse it when an input is skipped. Responsive scheduling now respects a queue depth of one to three frames.
+- Adaptive scheduling uses measured GPU costs to reduce extra generated frames under load. Adaptive and Pacer modes can follow the display refresh rate, with a 3 FPS margin in variable refresh mode.
+- Added experimental automatic motion resolution adjustment. Sustained GPU or memory pressure can lower the resolution and reduce generation at the lowest setting. Sustained headroom allows gradual increases.
+- Reduced the non-Pacer input texture count from three to two. Updated the benchmark to use the actual input count.
+- Fixed repeated stalls extending the bypass period indefinitely. The engine now retries after a bounded interval and can recover sooner after two timely inputs.
+- Fixed duplicate cooldowns and lost overload counts during recovery. Fresh captures are evaluated by their age after buffer acquisition.
+
+### Diagnostics and experimental tools
+
+- Moved runtime statistics into a separate debug window with copy-all and log folder controls. The last snapshot remains visible while paused, switching away or resuming.
+- Added 60-second charts for processed and submitted FPS, frame intervals, capture-to-submit latency, GPU load and generation success. Freeze or export chart samples to CSV.
+- Show adapter-wide GPU utilization and dedicated memory alongside engine usage and the process memory budget. High load and memory pressure trigger guidance.
+- Added GPU copy samples, scene detection timing, generation success and bypass reasons to diagnostics and CSV logs. Pacer reports its scheduling limits separately.
+- Separated theoretical refresh-rate limits from estimated game caps based on GPU timing. Output FPS measures submissions to the swap chain.
+- Customize the content and order of up to four overlay rows. Compact mode shows the first row.
+- Moved both performance tests to **Experimental**. The live test compares output without generation, the selected model configuration and two alternatives at 360p over approximately 30 seconds of sampled gameplay.
+- Added a synthetic 1080p benchmark with optional game GPU load sampling. Both tests offer settings recommendations. Game frame caps must be set separately.
+
+### Profiles and usability
+
+- Updated the four quick presets, added hover help in English and Chinese, and grouped controls under Game settings, Experimental and Settings.
+- Added a cancellable startup countdown of up to 15 seconds.
+- Duplicating a profile keeps its game binding and disables automatic startup for the copy. When several profiles match, the selected profile takes priority.
+- Single-profile exports omit local program bindings. Imports validate the format and settings ranges. Full backups retain local paths and restore as new profiles with shortcuts and auto-start disabled.
+- Added backup recovery for damaged profiles and a rate-limited engine restart attempt when the original game window is still available.
+
+### Distribution
+
+- Standalone builds check GitHub Releases at startup by default. Users can disable checks, skip a release or download a SHA-256 verified installer for manual installation. Failed checks are silent.
+- Microsoft Store builds omit the GitHub updater and its localized controls. Store updates are managed by Microsoft Store.
+- Release packaging validates all three model sets. Added staged capture and rendering tests, model comparisons and GPU memory monitoring for longer runs.
+
+## 0.1.1
+
+- Added independent super-resolution controls and quality presets. Fullscreen became the default output mode.
+- Added persistent engine logs, log management, stutter diagnostics and additional CSV measurements.
+- Added Microsoft Store MSIX packaging.
+- Updated the English and Chinese documentation with localized screenshots and a 12 FPS versus 48 FPS demonstration.
+
+## 0.1.0
+
+- Initial Windows x64 release with a WinUI 3 interface and a Rust engine for real-time frame generation and spatial scaling.
+- Added game profiles, quick presets, fullscreen and preview output, and configurable keyboard shortcuts.
+- Shipped an installer with a selectable installation directory, optional desktop shortcut and a choice to keep or remove profiles during uninstall.

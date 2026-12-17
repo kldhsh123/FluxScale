@@ -1,0 +1,922 @@
+mod adaptive;
+pub(crate) mod benchmark;
+mod diagnostics;
+pub(crate) mod guard;
+mod meter;
+pub(crate) mod model;
+mod pipeline;
+mod scaling;
+mod session;
+mod surface;
+mod usage;
+mod window;
+use crate::config::Config;
+use crate::{State, capture::Capture};
+use anyhow::{Context, Result, ensure};
+use flyhigh_engine::{
+    Engine, EngineOptions, Model, SessionOptions,
+    stream::{Generated, Shown, Stream, StreamOptions},
+};
+use pipeline::Blit;
+use raw_window_handle::{Win32WindowHandle, WindowsDisplayHandle};
+use serde_json::json;
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    time::{Duration, Instant},
+};
+use window::{ClipGuard, Window};
+use windows::{
+    Win32::{
+        Foundation::*,
+        System::{LibraryLoader::GetModuleHandleW, Performance::*, WinRT::*},
+        UI::{HiDpi::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
+    },
+    core::{HSTRING, w},
+};
+
+struct Apartment;
+impl Drop for Apartment {
+    fn drop(&mut self) {
+        unsafe { RoUninitialize() }
+    }
+}
+
+pub fn run(
+    handle: usize,
+    opt: &mut Config,
+    stop: &AtomicBool,
+    manual: &AtomicBool,
+    state: &State,
+    labels: &std::sync::Mutex<[String; 3]>,
+    hide: &AtomicBool,
+) -> Result<()> {
+    unsafe {
+        RoInitialize(RO_INIT_MULTITHREADED)?;
+        let _ = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
+    let _apt = Apartment;
+    let full = opt.full;
+    let fg = opt.fg;
+
+    let mut guard = guard::Guard::default();
+    let mut passthrough = guard::PassThrough::default();
+    let mut detector = guard::Detector::default();
+    let mut copy_samples = Vec::new();
+    let mut gov = meter::Governor::default();
+    let meter = std::cell::RefCell::new(meter::Meter::default());
+    let mut cuts = 0usize;
+    let mut complexity = 0.0_f32;
+    let mut scene_samples = 0u32;
+    let mut received = 0usize;
+    let mut prev_received = 0;
+    let mut prev_throttled = 0;
+    let mut prev_replaced = 0;
+    let mut reconfigs = 0usize;
+    let responsive = opt.responsive;
+    let factor = opt.factor;
+    let paced = fg && opt.pacer;
+    let adaptive = opt.adaptive;
+    let depth = opt.queue;
+    let source = HWND(handle as _);
+    let engine = Engine::new(&EngineOptions {
+        backend: Some(wgpu::Backends::DX12),
+        adapter: opt.gpu.clone(),
+        autotune: false,
+        ..Default::default()
+    })?;
+    let gpu = engine.gpu();
+    eprintln!("DX12 GPU: {:?}", gpu.adapter.get_info());
+    let dxgi = opt.dxgi;
+    let api = if dxgi { "DXGI" } else { "WGC" };
+    let hdr = opt.hdr;
+    ensure!(!(dxgi && hdr), "engine.hdrWgc");
+    let independent = !dxgi && opt.independent;
+    let mut cap = Capture::new(
+        &engine,
+        source,
+        depth,
+        !independent && opt.cursor,
+        dxgi,
+        hdr,
+    )?;
+    let monitor = usage::Monitor::start(cap.counter_identity());
+    let (w, h) = (cap.texture().width(), cap.texture().height());
+    if opt.generation.smart {
+        opt.generation.internal = if h >= 480 { 480 } else { 360 };
+    }
+    let model = if fg {
+        Some(opt.generation.model.load()?)
+    } else {
+        None
+    };
+    let mut stream = session::open(&engine, w, h, opt, model.as_ref())?;
+    if stop.load(Ordering::Acquire) {
+        return Ok(());
+    }
+    let (window, rect, hz) = window::create(source, opt)?;
+    let target = if opt.follow_refresh {
+        hz.map(|rate| if opt.vrr { (rate - 3.).max(24.) } else { rate })
+            .unwrap_or(opt.target)
+    } else {
+        opt.target
+    };
+    let (surface, config) = surface::configure(&window, rect, gpu, opt)?;
+    let surface = std::sync::Arc::new(surface);
+    let capture_only = opt.capture_only;
+    let ahead = if responsive && !dxgi && !paced && !capture_only {
+        Some(surface::Ahead::new(surface.clone())?)
+    } else {
+        None
+    };
+    let scaling = scaling::Scaling::new(&engine, &config, w, h, opt);
+    let filter = opt.filter;
+    let ratio = opt.ratio;
+    let output_scale = scaling.output_scale;
+    let pointer = independent.then(|| {
+        crate::cursor::Pointer::new(
+            &engine,
+            config.format,
+            source,
+            [w as f32, h as f32],
+            ratio,
+            fg && opt.warp,
+            opt.cursor_scale,
+        )
+    });
+    let overlay = crate::osd::Overlay::new(&engine, config.format, opt);
+    let waits = std::cell::RefCell::new(Vec::<Duration>::with_capacity(240));
+    let frame_max_surface = std::cell::Cell::new(0.0_f64);
+    let warp_cpu = std::cell::Cell::new(Duration::ZERO);
+    let mut frequency = 0;
+    unsafe {
+        QueryPerformanceFrequency(&mut frequency)?;
+    }
+    let mut motion = session::motion(&mut stream, gpu, &window, source, frequency, (w, h), opt)?;
+    let reserved = std::cell::RefCell::new(None);
+    let acquire_buffer = || -> Result<wgpu::SurfaceTexture> {
+        let acquire = Instant::now();
+        let buffer = match &ahead {
+            Some(a) => a.take(&gpu.device)?,
+            None => surface.get_current_texture(),
+        };
+        let out = match buffer {
+            wgpu::CurrentSurfaceTexture::Success(t)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+            e => anyhow::bail!("engine.surface {e:?}"),
+        };
+        let wait = acquire.elapsed();
+        waits.borrow_mut().push(wait);
+        frame_max_surface.set(frame_max_surface.get().max(wait.as_secs_f64() * 1000.));
+        Ok(out)
+    };
+    let present = |src: &wgpu::Texture,
+                   stream_frame: Option<(&mut Stream, Shown)>,
+                   motion: &mut Option<crate::motion::Motion>|
+     -> Result<()> {
+        let out = match reserved.borrow_mut().take() {
+            Some(t) => t,
+            None => acquire_buffer()?,
+        };
+        let mut corrected = None;
+        if let (Some(m), Some((s, shown))) = (motion.as_mut(), stream_frame) {
+            let t = Instant::now();
+            if m.late_input(&engine, s)? {
+                let mut ticks = 0;
+                unsafe {
+                    QueryPerformanceCounter(&mut ticks)?;
+                }
+                if s.warp(gpu, shown, 1, ticks as f64 * 1000. / frequency as f64)? {
+                    corrected = Some(s.output_texture(1));
+                    m.applied += 1;
+                }
+            }
+            warp_cpu.set(warp_cpu.get() + t.elapsed());
+        }
+        let source = corrected.unwrap_or(src);
+        let osd = overlay.as_ref().filter(|_| !hide.load(Ordering::Relaxed));
+        scaling.draw(&engine, source, &out.texture, &pointer, osd);
+        gpu.queue.present(out);
+        if let Some(a) = &ahead {
+            a.request()?;
+        }
+        meter.borrow_mut().submit();
+        Ok(())
+    };
+    let mut scheduler = if paced {
+        Some(crate::pacing::Scheduler::new(hz, target, responsive)?)
+    } else {
+        None
+    };
+    let mut prev_submitted = 0;
+    let mut prev_drop = 0;
+    cap.start()?;
+    let mut last = 0.;
+    let mut frames = 0usize;
+    let mut copy_ms = 0.;
+    let mut capture_ms = 0.;
+    let mut pacing_ms = 0.;
+    let mut reasons = diagnostics::Reasons::default();
+    let mut max_dt_ms = 0.0_f64;
+    let mut max_capture_ms = 0.0_f64;
+    let mut max_work_ms = 0.0_f64;
+    let mut resets = 0usize;
+    let mut stutters = diagnostics::Stutters::default();
+    let mut delay: f64 = 0.;
+    let mut generated = 0usize;
+    let mut start = Instant::now();
+    let mut previous = 0;
+    let mut previous_generated = 0;
+    let mut drag = None;
+    let mut clipped = ClipGuard(None);
+    let mut last_accepted = None;
+    let mut budget = adaptive::Budget::default();
+    let mut skipped = 0;
+    let mut paused = false;
+    let mut show_next = true;
+    let mut focus_since = None;
+    let mut resume_after = 0.;
+    let mut last_frame = start;
+    while !stop.load(Ordering::Acquire) {
+        unsafe {
+            if !window.pump(
+                full,
+                paused,
+                &engine,
+                motion.as_ref(),
+                &mut stream,
+                &mut drag,
+            )? {
+                return Ok(());
+            }
+            if !IsWindow(Some(source)).as_bool() || !IsWindow(Some(window.0)).as_bool() {
+                break;
+            }
+            let held = manual.load(Ordering::Acquire);
+            if held
+                || IsIconic(source).as_bool()
+                || ((full || dxgi) && GetForegroundWindow() != source)
+            {
+                focus_since = None;
+                if !paused {
+                    let _ = ShowWindow(window.0, SW_HIDE);
+                    clipped = ClipGuard(None);
+                    cap.pause_copy(true);
+                    paused = true;
+                    if let Some(s) = stream.as_mut() {
+                        s.set_mouse_captured(false);
+                    }
+                }
+                *state.lock().unwrap() = json!({"state":"paused",
+                "manual":held,
+                "frames":frames});
+                std::thread::sleep(Duration::from_millis(20));
+                continue;
+            }
+            if paused {
+                // Ignore transient focus during Alt+Tab animations.
+                if (full || dxgi)
+                    && focus_since.get_or_insert_with(Instant::now).elapsed()
+                        < Duration::from_millis(60)
+                {
+                    std::thread::sleep(Duration::from_millis(5));
+                    continue;
+                }
+                // Discard pre-switch timestamps, including any outstanding D3D11 copy.
+                let mut ticks = 0;
+                QueryPerformanceCounter(&mut ticks)?;
+                resume_after = ticks as f64 * 1000. / frequency as f64;
+                if let Some(s) = stream.as_mut() {
+                    s.reset();
+                }
+                guard = Default::default();
+                passthrough = Default::default();
+                copy_samples.clear();
+                last = 0.;
+                last_accepted = None;
+                budget = adaptive::Budget::default();
+                if let Some(p) = &mut scheduler {
+                    p.reset();
+                    prev_submitted = p.submitted;
+                    p.delay = 0.;
+                    p.originals = 0;
+                }
+                previous = frames;
+                previous_generated = generated;
+                delay = 0.;
+                capture_ms = 0.;
+                copy_ms = 0.;
+                pacing_ms = 0.;
+                reasons = Default::default();
+                max_dt_ms = 0.;
+                max_capture_ms = 0.;
+                max_work_ms = 0.;
+                resets = 0;
+                stutters.count = 0;
+                stutters.suppressed = 0;
+                frame_max_surface.set(0.);
+                waits.borrow_mut().clear();
+                warp_cpu.take();
+                start = Instant::now();
+                last_frame = start;
+                *meter.borrow_mut() = Default::default();
+                gov = Default::default();
+                prev_received = received;
+                prev_throttled = cap.throttled;
+                prev_replaced = cap.dropped;
+                cap.earliest = resume_after;
+                prev_drop = cap.dropped + cap.desktop_merged;
+                cap.pause_copy(false);
+                paused = false;
+                show_next = true;
+                *state.lock().unwrap() = json!({"state":"resuming"});
+            }
+        }
+        ensure!(
+            dxgi || last_frame.elapsed() < Duration::from_secs(10),
+            "engine.noFrames"
+        );
+        gpu.device.poll(wgpu::PollType::Poll)?;
+        if let (Some(p), Some(s)) = (&mut scheduler, &mut stream) {
+            p.shed = gov.shed;
+            if let Some((shown, pts)) = p.tick(&engine, s)? {
+                let tex = match shown {
+                    Shown::Input(i) => s.input_texture(i),
+                    Shown::Output(i) => s.output_texture(i),
+                }
+                .clone();
+                frame_max_surface.set(0.);
+                present(&tex, Some((s, shown)), &mut motion)?;
+                let surf_ms = frame_max_surface.take();
+                stutters.surface(frames, surf_ms);
+                p.submitted += 1;
+                if let Some(pts) = pts {
+                    let mut ticks = 0;
+                    unsafe {
+                        QueryPerformanceCounter(&mut ticks)?;
+                    }
+                    p.delay += (ticks as f64 * 1000. / frequency as f64 - pts).max(0.);
+                    p.originals += 1;
+                } else {
+                    generated += 1;
+                }
+            }
+        }
+        let elapsed = start.elapsed().as_secs_f64();
+        if !show_next && elapsed >= 1. {
+            let count = frames - previous;
+            let fps = (count as f64 / elapsed).round();
+            let outputs = if capture_only {
+                0
+            } else {
+                scheduler
+                    .as_ref()
+                    .map_or(count + generated - previous_generated, |p| {
+                        p.submitted - prev_submitted
+                    })
+            };
+            let output = (outputs as f64 / elapsed).round();
+            if let Some(p) = &mut scheduler {
+                prev_submitted = p.submitted;
+                delay = p.delay * count.max(1) as f64 / p.originals.max(1) as f64;
+                p.delay = 0.;
+                p.originals = 0;
+            }
+            if !full {
+                let labels = labels.lock().unwrap();
+                let [name, input, out] = &*labels;
+                let title = if !opt.show {
+                    name.clone()
+                } else {
+                    format!("{name}   |   {input} {fps} FPS   ·   {out} {output} FPS")
+                };
+                unsafe {
+                    SetWindowTextW(window.0, &HSTRING::from(title))?;
+                }
+            }
+            let mean = |ms: f64| (ms * 10. / count.max(1) as f64).round() / 10.;
+            let (surface_ms, p95, max_surface) =
+                diagnostics::surface_stats(&mut waits.borrow_mut());
+
+            let round1 = |ms: f64| (ms * 10.).round() / 10.;
+            let per_output = |ms: f64| (ms * 10. / outputs.max(1) as f64).round() / 10.;
+            let intake = received - prev_received + cap.throttled - prev_throttled
+                + cap.dropped.saturating_sub(prev_replaced);
+            prev_received = received;
+            prev_throttled = cap.throttled;
+            prev_replaced = cap.dropped;
+            let (interval, low) = meter.borrow().summary();
+            let [pair, mid] = meter.borrow().ms;
+            let (pair, mid, src) = scheduler.as_ref().map_or((pair, mid, fps), |p| p.load());
+            let load = if pair > 0.
+                && mid > 0.
+                && count > 0
+                && (generated > previous_generated || gov.shed)
+            {
+                (pair + mid * ((generated - previous_generated) as f64 / count as f64).max(1.))
+                    * src
+                    / 1000.
+            } else {
+                0.
+            };
+            let memory = cap.memory();
+            let usage = monitor.read();
+            let (busy, full_memory) = usage.pressure();
+            let gpu_copy = (!copy_samples.is_empty())
+                .then(|| copy_samples.iter().sum::<f64>() / copy_samples.len() as f64);
+            copy_samples.clear();
+            let detection = scheduler
+                .as_mut()
+                .map_or(&mut detector, |p| &mut p.detector);
+            let scene_ms = mean(std::mem::take(&mut detection.wait).as_secs_f64() * 1000.);
+            let misses = std::mem::take(&mut detection.missed);
+            debug_assert!(!fg || paced || reasons.total() + reasons.success == count);
+            let overload = std::mem::take(&mut guard.bypassed);
+            *state.lock().unwrap() = json!({
+                "adapter_busy":usage.busy,"dedicated_mib":usage.dedicated,"capacity_mib":usage.capacity,"gpu_pressure":busy,"memory_pressure":full_memory,
+"gpu_copy_ms":gpu_copy,"scene_wait_ms":scene_ms,"scene_missed":misses,"overload":overload,
+                "received_fps":(intake as f64/elapsed).round(),"generated_fps":((generated-previous_generated) as f64/elapsed).round(),
+                "interval_ms":interval,"low_fps":low,"gpu_pair_ms":(pair>0.).then_some(pair),"gpu_mid_ms":(mid>0.).then_some(mid),
+                "memory_mib":memory.map(|m|m[0]),"budget_mib":memory.map(|m|m[1]),"monitor_hz":hz,"target_fps":target,
+                "cuts":scheduler.as_ref().map_or(cuts,|p|p.cuts),"adjustments":reconfigs,"shed":gov.shed,"regions":opt.generation.regions.len(),
+                "generation":stream.as_ref().map(|s|model::stats(s,opt.generation.model)),
+                "output_scale":output_scale,
+                "cursor_draws":pointer.as_ref().map(|p|p.borrow().draws),
+                "hdr":hdr,
+                "filter":filter,
+                "pacer":scheduler.as_ref().map(|p|p.stats()),
+                "desktop_merged":cap.desktop_merged,
+                "cross_gpu":cap.cross_gpu(),
+                "capture_api":api,
+                "depth":config.desired_maximum_frame_latency,"surface_p95_ms":p95,
+                "surface_per_output_ms":per_output(surface_ms),
+                "warp_cpu_ms":per_output(warp_cpu.take().as_secs_f64()*1000.),
+                "warped":motion.as_ref().map(|m|m.applied),
+                "surface_ms":mean(surface_ms),
+                "copy_ms":mean(copy_ms),
+                "queue_ms":mean((capture_ms-copy_ms).max(0.)),
+                "capture_ms":mean(capture_ms),
+                "pacing_ms":mean(pacing_ms),
+                "work_ms":mean((delay-capture_ms-pacing_ms).max(0.)),
+                "bypassed":reasons.total(),
+                "bypass_reasons":reasons.report(),
+                "interpolated_inputs":reasons.success,
+                "generation_rate":if fg && !paced && count>0 {Some(round1(100.*reasons.success as f64/count as f64))}else{None},
+                "max_dt_ms":round1(max_dt_ms),
+                "max_capture_ms":round1(max_capture_ms),
+                "max_work_ms":round1(max_work_ms),
+                "max_surface_ms":max_surface,
+                "resets":resets,
+                "stutters":stutters.count,
+                "state":"running",
+                "width":w,
+                "height":h,
+                "frames":frames,
+                "generated":generated,
+                "fps":fps,
+                "output_fps":output,
+                "delay_ms":(delay*10./count.max(1) as f64).round()/10.,
+                "skipped":skipped+cap.dropped+cap.throttled+cap.desktop_merged,
+                "gpu":gpu.adapter.get_info().name});
+            if let Some(o) = &overlay {
+                let labels = labels.lock().unwrap();
+                let lines = [
+                    format!("{} {fps}  /  {} {output} FPS", labels[1], labels[2]),
+                    format!("{api}  {:.1} ms   P95  {p95:.1} ms", mean(capture_ms)),
+                    format!(
+                        "1% {}  GPU {pair:.1}+{mid:.1} ms",
+                        low.map_or("-".into(), |n| format!("{n:.0}"))
+                    ),
+                    format!(
+                        "DX12   {:.1} ms    ×{}",
+                        per_output(surface_ms),
+                        scheduler.as_ref().map_or(factor, |p| p.factor())
+                    ),
+                    format!(
+                        "GPU {}%",
+                        usage.busy.map_or("--".into(), |v| format!("{v:.0}"))
+                    ),
+                    format!(
+                        "VRAM {} MiB",
+                        usage.dedicated.map_or("--".into(), |v| format!("{v:.0}"))
+                    ),
+                    format!("Latency {:.1} ms", mean(delay)),
+                    format!(
+                        "FG {} FPS",
+                        ((generated - previous_generated) as f64 / elapsed).round()
+                    ),
+                ];
+                let order = if opt.osd_rows.is_empty() {
+                    &[0, 1, 2, 3][..]
+                } else {
+                    opt.osd_rows.as_slice()
+                };
+                let selected: Vec<_> = order.iter().map(|&i| lines[i].clone()).collect();
+                o.borrow_mut().update(&engine, &selected)?;
+            }
+            delay = 0.;
+            copy_ms = 0.;
+            capture_ms = 0.;
+            pacing_ms = 0.;
+            reasons = Default::default();
+            max_dt_ms = 0.;
+            max_capture_ms = 0.;
+            max_work_ms = 0.;
+            resets = 0;
+            stutters.count = 0;
+            previous = frames;
+            previous_generated = generated;
+            let quiet = scene_samples >= 4 && complexity / (scene_samples as f32) < 0.006;
+            scene_samples = 0;
+            complexity = 0.;
+            if fg && opt.generation.smart {
+                if let Some(size) = gov.step(
+                    h,
+                    opt.generation.internal,
+                    usage.adjust(
+                        if quiet && load > 0. {
+                            load.max(0.4)
+                        } else {
+                            load
+                        },
+                        overload > 0 || intake > count * 2,
+                    ),
+                ) {
+                    // Keep the capture, swapchain and device alive. Slots from the previous stream expire here.
+                    let old = opt.generation.internal;
+                    opt.generation.internal = size;
+                    scaling.release_stream();
+                    drop(motion.take());
+                    drop(stream.take());
+                    stream = session::open(&engine, w, h, opt, model.as_ref()).or_else(|err| {
+                        eprintln!("Cannot switch to {size}p: {err:#}. Restoring {old}p");
+                        opt.generation.internal = old;
+                        opt.generation.smart = false;
+                        gov.shed = false;
+                        session::open(&engine, w, h, opt, model.as_ref())
+                    })?;
+                    motion =
+                        session::motion(&mut stream, gpu, &window, source, frequency, (w, h), opt)?;
+                    if let Some(p) = &mut scheduler {
+                        p.reset();
+                    }
+                    meter.borrow_mut().reset_gpu();
+                    guard = Default::default();
+                    passthrough = Default::default();
+                    copy_samples.clear();
+                    last = 0.;
+                    last_accepted = None;
+                    budget = Default::default();
+                    if opt.generation.internal == size {
+                        reconfigs += 1;
+                        eprintln!("Motion resolution changed to {size}p");
+                    }
+                    last_frame = Instant::now();
+                }
+            }
+            start = Instant::now();
+        }
+        cap.earliest = if adaptive {
+            last_accepted.map_or(resume_after, |p| p + 950. / target)
+        } else {
+            resume_after
+        };
+        frame_max_surface.set(0.);
+        let Some(pts) = cap.next(paced, || {
+            // Reuse an unpresented reservation on an input-only skip. Discarding
+            // it would consume the DXGI latency signal without a Present.
+            if ahead.is_some() && !show_next && reserved.borrow().is_none() {
+                *reserved.borrow_mut() = Some(acquire_buffer()?);
+            }
+            Ok(())
+        })?
+        else {
+            continue;
+        };
+        let now = Instant::now();
+        last_frame = now;
+        received += 1;
+        if pts < resume_after || (full && unsafe { GetForegroundWindow() } != source) {
+            cap.release_unused();
+            continue;
+        }
+        if show_next {
+            unsafe {
+                if (full || dxgi) && GetForegroundWindow() != source {
+                    cap.release_unused();
+                    continue;
+                }
+                if full && opt.clip {
+                    clipped.apply(source)?;
+                }
+                if !capture_only {
+                    let _ = ShowWindow(window.0, SW_SHOWNOACTIVATE);
+                }
+            }
+            show_next = false;
+            start = now;
+        }
+        if adaptive && last_accepted.is_some_and(|t: f64| pts - t < 950. / target) {
+            cap.release_unused();
+            skipped += 1;
+            continue;
+        }
+        let mut ready = 0;
+        unsafe {
+            QueryPerformanceCounter(&mut ready)?;
+        }
+        let age = (ready as f64 * 1000. / frequency as f64 - pts).max(0.);
+        let copy = cap.copy_time.as_secs_f64() * 1000.;
+        if let Some(ms) = cap.copy_gpu_ms {
+            copy_samples.push(ms);
+        }
+        copy_ms += copy;
+        capture_ms += age;
+        max_capture_ms = max_capture_ms.max(age);
+        let before = generated;
+        let mut slept = Duration::ZERO;
+        last_accepted = Some(pts);
+        let has_prev = last > 0.;
+        let dt = pts - last;
+        last = pts;
+        if has_prev {
+            max_dt_ms = max_dt_ms.max(dt.max(0.));
+        }
+        let mut did_reset = false;
+        let dropped_total = cap.dropped + cap.desktop_merged;
+        let dropped_delta = dropped_total.saturating_sub(prev_drop);
+        prev_drop = dropped_total;
+        let sample = diagnostics::FrameCost {
+            frames,
+            dt,
+            has_prev,
+            age,
+            copy,
+            dropped_delta,
+            paced,
+        };
+        if capture_only {
+            cap.release_unused();
+            delay += age;
+            frames += 1;
+            continue;
+        }
+        // SDR without camera warp can present the capture texture directly.
+        // Skip even the conversion pass while a stalled swapchain drains.
+        let direct = fg
+            && responsive
+            && !paced
+            && !hdr
+            && !opt.warp
+            && passthrough.direct(frame_max_surface.get(), age, dt, dropped_delta);
+        if direct {
+            if !passthrough.in_bypass {
+                if let Some(s) = stream.as_mut() {
+                    s.reset();
+                }
+                passthrough.in_bypass = true;
+                budget = Default::default();
+            }
+            guard.bypassed += 1;
+            reasons.drain += 1;
+            present(cap.texture(), None, &mut motion)?;
+            cap.submitted(&gpu.queue);
+        } else if let Some(s) = stream.as_mut() {
+            let (resuming, retry) = passthrough.resume();
+            let slot = frames % s.inputs();
+            scaling.convert.draw(
+                &engine,
+                cap.texture(),
+                s.input_texture(slot),
+                1.,
+                None,
+                None,
+            );
+            cap.submitted(&gpu.queue);
+            if resuming || !(1.0..=150.).contains(&dt) {
+                if has_prev && !resuming {
+                    resets += 1;
+                }
+                did_reset = true;
+                s.reset();
+                if let Some(p) = &mut scheduler {
+                    p.reset();
+                }
+            }
+            if let Some(p) = &mut scheduler {
+                if !p.source(&engine, s, slot, pts, dropped_delta as u32)? {
+                    reasons.pacer += 1;
+                }
+                let work_cost = now.elapsed().as_secs_f64() * 1000.;
+                max_work_ms = max_work_ms.max(work_cost);
+                stutters.record(&sample, work_cost, frame_max_surface.take(), did_reset);
+                frames += 1;
+                continue;
+            }
+            let n = if adaptive {
+                budget.choose(dt, target)
+            } else {
+                factor as usize
+            };
+            meter.borrow_mut().poll();
+            if did_reset {
+                guard.reset_timing();
+            }
+            let period = guard.period(dt, dropped_delta) * if responsive { 1.0 } else { 1.4 };
+            // A bounded probe only attempts a midpoint. Keep the ordinary
+            // deadline for very stale captures and preserve scene-cut protection.
+            let probe = retry && !did_reset && age < 90. && n > 1;
+            let n = if probe {
+                2
+            } else if adaptive {
+                let [pair, mid] = meter.borrow().ms;
+                adaptive::fit(n, period, pair, mid)
+            } else {
+                n
+            };
+            let protect = n > 1 && has_prev && !did_reset && !probe;
+            // The pre-acquire wait precedes WGC selection. A fresh replacement
+            // can arrive during that wait, so use its actual age here.
+            let cooling = guard.cooling();
+            if n == 1 {
+                reasons.target += 1;
+            }
+            let n = if protect && guard.skip(age) {
+                if cooling {
+                    reasons.cooldown += 1;
+                } else {
+                    reasons.late += 1;
+                }
+                1
+            } else {
+                n
+            };
+            if n > 1 && gov.shed && frames % 2 == 0 {
+                reasons.shed += 1;
+            }
+            let n = if gov.shed {
+                if frames % 2 == 0 { 1 } else { n.min(2) }
+            } else {
+                n
+            };
+            detector.recycle()?;
+            let cut = if opt.generation.scene && has_prev && !did_reset && n > 1 {
+                if let Some(read) = s.classify(gpu, (slot + s.inputs() - 1) % s.inputs(), slot) {
+                    detector
+                        .resolve(
+                            gpu,
+                            read,
+                            Duration::from_secs_f64(
+                                ((period * 1.1 - age - now.elapsed().as_secs_f64() * 1000.) * 0.15)
+                                    .clamp(0., 1.5)
+                                    / 1000.,
+                            ),
+                        )?
+                        .is_some_and(|c| {
+                            let cut = c.kind == flyhigh_engine::stream::IntervalKind::Cut;
+                            if !cut {
+                                complexity += c.mean;
+                                scene_samples += 1;
+                            }
+                            // A large disocclusion leaves little reliable motion to interpolate.
+                            cut || (c.lost > 0.65 && c.astray > 0.4 && c.mean > 0.08)
+                        })
+                } else {
+                    false
+                }
+            } else {
+                false
+            };
+            if cut {
+                cuts += 1;
+            }
+            let bypass = n == 1 || cut;
+            let sample_gpu = frames % 5 == 1 && meter.borrow().sample();
+            let prior = reasons.deadline;
+            if bypass {
+                if cut {
+                    reasons.cut += 1;
+                }
+                s.push_idle(gpu, slot, pts)?;
+            } else if {
+                let push = if sample_gpu {
+                    let (push, run) = s.push_timed(gpu, slot, pts)?;
+                    meter.borrow_mut().add(0, run);
+                    push
+                } else {
+                    s.push(gpu, slot, pts)?
+                };
+                if push.stats_pending {
+                    s.resolve_stats(gpu)?;
+                }
+                push.interval.is_some()
+            } {
+                let fraction = if responsive { 0.55 } else { 1.0 };
+                // Dropped sources should not stretch the next display cadence.
+                let paced_dt = if dropped_delta > 0 {
+                    dt.min(period)
+                } else {
+                    dt
+                };
+                let interval = Duration::from_secs_f64(paced_dt.clamp(0., 40.) / 1000.);
+                for i in 1..n {
+                    if stop.load(Ordering::Acquire) {
+                        break;
+                    }
+                    let phase = i as f32 / n as f32;
+                    let due = interval.mul_f64(fraction * i as f64 / n as f64);
+                    if i > 1 && now.elapsed() > due {
+                        continue;
+                    }
+                    if (protect || probe)
+                        && now.elapsed().as_secs_f64() * 1000. + age
+                            > if probe { 90. } else { period * 1.1 }
+                    {
+                        if generated == before {
+                            guard.bypassed += 1;
+                            reasons.deadline += 1;
+                        }
+                        break;
+                    }
+                    let result = if sample_gpu && i == 1 {
+                        let (g, run) = s.generate_timed(gpu, phase, 0)?;
+                        meter.borrow_mut().add(1, run);
+                        g
+                    } else {
+                        s.generate(gpu, phase, 0)?
+                    };
+                    if matches!(result, Generated::Written) {
+                        present(
+                            &s.output_texture(0).clone(),
+                            Some((s, Shown::Output(0))),
+                            &mut motion,
+                        )?;
+                        generated += 1;
+                        // Late captures already consumed part of the pacing budget.
+                        let credit = if responsive {
+                            Duration::from_secs_f64(age / 1000.)
+                        } else {
+                            Duration::ZERO
+                        };
+                        // Prefer the newest original when a WGC replacement is already ready.
+                        let wait = if responsive && cap.has_newer_frame() {
+                            Duration::ZERO
+                        } else {
+                            due.saturating_sub(credit + now.elapsed())
+                        };
+                        if !wait.is_zero() {
+                            let t = Instant::now();
+                            std::thread::sleep(wait);
+                            slept += t.elapsed();
+                        }
+                    }
+                }
+            }
+            if generated > before {
+                reasons.success += 1;
+            } else if !bypass && prior == reasons.deadline {
+                reasons.no_pair += 1;
+            }
+            present(
+                &s.input_texture(slot).clone(),
+                Some((s, Shown::Input(slot))),
+                &mut motion,
+            )?;
+        } else {
+            present(cap.texture(), None, &mut motion)?;
+            cap.submitted(&gpu.queue);
+        }
+        pacing_ms += slept.as_secs_f64() * 1000.;
+        // Only charge actual generated work. A bypass must never extend its own cooldown.
+        let cost = now.elapsed().saturating_sub(slept).as_secs_f64() * 1000.;
+        max_work_ms = max_work_ms.max(cost);
+        if generated > before {
+            if cost > 55. || frame_max_surface.get() > 45. {
+                passthrough.stall();
+            }
+            let tolerance = if responsive { 1.0 } else { 1.4 };
+            let [pair, mid] = meter.borrow().ms;
+            guard.account(
+                cost / tolerance,
+                age / tolerance,
+                frame_max_surface.get() / tolerance,
+                if pair > 0. && mid > 0. {
+                    pair + mid * (generated - before) as f64
+                } else {
+                    0.
+                },
+            );
+        }
+        stutters.record(&sample, cost, frame_max_surface.take(), did_reset);
+        if adaptive {
+            budget.account(cost, dt, generated - before);
+        }
+        // WGC SystemRelativeTime and QPC share a monotonic time base.
+        let mut ticks = 0;
+        unsafe {
+            QueryPerformanceCounter(&mut ticks)?;
+        }
+        delay += (ticks as f64 * 1000. / frequency as f64 - pts).max(0.);
+        frames += 1;
+    }
+    Ok(())
+}

@@ -1,4 +1,6 @@
+#![recursion_limit = "256"]
 mod capture;
+mod config;
 mod cursor;
 mod motion;
 mod nis_coeff;
@@ -91,7 +93,7 @@ impl Host {
                     "engine.closed"
                 );
                 let labels = self.labels.clone();
-                let options = r.clone();
+                let mut options = config::Config::parse(&r);
                 self.stop.store(false, Ordering::Release);
                 self.pause.store(false, Ordering::Release);
                 self.hide.store(false, Ordering::Release);
@@ -101,13 +103,39 @@ impl Host {
                 let state = self.state.clone();
                 *state.lock().unwrap() = json!({"state":"starting"});
                 self.worker = Some(thread::spawn(move || {
-                    let result = std::panic::catch_unwind(|| {
+                    let mut retries = 0;
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         loop {
                             let result = render::run(
-                                handle, &options, &stop, &pause, &state, &labels, &hide,
+                                handle,
+                                &mut options,
+                                &stop,
+                                &pause,
+                                &state,
+                                &labels,
+                                &hide,
                             );
-                            if !matches!(&result,Err(e) if e.to_string()=="engine.resize") {
+                            options.initial_start = false;
+                            let Err(ref failure) = result else {
                                 break result;
+                            };
+                            let msg = failure.to_string();
+                            if msg != "engine.resize" {
+                                if retries >= 2
+                                    || ![
+                                        "engine.timeout",
+                                        "engine.noFrames",
+                                        "engine.lost",
+                                        "engine.surface",
+                                        "engine.capture",
+                                    ]
+                                    .iter()
+                                    .any(|s| msg.starts_with(s))
+                                {
+                                    break result;
+                                }
+                                retries += 1;
+                                eprintln!("Recovery {retries}/2: {failure:#}");
                             }
                             *state.lock().unwrap() = json!({"state":"resuming"});
                             // Wait for a stable client size before allocating the next texture ring.
@@ -139,7 +167,7 @@ impl Host {
                                 last = Some(size);
                             }
                         }
-                    });
+                    }));
                     *state.lock().unwrap() = match result {
                         Ok(Ok(())) => json!({"state":"idle"}),
                         Ok(Err(e)) => json!({"state":"error","message":format!("{e:#}")}),
@@ -176,6 +204,9 @@ fn main() -> Result<()> {
     // Keep the MTA alive across capture worker restarts.
     unsafe {
         RoInitialize(RO_INIT_MULTITHREADED)?;
+    }
+    if std::env::args().nth(1).as_deref() == Some("--benchmark") {
+        return render::benchmark::benchmark(std::env::args().nth(2));
     }
     let mut host = Host::default();
     host.stop();

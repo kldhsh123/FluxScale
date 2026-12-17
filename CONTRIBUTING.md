@@ -22,7 +22,7 @@ The self-contained build is in `artifacts/FluxScale-win-x64`. Close that copy be
 
 - `engine/main.rs` handles line-delimited JSON commands and session lifetime. Capture, rendering, pacing, pointer handling and monitoring live in separate modules under `engine/`.
 - `ui/` contains the WinUI 3 application, profiles and localizations. Keep keys and format placeholders in sync in both files under `ui/Languages/`. Preserve saved option indices and provide defaults for new settings.
-- `vendor/flyhigh/` contains the two Rust crates used here and their assets. Document upstream changes and refresh the model hash in `packaging/release.ps1` when changing weights. Retain [attribution and noncommercial terms](vendor/flyhigh/models/WEIGHTS_LICENSE.md).
+- `vendor/flyhigh/` contains the two Rust crates used here and their assets. Document upstream changes and refresh the model hashes in `packaging/models.ps1` when changing weights. Retain [attribution and noncommercial terms](vendor/flyhigh/models/WEIGHTS_LICENSE.md).
 - Commit both lockfiles when dependencies change. Exclude local tools, build products, personal profiles and logs.
 
 ## Test changes
@@ -33,7 +33,17 @@ The self-contained build is in `artifacts/FluxScale-win-x64`. Close that copy be
 .\tests\ui-smoke.ps1
 ```
 
-The first command runs Rust tests and builds both processes. The other scripts open temporary windows on an unlocked Windows desktop. Keep the test window visible and avoid moving focus. The UI test uses isolated profiles. For targeted checks, run `./tests/smoke.ps1 -Pacer -HD`, `./tests/smoke.ps1 -Filter 4` (FSR), `./tests/smoke.ps1 -Filter 5` (NIS), or `./tests/smoke.ps1 -Resize`. Hardware-dependent checks include `-Hdr` and `-Dxgi`. Hosted CI builds and runs Rust tests. Desktop and GPU tests run locally.
+The first command runs Rust tests and builds both processes. The other scripts open temporary windows on an unlocked Windows desktop. Keep the test window visible and avoid moving focus. The UI test uses isolated profiles. For targeted checks, run `./tests/smoke.ps1 -Pacer -HD`, `./tests/smoke.ps1 -Filter 4` (FSR), `./tests/smoke.ps1 -Filter 5` (NIS), or `./tests/smoke.ps1 -Resize`. Hardware-dependent checks include `-Hdr` and `-Dxgi`. Run `./tests/smoke.ps1 -HD -Model FlyHighFG2s -Internal 480` and repeat with FlyHighFG2 and FlyHighFG. Compare HUD stability and camera turns in a real game before release. Hosted CI builds and runs Rust tests. Desktop and GPU tests run locally.
+
+For a staged WGC comparison, use the same desktop workload for both runs.
+
+```powershell
+.\tests\smoke.ps1 -PipelineTest -Adaptive -Model FlyHighFG2s -Internal 360 -PipelineDepth 1
+.\tests\smoke.ps1 -PipelineTest -Adaptive -Model FlyHighFG2s -Internal 360 -PipelineDepth 2
+```
+
+The script measures capture and copy alone, display without generation, generation without scene detection, then generation with scene detection. The first stage deliberately presents zero frames. Compare capture FPS, output FPS, display wait and GPU load together. Repeat the runs under similar GPU load before drawing conclusions about queue depth.
+
 
 ## Reproduce the comparison
 
@@ -64,3 +74,9 @@ Install NSIS 3 with the Modern UI 2 files. Start from a fresh checkout for distr
 Use `-PortableOnly` to skip NSIS. The installer is a single executable that installs both processes and their runtime files in a user-selected writable folder, defaulting to `%LOCALAPPDATA%\Programs\FluxScale`. The release script runs `packaging/manifest.ps1` to generate the uninstall file list before compiling the installer. The portable archive contains one FluxScale folder. The packages are unsigned.
 
 For a new release, synchronize the version in `Cargo.toml`, `Cargo.lock` and `ui/FluxScale.csproj`. Publish a GitHub Release from the matching tag, for example `v0.1.0`. The [workflow](.github/workflows/release.yml) builds on Windows and attaches the installer, portable ZIP and SHA-256 checksums to that release. Publishing a prerelease works too. A tag push alone does not trigger publication. Pull requests and manual runs only produce Actions artifacts. The release job needs repository contents write access and a release that accepts asset uploads.
+
+### Runtime verification
+
+Run `./tests/ui-smoke.ps1 -LiveTest` to exercise the four-stage test with a synthetic window. Run `./tests/smoke.ps1 -SoakSeconds 1800` to sample process-local GPU memory after warm-up. Compare the early and late windows and inspect the trend before attributing growth to a leak. Record the GPU, driver, Windows build, resolution and profile for each run.
+
+For release qualification repeat WGC, resizing and focus recovery on NVIDIA, AMD and Intel systems. Test lock/unlock, sleep and hibernation separately while a disposable window is selected. Check that no unrelated window is captured, the cursor is released on pause and the original source resumes or a recoverable error appears. Confirm that closing the source stops output. Compare HUD edges and abrupt camera turns with and without protection on the same scene.

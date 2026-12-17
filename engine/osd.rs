@@ -1,6 +1,6 @@
+use crate::config::Config;
 use anyhow::{Result, ensure};
 use flyhigh_engine::Engine;
-use serde_json::Value;
 use std::{cell::RefCell, collections::VecDeque, time::Instant};
 use windows::{
     Win32::{Foundation::COLORREF, Graphics::Gdi::*},
@@ -20,13 +20,17 @@ pub struct Overlay {
     ready: bool,
 }
 impl Overlay {
-    pub fn new(engine: &Engine, format: wgpu::TextureFormat, opt: &Value) -> Option<RefCell<Self>> {
-        let mode = opt["osd"].as_u64().unwrap_or(0);
+    pub fn new(
+        engine: &Engine,
+        format: wgpu::TextureFormat,
+        opt: &Config,
+    ) -> Option<RefCell<Self>> {
+        let mode = opt.osd;
         if mode == 0 {
             return None;
         }
         let device = &engine.gpu().device;
-        let font = opt["font"].as_i64().unwrap_or(18).clamp(12, 36) as i32;
+        let font = opt.font;
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Performance overlay"),
             size: wgpu::Extent3d {
@@ -90,14 +94,9 @@ impl Overlay {
             pipeline,
             bind,
             font,
-            position: opt["corner"].as_u64().unwrap_or(0),
-            opacity: opt["opacity"]
-                .as_u64()
-                .unwrap_or(75)
-                .min(100)
-                .saturating_mul(255)
-                .div_euclid(100) as u8,
-            color: match opt["color"].as_u64() {
+            position: opt.corner,
+            opacity: opt.opacity,
+            color: match opt.color {
                 Some(1) => [90, 255, 186],
                 Some(2) => [255, 202, 72],
                 _ => [255; 3],

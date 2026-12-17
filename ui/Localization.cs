@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml;
 
 namespace FluxScale;
 
@@ -70,7 +71,7 @@ public sealed partial class MainWindow
         else if (engine is {HasExited:false})
         {
             Status.Text = T("ready",Targets.Items.Count);
-            Metrics.Text = T("hint");
+            metrics = T("hint");
         }
         UpdateButtons();
         try
@@ -97,10 +98,10 @@ public sealed partial class MainWindow
         var previousApplying = applying;
         applying = true;
         AllPage.Content=T("allSettings");
-        VideoPage.Content=T("basic");
-        InputPage.Content=T("inputPage");
-        MonitorPage.Content=T("monitorPage");
+        LabPage.Content=T("labPage"); TrialTitle.Text=T("trialStart");
         AppPage.Content=T("appPage");
+        DebugToggle.OnContent=DebugToggle.OffContent=T("debugWindow");
+        refreshDiagnostics?.Invoke();
         ErrorLogs.Content=OpenLogs.Content=T("openLogs");
         ClearLogs.Content=T("clearLogs");
         Login.Content=T("login");
@@ -119,24 +120,24 @@ public sealed partial class MainWindow
         Choices(Pacing, "uniform", "responsive");
         Pacing.Header = T("pacing");
         Fast.Content = T("fast");
+        TranslateGeneration();
         LabelScaling.Text = T("scaling");
         LabelOutput.Text = T("outputSettings");
         SuperResolution.OnContent = T("srOn");
         SuperResolution.OffContent = T("off");
         Choices(QualityMode,"srCustom","srQuality","srBalanced","srFast");
         QualityMode.Header = T("qualityMode");
-        ResolutionInfo.Text = T("resolutionHint");
+        if(!running) resolutionInfo = T("resolutionHint");
         Choices(Full, "preview", "fullscreen");
         Full.Header = T("outputMode");
         Choices(Ratio, "fit", "one", "half", "two","integer");
         Ratio.Header = T("ratio");
-        Choices(Sharp, "sharp", "linear", "nearest","lanczos","fsr","nis");
+        Choices(Sharp, "sharp", "linear", "nearest","lanczos","fsr","nis","bicubic");
         Sharp.Header = T("filter");
         ShowFps.Content = T("fps");
         LabelRender.Text = T("render");
         Choices(SyncMode, "vsync", "nosync","vrr");
         HdrOutput.Content=T("hdr");
-        ToolTipService.SetToolTip(HdrOutput,T("hdrHelp"));
         CaptureApi.Header=T("api");
         CaptureHelp.Text=T("desktopHelp");
         Choices(CaptureApi,"wgc","desktop");
@@ -150,7 +151,6 @@ public sealed partial class MainWindow
         CursorCapture.Header = T("pointer");
         Choices(CursorCapture,"off","cursor","independent");
         CursorScale.Header=T("cursorScale");
-        ToolTipService.SetToolTip(CursorCapture,T("pointerHelp"));
         LabelFocus.Text = T("focus");
         LabelCamera.Text = T("camera");
         Warp.Content = T("warp");
@@ -166,6 +166,12 @@ public sealed partial class MainWindow
         Strength.Header=T("strength");
         WarpStrength.Header=T("warpStrength");
         MonitorTitle.Text=T("monitor");
+        TrialHelp.Text=T("trialHelp");
+        TrialStart.Content=T("trialStart");TrialApply.Content=T("applyBench");
+        StaticHud.Content=T("staticHud");
+        RowsPanel.Header=T("rowsPanel");
+        foreach(var box in RowPickers)Choices(box,"off","rowFps","rowCapture","rowLow","rowQueue","rowGpu","rowMemory","rowDelay","rowGen");
+        BackupProfiles.Content=T("backupAll");RestoreProfiles.Content=T("restoreAll");
         Osd.Header=T("osd");
         Choices(Osd,"off","compact","detail");
         Corner.Header=T("corner");
@@ -195,8 +201,6 @@ public sealed partial class MainWindow
         VideoTitle.Text=T("Video"); VideoDetail.Text=T("videoDetail");
         About.Header=T("about");
         Credits.Text=T("aboutInfo");
-        ToolTipService.SetToolTip(Latency,T("queueHelp"));
-        ToolTipService.SetToolTip(QueueDepth,T("depthHelp"));
         ScreenPicker.Header=T("screen");
         RefreshScreens();
         AutoStart.Content=T("autoStart");
@@ -211,7 +215,11 @@ public sealed partial class MainWindow
         Menuremove.Text=T("remove");
         Menuimport.Text=T("import");
         Menuexport.Text=T("export");
+        foreach (var row in helpRows) TranslateHelp(row);
+        foreach (var field in new FrameworkElement[] { Targets, AutoStart, SaveProfile, ToggleKey, PauseKey, OsdKey, ThemePicker, SettingsLanguage })
+            ToolTipService.SetToolTip(field, T("help" + field.Name));
         applying = previousApplying;
         UpdateScaling();
+        UpdateGeneration();
     }
 }

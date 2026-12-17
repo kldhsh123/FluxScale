@@ -75,13 +75,18 @@ public sealed partial class MainWindow
 
     private void LoadPreset(object sender,RoutedEventArgs e)
     {
-        var settings=ReadSettings() with {Full=true,SuperResolutionEnabled=true,Generate=true,Nearest=false,Sharp=false,Warp=false,Ratio=0};
+        var settings = ReadSettings() with
+        {
+            Full=true, SuperResolutionEnabled=true, Generate=true, Nearest=false, Sharp=false,
+            RenderPath=0, LinearTime=0, MotionPasses=0, RepairMode=0, Smart=false, FollowRefresh=false, SceneGuard=true,
+            Warp=false, MiddleWarp=false, Ratio=0, BlendMode=0, HudPin=true, Trajectory=0
+        };
         var preset=(string)((Button)sender).Tag;
         Apply(preset switch {
-            "Competitive"=>settings with {Mode=4,Target=144,Fast=true,Responsive=true,Latency=1,Depth=2,Sync=1,Filter=1,Strength=0},
-            "Balanced"=>settings with {Mode=0,Target=120,Fast=true,Responsive=false,Latency=1,Depth=3,Sync=0,Filter=0,Sharp=true,Strength=75},
-            "Casual"=>settings with {Mode=1,Target=120,Fast=false,Responsive=false,Latency=2,Depth=3,Sync=0,Filter=4,Strength=90},
-            "Video"=>settings with {Mode=0,Target=60,Fast=false,Responsive=false,Latency=3,Depth=3,Sync=0,Filter=3,Strength=0},
+            "Competitive"=>settings with {FrameModel=2,MotionSize=2,Mode=4,Target=144,Fast=true,Responsive=true,Latency=1,Depth=2,Sync=1,Filter=1,Strength=0},
+            "Balanced"=>settings with {FrameModel=2,MotionSize=3,Mode=0,Target=120,Fast=true,Responsive=false,Latency=1,Depth=3,Sync=0,Filter=0,Sharp=true,Strength=85},
+            "Casual"=>settings with {FrameModel=1,MotionSize=1,Mode=1,Target=120,Fast=false,Responsive=false,Latency=2,Depth=3,Sync=0,Filter=4,Strength=60},
+            "Video"=>settings with {FrameModel=1,MotionSize=1,Trajectory=1,HudPin=false,Mode=0,Target=60,Fast=false,Responsive=false,Latency=3,Depth=3,Sync=0,Filter=3,Strength=0},
             _=>throw new ArgumentException(nameof(preset))
         });
         PresetHint.Text=T("presetApplied",T(preset));

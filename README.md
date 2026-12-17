@@ -36,14 +36,14 @@ Use Windows 10 version 2004 or later on x64, a DirectX 12 GPU and an up-to-date 
 
 ## Quick presets
 
-Start with **Balanced** in the **Basics** tab. Switch presets to try a different trade-off, then save the profile to keep your changes.
+Start with **Balanced** in the **All settings** tab. Switch presets to try a different trade-off, then save the profile to keep your changes.
 
 | Preset | When to use it | What changes |
 | --- | --- | --- |
-| Balanced | First run or everyday play | Fixed 2× generation, performance mode and edge-adaptive sharpening |
-| Competitive | Fast camera movement where input response matters | FlyHigh Pacer targets 144 FPS with responsive scheduling and a one-frame presentation queue. VSync is off, so tearing is possible. |
-| Casual | Slower games where image detail matters more than latency | Adaptive generation targets 120 FPS with FSR 1 upscaling and performance mode off. |
-| Video | Watching a movie or stream | Fixed 2× generation and Lanczos scaling. A 24 FPS source targets 48 FPS. |
+| Balanced | First run or everyday play | FG2s with 480p motion estimation, fixed 2× generation, performance mode and edge-adaptive sharpening |
+| Competitive | Fast camera movement where input response matters | FG2s uses 360p motion estimation. FlyHigh Pacer targets 144 FPS with responsive scheduling and a one-frame presentation queue. VSync is off, so tearing is possible. |
+| Casual | Slower games where image detail matters more than latency | FG2 uses automatic motion resolution. Adaptive generation targets 120 FPS with FSR 1 upscaling and performance mode off. |
+| Video | Watching a movie or stream | FG2 with automatic motion resolution, fixed 2× generation and Lanczos scaling. A 24 FPS source targets 48 FPS. |
 
 ## Performance and capture
 
@@ -51,11 +51,13 @@ Frame generation can add latency. Output FPS counts submissions to the swap chai
 
 **Capture and privacy.** WGC captures the selected window. DXGI crops the desktop and can include overlapping windows. It pauses on focus loss. Cross-GPU copies can add latency. Experimental scRGB HDR requires WGC and Windows HDR. The model's 8-bit intermediate representation may show banding.
 
+[Changelog](CHANGELOG.md)
+
 ## Development and credits
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, testing and release packaging. [Report an issue](https://github.com/kldhsh123/FluxScale/issues) with your GPU, Windows version, capture method and reproduction steps.
 
-FluxScale by [kldhsh123](https://github.com/kldhsh123) is distributed under [GPL v3](LICENSE). Thanks to [FlyHigh Engine](https://github.com/getflyhigh/flyhigh-engine) by getflyhigh for frame generation and pacing. The [engine code](vendor/flyhigh/LICENSE) uses Apache 2.0. **The bundled FlyHighFG weights are licensed separately under [CC BY-NC 4.0](vendor/flyhigh/models/WEIGHTS_LICENSE.md). Commercial use of those weights requires separate permission.** See the [upstream notice](vendor/flyhigh/NOTICE).
+FluxScale by [kldhsh123](https://github.com/kldhsh123) is distributed under [GPL v3](LICENSE). Thanks to [FlyHigh Engine](https://github.com/getflyhigh/flyhigh-engine) by getflyhigh for frame generation and pacing. The [engine code](vendor/flyhigh/LICENSE) uses Apache 2.0. **The bundled FlyHighFG, FlyHighFG2 and FlyHighFG2s weights are licensed separately under [CC BY-NC 4.0](vendor/flyhigh/models/WEIGHTS_LICENSE.md). Commercial use of those weights requires separate permission.** See the [upstream notice](vendor/flyhigh/NOTICE).
 
 Thanks to [AMD FidelityFX FSR](https://github.com/GPUOpen-Effects/FidelityFX-FSR), [NVIDIA Image Scaling](https://github.com/NVIDIAGameWorks/NVIDIAImageScaling) and [Microsoft DirectX Shader Compiler](https://github.com/microsoft/DirectXShaderCompiler). See [scaling notices](LICENSE-Scaling.txt) and the license files included with the Windows builds.
 

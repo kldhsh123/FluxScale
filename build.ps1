@@ -1,4 +1,4 @@
-param([switch]$Demo,[switch]$Test,[switch]$EngineOnly,[switch]$UIOnly)
+param([switch]$Demo,[switch]$Test,[switch]$EngineOnly,[switch]$UIOnly,[switch]$StoreBuild)
 $ErrorActionPreference="Stop"
 Set-Location $PSScriptRoot
 if(!$EngineOnly -or $Demo){ & "$PSScriptRoot\packaging\dxc.ps1" }
@@ -34,13 +34,18 @@ if(!$UIOnly){
     if($LASTEXITCODE){exit 1}
 }
 if($EngineOnly -and (Test-Path artifacts/FluxScale-win-x64)){ Copy-Item target/release/fluxscale-engine.exe artifacts/FluxScale-win-x64 -Force }
+$outputDir=if($StoreBuild){'artifacts/FluxScale-store-x64'}else{'artifacts/FluxScale-win-x64'}
 if(!$EngineOnly){
-    dotnet build ui -p:RestoreLockedMode=true -c Release -p:Platform=x64 -p:NuGetAudit=false -o artifacts/FluxScale-win-x64
+    # Keep obsolete SDK files out of packages built over an older output directory.
+    if(Test-Path "$outputDir/DirectML.dll"){
+        Rename-Item -LiteralPath $outputDir -NewName "FluxScale-win-x64-backup-$([guid]::NewGuid())"
+    }
+    dotnet build ui -p:RestoreLockedMode=true -c Release -p:Platform=x64 -p:NuGetAudit=false -p:StoreBuild=$StoreBuild -o $outputDir
     if($LASTEXITCODE){exit 1}
 }
 if(!$EngineOnly){
-    Copy-Item LICENSE-Scaling.txt artifacts/FluxScale-win-x64
-    Copy-Item target/debug/dxcompiler.dll, target/debug/dxil.dll, target/debug/LICENSE-dxcompiler.txt, target/debug/LICENSE-dxil.txt artifacts/FluxScale-win-x64
-    Copy-Item vendor/flyhigh/models artifacts/FluxScale-win-x64 -Recurse -Force
-    Copy-Item vendor/flyhigh/NOTICE, vendor/flyhigh/LICENSE artifacts/FluxScale-win-x64
+    Copy-Item LICENSE-Scaling.txt $outputDir
+    Copy-Item target/debug/dxcompiler.dll, target/debug/dxil.dll, target/debug/LICENSE-dxcompiler.txt, target/debug/LICENSE-dxil.txt $outputDir
+    Copy-Item vendor/flyhigh/models $outputDir -Recurse -Force
+    Copy-Item vendor/flyhigh/NOTICE, vendor/flyhigh/LICENSE $outputDir
 }

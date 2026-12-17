@@ -15,17 +15,21 @@ public sealed partial class MainWindow : Window
     private bool running, busy, closed;
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(500) };
 
+    partial void InitReleases();
+    partial void TranslateReleases();
+
     public MainWindow()
     {
         InitializeComponent();
         InitLanguages();
+        InitReleases();
         AppWindow.SetIcon(LogoPath);
         InitAppearance();
         _ = UpdateStartup();
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1160, 900));
         keys = new Hotkeys(WinRT.Interop.WindowNative.GetWindowHandle(this),
             pause => DispatcherQueue.TryEnqueue(() => Shortcut(pause)));
-        Closed += (_, _) => { closed = true; RemoveTray();watcher.Stop();timer.Stop(); keys.Dispose(); Disconnect(); };
+        Closed += (_, _) => { closed = true; trialCancel?.Cancel(); diagnostics?.Close(); countdownCancel?.Cancel(); benchCancel?.Cancel(); loadCounter?.Dispose(); RemoveTray();watcher.Stop();timer.Stop(); keys.Dispose(); Disconnect(); };
         timer.Tick += async (_, _) => await PollStatus();
         watcher.Tick+=DetectGame;watcher.Start();
         Profiles.Items.Add(defaultProfile);
@@ -47,7 +51,10 @@ public sealed partial class MainWindow : Window
         bool Warp = false, int Fov = 106, bool ToggleEnabled = false, string ToggleKey = "F8",
         bool PauseEnabled = false, string PauseKey = "F9", int Filter = -1, int Strength = 85, int WarpStrength = 100,
         int Osd = 0,int Corner = 0,int Color = 0,int Font = 18,int Alpha = 75,bool Csv = false,
-        bool OsdEnabled = false, string OsdKey = "F10", int Theme = 0, string? Screen=null,bool AutoStart=false,string? Executable=null,bool Dxgi=false,bool Hdr=false,bool Independent=false,int PointerScale=100,string? ProcessName=null,string? WindowKey=null,bool SuperResolutionEnabled=true);
+        bool OsdEnabled = false, string OsdKey = "F10", int Theme = 0, string? Screen=null,bool AutoStart=false,string? Executable=null,bool Dxgi=false,bool Hdr=false,bool Independent=false,int PointerScale=100,string? ProcessName=null,string? WindowKey=null,bool SuperResolutionEnabled=true,
+        int FrameModel=0, int MotionSize=0, int BlendMode=0, bool HudPin=true, int Trajectory=0, bool MiddleWarp=false,
+        int RenderPath=0,int LinearTime=0,int MotionPasses=0,int RepairMode=0,
+        bool Smart=false,bool FollowRefresh=false,bool SceneGuard=true,int Countdown=0,int[][]? Regions=null,int Schema=1,int[]? Rows=null,bool StaticHud=false);
 
     private static readonly string ProfileDir = Path.Combine(
         Packaged ? Windows.Storage.ApplicationData.Current.LocalFolder.Path :
@@ -105,7 +112,7 @@ public sealed partial class MainWindow : Window
             var name=gameName;
             for(int n=2;File.Exists(Path.Combine(ProfileDir,$"game-{name}.json"));n++)name=$"{gameName} ({n})";
             var cfg=WithSelectedProgram(ReadSettings()) with {AutoStart=false};
-            File.WriteAllText(Path.Combine(ProfileDir,$"game-{name}.json"),JsonSerializer.Serialize(cfg));
+            WriteProfile(Path.Combine(ProfileDir,$"game-{name}.json"),cfg);
             Profiles.Items.Add(name);
             Profiles.SelectedItem=name;
             Status.Text=T("selected",name);
@@ -113,33 +120,21 @@ public sealed partial class MainWindow : Window
         catch(Exception ex) { Status.Text = ex.Message; }
     }
 
-    private int uniformLatency = 1;
-
-    private void PacingChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (Latency == null || applying) return;
-        if (Latency.IsEnabled) uniformLatency = Integer(Latency, 1);
-        UpdateLatency();
-    }
-
-    private void UpdateLatency()
-    {
-        bool responsive = Pacing.SelectedIndex == 1;
-        Latency.Value = responsive ? 1 : uniformLatency;
-        Latency.IsEnabled = !responsive;
-    }
-
     private static int Integer(NumberBox input, int fallback) =>
         double.IsFinite(input.Value) ? (int)Math.Round(Math.Clamp(input.Value,input.Minimum,input.Maximum)) : fallback;
 
     private Settings ReadSettings() => new(Generation.IsOn, Sharp.SelectedIndex == 0, Full.SelectedIndex == 1, Mode.SelectedIndex,
         Integer(Target,120), Fast.IsChecked == true, Ratio.SelectedIndex, SyncMode.SelectedIndex,
-        Pacing.SelectedIndex == 1 ? uniformLatency : Integer(Latency,1), Integer(QueueDepth,3), Gpu.SelectedIndex, Clip.IsChecked == true,
+        Integer(Latency,1), Integer(QueueDepth,3), Gpu.SelectedIndex, Clip.IsChecked == true,
         CursorCapture.SelectedIndex == 1, ShowFps.IsChecked == true, Pacing.SelectedIndex == 1, Sharp.SelectedIndex == 2,
         Warp.IsChecked == true, Integer(Fov,106), ToggleEnabled.IsChecked == true, ToggleKey.Text.Trim(),
         PauseEnabled.IsChecked == true, PauseKey.Text.Trim(),Sharp.SelectedIndex,(int)Strength.Value,(int)WarpStrength.Value,
         Osd.SelectedIndex,Corner.SelectedIndex,TextColor.SelectedIndex,Integer(FontSizeBox,18),(int)Alpha.Value,
-        Csv.IsChecked==true,OsdEnabled.IsChecked==true,OsdKey.Text.Trim(),ThemePicker.SelectedIndex,(ScreenPicker.SelectedItem as ComboBoxItem)?.Tag as string,AutoStart.IsChecked==true,executable,CaptureApi.SelectedIndex==1,HdrOutput.IsChecked==true,CursorCapture.SelectedIndex==2,(int)CursorScale.Value,processName,windowKey,SuperResolution.IsOn);
+        Csv.IsChecked==true,OsdEnabled.IsChecked==true,OsdKey.Text.Trim(),ThemePicker.SelectedIndex,(ScreenPicker.SelectedItem as ComboBoxItem)?.Tag as string,AutoStart.IsChecked==true,executable,CaptureApi.SelectedIndex==1,HdrOutput.IsChecked==true,CursorCapture.SelectedIndex==2,(int)CursorScale.Value,processName,windowKey,SuperResolution.IsOn,
+        FrameModel.SelectedIndex, MotionSize.SelectedIndex, BlendMode.SelectedIndex,
+        HudPin.IsChecked==true, Trajectory.SelectedIndex, MiddleWarp.IsChecked==true,
+        RenderPath.SelectedIndex,LinearTime.SelectedIndex,MotionPasses.SelectedIndex,RepairMode.SelectedIndex,
+        Smart.IsChecked==true,FollowRefresh.IsChecked==true,SceneGuard.IsChecked==true,Integer(Countdown,0),hudRegions,1,RowPickers.Select(x=>x.SelectedIndex-1).Where(i=>i>=0).Distinct().ToArray(),StaticHud.IsChecked==true);
 
     private void PointerChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -208,6 +203,9 @@ public sealed partial class MainWindow : Window
         SuperResolution.IsOn=s.SuperResolutionEnabled;
         Strength.Value=s.Strength;
         WarpStrength.Value=s.WarpStrength;
+        StaticHud.IsChecked=s.StaticHud;
+        var rows=s.Rows is {Length:>0}?s.Rows:[0,1,2,3];
+        for(int i=0;i<4;i++)RowPickers[i].SelectedIndex=i<rows.Length?Math.Clamp(rows[i]+1,0,8):0;
         Osd.SelectedIndex=Math.Clamp(s.Osd,0,2);
         Corner.SelectedIndex=Math.Clamp(s.Corner,0,3);
         TextColor.SelectedIndex=Math.Clamp(s.Color,0,2);
@@ -216,7 +214,7 @@ public sealed partial class MainWindow : Window
         Csv.IsChecked=s.Csv;
         OsdEnabled.IsChecked=s.OsdEnabled;
         OsdKey.Text=s.OsdKey ?? "F10";
-        Sharp.SelectedIndex = s.Filter is >=0 and <=5 ? s.Filter : s.Nearest ? 2 : s.Sharp ? 0 : 1;
+        Sharp.SelectedIndex = s.Filter is >=0 and <=6 ? s.Filter : s.Nearest ? 2 : s.Sharp ? 0 : 1;
         Pacing.SelectedIndex = s.Responsive ? 1 : 0;
         Full.SelectedIndex = s.Full ? 1 : 0;
         Mode.SelectedIndex = Math.Clamp(s.Mode,0,4);
@@ -224,8 +222,7 @@ public sealed partial class MainWindow : Window
         Fast.IsChecked = s.Fast;
         Ratio.SelectedIndex = Math.Clamp(s.Ratio,0,4);
         SyncMode.SelectedIndex = Math.Clamp(s.Sync,0,2);
-        uniformLatency = Math.Clamp(s.Latency, 1, 3);
-        UpdateLatency();
+        Latency.Value = Math.Clamp(s.Latency, 1, 3);
         QueueDepth.Value = s.Depth;
         Gpu.SelectedIndex = Math.Clamp(s.Gpu,0,2);
         Clip.IsChecked = s.Clip;
@@ -238,7 +235,24 @@ public sealed partial class MainWindow : Window
         ToggleKey.Text = s.ToggleKey ?? "F8";
         PauseEnabled.IsChecked = s.PauseEnabled;
         PauseKey.Text = s.PauseKey ?? "F9";
+        FrameModel.SelectedIndex = Math.Clamp(s.FrameModel,0,2);
+        MotionSize.SelectedIndex = Math.Clamp(s.MotionSize,0,6);
+        BlendMode.SelectedIndex = Math.Clamp(s.BlendMode,0,2);
+        HudPin.IsChecked = s.HudPin;
+        Trajectory.SelectedIndex = Math.Clamp(s.Trajectory,0,2);
+        MiddleWarp.IsChecked = s.MiddleWarp;
+        RenderPath.SelectedIndex=Math.Clamp(s.RenderPath,0,2);
+        LinearTime.SelectedIndex=Math.Clamp(s.LinearTime,0,2);
+        MotionPasses.SelectedIndex=Math.Clamp(s.MotionPasses,0,4);
+        RepairMode.SelectedIndex=Math.Clamp(s.RepairMode,0,3);
+        SceneGuard.IsChecked=s.SceneGuard;
+        Smart.IsChecked=s.Smart;
+        FollowRefresh.IsChecked=s.FollowRefresh;
+        Countdown.Value=Math.Clamp(s.Countdown,0,15);
+        hudRegions=(s.Regions??[]).Where(r=>r is {Length:4} && r[0]>=0 && r[1]>=0 && r[2]<=10000 && r[3]<=10000 && r[0]<r[2] && r[1]<r[3]).Take(16).ToArray();
+        UpdateRegionTitle();
         applying = false;
+        UpdateGeneration();
         UpdateScaling();
         BindKeys();
     }
@@ -271,7 +285,7 @@ public sealed partial class MainWindow : Window
             if(Profiles.SelectedItem is string name){Apply(ReadProfile(name));return;}
             var path = ProfileFile;
             if (!File.Exists(path)) path = Path.Combine(ProfileDir, "default.json");
-            Apply(File.Exists(path) ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(path)) ?? new() : new());
+            Apply(File.Exists(path) ? LoadSafe(path) : new());
         }
         catch (Exception ex) { Apply(new()); Status.Text = ex.Message; }
     }
@@ -282,7 +296,7 @@ public sealed partial class MainWindow : Window
         {
             Directory.CreateDirectory(ProfileDir);
             var cfg=WithSelectedProgram(ReadSettings());
-            File.WriteAllText(ProfileFile,JsonSerializer.Serialize(cfg));
+            WriteProfile(ProfileFile,cfg);
             executable=cfg.Executable;
             processName=cfg.ProcessName??"";
             windowKey=cfg.WindowKey;
@@ -297,11 +311,12 @@ public sealed partial class MainWindow : Window
     private void Reset_Click(object sender, RoutedEventArgs e) => Apply(new(Executable:executable,ProcessName:processName,WindowKey:windowKey));
     private void ModeChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (Target != null) Target.IsEnabled = Mode.SelectedIndex is 1 or 4;
+        UpdateGeneration();
     }
     private async void ProfileChanged(object sender, SelectionChangedEventArgs e)
     {
         if (Profiles.SelectedIndex < 0) { Profiles.SelectedIndex = 0; return; }
+        trialPlan=null;TrialApply.IsEnabled=false;TrialResult.Text="";
         LoadProfile();
         if(busy || editing || keys==null || engine==null)SelectProgram();
         else await Execute(LoadWindows);
@@ -333,10 +348,14 @@ public sealed partial class MainWindow : Window
         Unbind.IsEnabled=Profiles.SelectedIndex>0 && processName.Length>0;
         Menuremove.IsEnabled=Menurename.IsEnabled=Profiles.SelectedIndex>0;
         Manage.IsEnabled=Profiles.IsEnabled = SaveProfile.IsEnabled = ResetProfile.IsEnabled = !busy && !running;
+        BenchPanel.IsEnabled=!running && (!busy || benchCancel!=null);
+        TrialStart.IsEnabled=!busy && !running;
         Refresh.IsEnabled=Targets.IsEnabled=GameOptions.IsEnabled=!busy && !running;
         AutoStart.IsEnabled=!busy && !running && Profiles.SelectedIndex>0 && (gameName!=null || processName.Length>0);
         Action.IsEnabled = !busy && (running || Targets.SelectedItem != null);
         PauseButton.IsEnabled = running && !busy;
+        if(trialCancel!=null){Action.IsEnabled=true;Action.Content=T("cancel");return;}
+        if(countdownCancel!=null){Action.IsEnabled=true;Action.Content=T("cancel");return;}
         Action.Content = running ? T("stop") : T("start");
     }
 
@@ -350,6 +369,7 @@ public sealed partial class MainWindow : Window
         finally { poll = null; }
     }
 
+    private DateTime lastRecovery;
     private async Task ReadStatus()
     {
         try
@@ -365,8 +385,24 @@ public sealed partial class MainWindow : Window
             LogEngine(ex.ToString());
             ErrorLogs.Visibility = Visibility.Visible;
             Status.Text = T("failure", ex.Message);
-            Targets.Items.Clear();
+            var previous=(Targets.SelectedItem as ComboBoxItem)?.Tag as JsonElement?;
             Disconnect();
+            loadCounter?.Dispose();loadCounter=null;
+            if(previous is JsonElement source && DateTime.UtcNow-lastRecovery>TimeSpan.FromSeconds(60)){
+                lastRecovery=DateTime.UtcNow;
+                busy=true;
+                try{
+                    await LoadWindows();
+                    var match=Targets.Items.OfType<ComboBoxItem>().FirstOrDefault(x=>x.Tag is JsonElement t &&
+                        t.GetProperty("pid").GetInt32()==source.GetProperty("pid").GetInt32() &&
+                        t.GetProperty("hwnd").GetString()==source.GetProperty("hwnd").GetString());
+                    if(match!=null&&!closed){
+                        Targets.SelectedItem=match;
+                        Display(await Request("start",ReadSettings() with{Countdown=0}));
+                    }
+                }catch(Exception failure){Disconnect();Status.Text=T("failure",failure.Message);}
+                finally{busy=false;}
+            }
         }
         finally { if (!closed) UpdateButtons(); }
     }
@@ -431,7 +467,7 @@ public sealed partial class MainWindow : Window
         ErrorLogs.Visibility = Visibility.Collapsed;
         Status.Text = T("ready", Targets.Items.Count);
         SelectProgram();
-        Metrics.Text = T("hint");
+        metrics = T("hint");
     }
 
     private static async Task<JsonElement> Read(Process p)
@@ -441,29 +477,40 @@ public sealed partial class MainWindow : Window
         return doc.RootElement.Clone();
     }
 
-    private async Task<JsonElement> Request(string command)
+    private async Task<JsonElement> Request(string command, Settings? trial=null)
     {
         var p = engine ?? throw new IOException(T("disconnected"));
         var id = ++sequence;
         var target = (Targets.SelectedItem as ComboBoxItem)?.Tag as JsonElement?;
-        var cfg = ReadSettings();
+        var cfg = trial??ReadSettings();
         if (!cfg.SuperResolutionEnabled) cfg = cfg with { Filter=1, Sharp=false, Nearest=false, Strength=0 };
+        if(command=="start" && cfg.Countdown>0 && !await WaitToStart(cfg.Countdown))
+            return JsonSerializer.SerializeToElement(new {state="idle"});
         if(command=="start") logFile=cfg.Csv ? Path.Combine(LogsDir,$"{DateTime.Now:yyyyMMdd-HHmmss-fff}.csv") : null;
         if (command == "start" && (cfg.Full || cfg.Dxgi) && target.HasValue)
             SetForegroundWindow(nint.Parse(target.Value.GetProperty("hwnd").GetString()!));
         var request = JsonSerializer.Serialize(new {
             id, command, preview = new[]{T("previewTitle"),T("input"),T("output")}, hwnd = target?.GetProperty("hwnd").GetString(), pid = target?.GetProperty("pid").GetInt32(),
-            hdr=cfg.Hdr && !cfg.Dxgi,dxgi=cfg.Dxgi,screen=cfg.Screen,osd=cfg.Osd,corner=cfg.Corner,color=cfg.Color,font=cfg.Font,opacity=cfg.Alpha,
+            hdr=cfg.Hdr && !cfg.Dxgi,dxgi=cfg.Dxgi,screen=cfg.Screen,osd=cfg.Osd,osd_rows=cfg.Rows,static_hud=cfg.StaticHud,corner=cfg.Corner,color=cfg.Color,font=cfg.Font,opacity=cfg.Alpha,
             strength=cfg.Strength/100.0,filter=cfg.Filter,warp_strength=cfg.WarpStrength/100.0,
             responsive = cfg.Responsive, nearest = cfg.Nearest, factor = cfg.Mode switch { 2 => 3, 3 => 4, _ => 2 },
             warp = cfg.Warp, fov = cfg.Fov, pacer = cfg.Mode == 4, fg = cfg.Generate, sharp = cfg.Sharp, full = cfg.Full, adaptive = cfg.Mode == 1,
+            model = new[]{"flyhighfg","flyhighfg2","flyhighfg2s"}[cfg.FrameModel],
+            @internal = new[]{0,2,360,480,600,800,1}[cfg.MotionSize],
+            blend = new[]{"fh_v1","soft","decisive"}[cfg.BlendMode],
+            fast_render=OverrideFlag(cfg.RenderPath),linear=OverrideFlag(cfg.LinearTime),
+            passes=cfg.MotionPasses-1,repair=cfg.RepairMode-1,scene=cfg.SceneGuard,
+            smart=cfg.Smart,follow_refresh=cfg.FollowRefresh,regions=cfg.Regions,
+            pin = cfg.HudPin, middles = cfg.MiddleWarp,
+            contrail = new[]{"mouse","on","off"}[cfg.Trajectory],
             target = cfg.Target, fast = cfg.Fast, ratio = new double[]{0,1,1.5,2,-1}[cfg.Ratio],
-            vrr = cfg.Sync == 2, nosync = cfg.Sync == 1, latency = cfg.Responsive ? 1 : cfg.Latency, queue = cfg.Depth,
+            vrr = cfg.Sync == 2, nosync = cfg.Sync == 1, latency = cfg.Latency, queue = cfg.Depth,
             gpu = cfg.Gpu switch { 1 => "high-performance", 2 => "low-power", _ => null },
             independent=cfg.Independent && !cfg.Dxgi,cursor_scale=cfg.PointerScale/100.0,clip = cfg.Clip, cursor = cfg.Cursor, show = cfg.Show
         });
         if (command == "start")
         {
+            samples.Clear();lastSample=-1;loggedFrame=-1;
             LogNotice.Text = "";
             var options = System.Text.Json.Nodes.JsonNode.Parse(request)!.AsObject();
             foreach (var key in new[] { "hwnd", "pid", "preview" }) options.Remove(key);
@@ -482,15 +529,18 @@ public sealed partial class MainWindow : Window
     private void ThemeChanged(object sender,SelectionChangedEventArgs e)
     {
         RootLayout.RequestedTheme=ThemePicker.SelectedIndex switch {1=>ElementTheme.Light,2=>ElementTheme.Dark,_=>ElementTheme.Default};
+        refreshDiagnostics?.Invoke();
         if(!applying && ThemePicker.SelectedIndex>=0) SaveAppearance();
     }
 
     private static string CsvField(JsonElement data, string key)
     {
-        if (key.StartsWith("pacer_", StringComparison.Ordinal))
+        var group = key.Split('_',2)[0];
+        if(group=="bypass")group="bypass_reasons";
+        if (key!="generation_rate" && (group is "pacer" or "generation" or "bypass_reasons"))
         {
-            if (data.TryGetProperty("pacer", out var pacer) && pacer.ValueKind == JsonValueKind.Object
-                && pacer.TryGetProperty(key["pacer_".Length..], out var v))
+            if (data.TryGetProperty(group, out var pacer) && pacer.ValueKind == JsonValueKind.Object
+                && pacer.TryGetProperty(key[(key.IndexOf('_')+1)..], out var v) && v.ValueKind != JsonValueKind.Null)
                 return v.ValueKind == JsonValueKind.Number && key == "pacer_pressure"
                     ? v.GetDouble().ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
                     : v.GetRawText();
@@ -507,13 +557,18 @@ public sealed partial class MainWindow : Window
             string[] fields={
                 "frames","generated","fps","output_fps","capture_ms","work_ms","delay_ms","surface_p95_ms",
                 "skipped","depth","desktop_merged","cross_gpu",
-                "queue_ms","copy_ms","pacing_ms","bypassed",
+                "queue_ms","copy_ms","gpu_copy_ms","scene_wait_ms","scene_missed","overload","pacing_ms","bypassed","generation_rate","interpolated_inputs","bypass_target","bypass_drain","bypass_cooldown","bypass_late","bypass_deadline","bypass_cut","bypass_shed","bypass_no_pair","bypass_pacer",
                 "max_dt_ms","max_capture_ms","max_work_ms","max_surface_ms","resets","stutters",
-                "pacer_factor","pacer_dropped","pacer_held","pacer_pressure"
+                "pacer_factor","pacer_dropped","pacer_held","pacer_pressure","pacer_reason","pacer_monitor_hz",
+                "pacer_capacity_hz","pacer_display_ms","pacer_policy_source_hz","pacer_pair_ms","pacer_mid_ms",
+                "generation_model","generation_width","generation_height","generation_blend","generation_pin",
+                "generation_contrail","generation_precise","generation_middles",
+                "received_fps","generated_fps","interval_ms","low_fps","gpu_pair_ms","gpu_mid_ms",
+                "memory_mib","budget_mib","monitor_hz","target_fps","cuts","adjustments","shed","regions","gpu_busy","adapter_busy","dedicated_mib","capacity_mib","gpu_pressure","memory_pressure"
             };
             using var writer=new StreamWriter(logFile,true);
             if(writer.BaseStream.Length==0)writer.WriteLine("utc,"+string.Join(",",fields));
-            writer.WriteLine(DateTime.UtcNow.ToString("O")+","+string.Join(",",fields.Select(k=>CsvField(data,k))));
+            writer.WriteLine(DateTime.UtcNow.ToString("O")+","+string.Join(",",fields.Select(k=>k=="gpu_busy"?gpuBusy?.ToString("F1",System.Globalization.CultureInfo.InvariantCulture)??"":CsvField(data,k))));
             loggedFrame=data.GetProperty("frames").GetInt64();
         }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){logFile=null;Status.Text=ex.Message;}
     }
@@ -537,32 +592,47 @@ public sealed partial class MainWindow : Window
             "error" => EngineText(data.GetProperty("message").GetString()),
             _ => T("idle")
         };
+        // Focus changes and manual pauses carry no new performance sample.
+        if (state is "paused" or "resuming")
+        {
+            refreshDiagnostics?.Invoke();
+            return;
+        }
         if (state == "running" && data.TryGetProperty("output_scale", out var factor))
         {
             int w = data.GetProperty("width").GetInt32(), h = data.GetProperty("height").GetInt32();
             float k = factor.GetSingle();
-            ResolutionInfo.Text = T("resolutionInfo", w, h, MathF.Round(w*k, MidpointRounding.AwayFromZero),
+            resolutionInfo = T("resolutionInfo", w, h, MathF.Round(w*k, MidpointRounding.AwayFromZero),
                 MathF.Round(h*k, MidpointRounding.AwayFromZero), k);
         }
-        else if (state != "paused") ResolutionInfo.Text = T("resolutionHint");
-        if (state == "error") Metrics.Text = "";
+        else resolutionInfo = T("resolutionHint");
+        if(state!="running") { liveData=""; metrics=""; sessionInfo=""; resolutionInfo=""; }
+        if(!running){loadCounter?.Dispose();loadCounter=null;}
+        if (state == "error") metrics = "";
         if (state == "running")
-            Metrics.Text = T("stats", data.GetProperty("fps"), data.GetProperty("output_fps"), data.GetProperty("generated"), data.GetProperty("skipped"), data.GetProperty("delay_ms"), data.GetProperty("capture_ms"), data.GetProperty("work_ms"), data.GetProperty("pacing_ms"), data.GetProperty("bypassed"), data.GetProperty("queue_ms"), data.GetProperty("copy_ms"), data.GetProperty("surface_ms"), data.GetProperty("surface_per_output_ms"), data.GetProperty("surface_p95_ms"));
+            metrics = T("stats", data.GetProperty("fps"), data.GetProperty("output_fps"), data.GetProperty("generated"), data.GetProperty("skipped"), data.GetProperty("delay_ms"), data.GetProperty("capture_ms"), data.GetProperty("work_ms"), data.GetProperty("pacing_ms"), data.GetProperty("bypassed"), data.GetProperty("queue_ms"), data.GetProperty("copy_ms"), data.GetProperty("surface_ms"), data.GetProperty("surface_per_output_ms"), data.GetProperty("surface_p95_ms"));
         if(state=="running") {
+            Track(data);
+            ReportLive(data);
             LogSample(data);
             if(data.TryGetProperty("pacer",out var pacer) && pacer.ValueKind==JsonValueKind.Object)
-                Metrics.Text += "\n"+T("pacerStats",pacer.GetProperty("factor"),pacer.GetProperty("display_ms").GetDouble(),pacer.GetProperty("source_ms").GetDouble(),pacer.GetProperty("mid_ms").GetDouble());
-            Status.Text+="  ·  "+data.GetProperty("capture_api").GetString();
-            if(data.GetProperty("hdr").GetBoolean()) Status.Text+="  ·  scRGB";
-            if(data.GetProperty("cross_gpu").GetBoolean()) Status.Text+="  ·  "+T("crossGpu");
+                metrics += "\n"+PacerSummary(pacer);
+            if(data.TryGetProperty("generation",out var g) && g.ValueKind==JsonValueKind.Object)
+                resolutionInfo += " · "+T("motionStats",g.GetProperty("model"),g.GetProperty("width"),g.GetProperty("height"));
+            sessionInfo=Status.Text;
+            Status.Text=T("debugRunning");
+            sessionInfo+="  ·  "+data.GetProperty("capture_api").GetString();
+            if(data.GetProperty("hdr").GetBoolean()) sessionInfo+="  ·  scRGB";
+            if(data.GetProperty("cross_gpu").GetBoolean()) sessionInfo+="  ·  "+T("crossGpu");
         }
         if (state=="running" && data.TryGetProperty("warped",out var warped) && warped.ValueKind==JsonValueKind.Number)
-            Metrics.Text += T("warpStats", warped, data.GetProperty("warp_cpu_ms"));
-        else if (state is "starting" or "paused" or "resuming") Metrics.Text = "";
+            metrics += T("warpStats", warped, data.GetProperty("warp_cpu_ms"));
+        refreshDiagnostics?.Invoke();
     }
 
     private void SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if(GameLoad!=null){GameLoad.Value=double.NaN;LoadStatus.Text="";}
         gameName = gamePath = null;
         if (Targets.SelectedItem is ComboBoxItem { Tag: JsonElement item })
         {
@@ -577,6 +647,10 @@ public sealed partial class MainWindow : Window
         UpdateButtons();
     }
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await Execute(LoadWindows);
-    private async void Action_Click(object sender, RoutedEventArgs e) =>
+    private async void Action_Click(object sender, RoutedEventArgs e)
+    {
+        if(trialCancel!=null){trialCancel.Cancel();return;}
+        if(countdownCancel!=null){countdownCancel.Cancel();return;}
         await Execute(async () => Display(await Request(running ? "stop" : "start")));
+    }
 }

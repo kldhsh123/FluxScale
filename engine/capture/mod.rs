@@ -1,0 +1,345 @@
+mod dxgi;
+mod shared;
+mod wgc;
+use anyhow::{Context, Result, ensure};
+use flyhigh_engine::{Engine, interop};
+use shared::import_scrgb;
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use windows::{
+    Foundation::TypedEventHandler,
+    Graphics::{
+        Capture::*,
+        DirectX::{Direct3D11::IDirect3DDevice, DirectXPixelFormat},
+        SizeInt32,
+    },
+    Win32::{
+        Foundation::{CloseHandle, HMODULE, HWND},
+        Graphics::{
+            Direct3D::D3D_DRIVER_TYPE_UNKNOWN,
+            Direct3D11::*,
+            Dxgi::{Common::*, *},
+        },
+        System::WinRT::{Direct3D11::*, Graphics::Capture::IGraphicsCaptureItemInterop},
+    },
+    core::{Interface, PCWSTR, factory},
+};
+
+struct Slot {
+    imported: wgpu::Texture,
+    shared: ID3D11Texture2D,
+    free: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+#[derive(Default)]
+struct Latest {
+    frame: Option<Direct3D11CaptureFrame>,
+    replaced: usize,
+}
+
+struct Wgc {
+    latest: Arc<Mutex<Latest>>,
+    token: i64,
+
+    session: GraphicsCaptureSession,
+    pool: Direct3D11CaptureFramePool,
+    worker: wgc::Worker,
+}
+struct Bridge {
+    ctx: ID3D11DeviceContext,
+    staging: ID3D11Texture2D,
+}
+struct Desktop {
+    bridge: Option<Bridge>,
+    hwnd: HWND,
+    bounds: windows::Win32::Foundation::RECT,
+    duplication: IDXGIOutputDuplication,
+    frequency: i64,
+}
+pub fn memory_for(engine: &Engine) -> Option<u64> {
+    let info = engine.gpu().adapter.get_info();
+    let f: IDXGIFactory1 = unsafe { CreateDXGIFactory1().ok()? };
+    let adapter: IDXGIAdapter3 = (0..)
+        .map_while(|i| unsafe { f.EnumAdapters1(i).ok() })
+        .find(|a| unsafe {
+            a.GetDesc1()
+                .is_ok_and(|d| d.DeviceId == info.device && d.VendorId == info.vendor)
+        })?
+        .cast()
+        .ok()?;
+    let mut m = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+    unsafe {
+        adapter
+            .QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut m)
+            .ok()?;
+    }
+    Some(m.CurrentUsage >> 20)
+}
+pub struct Capture {
+    adapter: Option<IDXGIAdapter3>,
+    pub earliest: f64,
+    pub throttled: usize,
+    wgc: Option<Wgc>,
+    desktop: Option<Desktop>,
+    pub copy_gpu_ms: Option<f64>,
+    pub copy_time: Duration,
+    size: SizeInt32,
+    context: ID3D11DeviceContext4,
+    fence: ID3D11Fence,
+    serial: u64,
+    slots: Vec<Slot>,
+    current: usize,
+    pending: Option<(usize, f64, Instant)>,
+    pub dropped: usize,
+    pub desktop_merged: usize,
+}
+
+fn client(hwnd: HWND) -> Result<(SizeInt32, windows::Win32::Foundation::POINT)> {
+    let mut rect = Default::default();
+    let mut origin = Default::default();
+    unsafe {
+        windows::Win32::UI::WindowsAndMessaging::GetClientRect(hwnd, &mut rect)?;
+        windows::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut origin).ok()?;
+    }
+    Ok((
+        SizeInt32 {
+            Width: rect.right,
+            Height: rect.bottom,
+        },
+        origin,
+    ))
+}
+impl Capture {
+    pub fn new(
+        engine: &Engine,
+        hwnd: HWND,
+        depth: usize,
+        cursor: bool,
+        dxgi: bool,
+        hdr: bool,
+    ) -> Result<Self> {
+        let item: Option<GraphicsCaptureItem> = if dxgi {
+            None
+        } else {
+            ensure!(GraphicsCaptureSession::IsSupported()?, "engine.unsupported");
+            let interop: IGraphicsCaptureItemInterop = factory::<GraphicsCaptureItem, _>()?;
+            Some(unsafe { interop.CreateForWindow(hwnd)? })
+        };
+        let size = if let Some(item) = &item {
+            item.Size()?
+        } else {
+            client(hwnd)?.0
+        };
+        ensure!(size.Width > 0 && size.Height > 0, "engine.restore");
+        let info = engine.gpu().adapter.get_info();
+        // Both devices must refer to the same physical GPU.
+        let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1()? };
+        let adapter = (0..)
+            .map_while(|i| unsafe { factory.EnumAdapters1(i).ok() })
+            .find(|a| unsafe {
+                a.GetDesc1()
+                    .is_ok_and(|d| d.VendorId == info.vendor && d.DeviceId == info.device)
+            })
+            .context("engine.adapter")?;
+        let (mut device, mut context) = (None, None);
+        unsafe {
+            D3D11CreateDevice(
+                &adapter,
+                D3D_DRIVER_TYPE_UNKNOWN,
+                HMODULE::default(),
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                None,
+                D3D11_SDK_VERSION,
+                Some(&mut device),
+                None,
+                Some(&mut context),
+            )?;
+        }
+        let device: ID3D11Device5 = device.context("D3D11 device")?.cast()?;
+        let context: ID3D11DeviceContext4 = context.context("D3D11 context")?.cast()?;
+        let mut fence: Option<ID3D11Fence> = None;
+        unsafe {
+            device.CreateFence(0, D3D11_FENCE_FLAG_NONE, &mut fence)?;
+        }
+        let desc = D3D11_TEXTURE2D_DESC {
+            Width: size.Width as u32,
+            Height: size.Height as u32,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: if hdr {
+                DXGI_FORMAT_R16G16B16A16_FLOAT
+            } else {
+                DXGI_FORMAT_B8G8R8A8_UNORM
+            },
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
+            Usage: D3D11_USAGE_DEFAULT,
+            BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
+            MiscFlags: (D3D11_RESOURCE_MISC_SHARED.0 | D3D11_RESOURCE_MISC_SHARED_NTHANDLE.0)
+                as u32,
+            ..Default::default()
+        };
+        let mut slots = Vec::new();
+        for _ in 0..depth {
+            let mut shared = None;
+            unsafe {
+                device.CreateTexture2D(&desc, None, Some(&mut shared))?;
+            }
+            let shared = shared.context("shared texture")?;
+            let resource: IDXGIResource1 = shared.cast()?;
+            let handle = unsafe {
+                resource.CreateSharedHandle(
+                    None,
+                    DXGI_SHARED_RESOURCE_READ.0 | DXGI_SHARED_RESOURCE_WRITE.0,
+                    PCWSTR::null(),
+                )?
+            };
+            let texture = if hdr {
+                unsafe { import_scrgb(engine, handle, desc.Width, desc.Height) }
+            } else {
+                unsafe {
+                    interop::d3d11_shared_texture(
+                        engine,
+                        handle.0 as isize,
+                        &interop::SharedTexture {
+                            width: desc.Width,
+                            height: desc.Height,
+                            format: wgpu::TextureFormat::Bgra8Unorm,
+                        },
+                    )
+                }
+            };
+            unsafe {
+                CloseHandle(handle)?;
+            }
+            let imported = texture?;
+            slots.push(Slot {
+                imported,
+                shared,
+                free: std::sync::Arc::new(true.into()),
+            });
+        }
+        let fence = fence.context("D3D11 fence")?;
+        let (wgc, desktop) = match item {
+            Some(item) => (
+                Some(wgc::open(
+                    &device,
+                    item,
+                    size,
+                    hdr,
+                    cursor,
+                    &slots,
+                    context.clone(),
+                    fence.clone(),
+                )?),
+                None,
+            ),
+            None => (
+                None,
+                Some(dxgi::open(&device, &factory, &adapter, desc, hwnd)?),
+            ),
+        };
+        Ok(Self {
+            adapter: adapter.cast().ok(),
+            earliest: 0.,
+            throttled: 0,
+            wgc,
+            desktop,
+            copy_gpu_ms: None,
+            copy_time: Duration::ZERO,
+            size,
+            context,
+            fence,
+            serial: 0,
+            slots,
+            current: 0,
+            pending: None,
+            dropped: 0,
+            desktop_merged: 0,
+        })
+    }
+    pub fn counter_identity(&self) -> Option<(String, u64)> {
+        let desc = unsafe { self.adapter.as_ref()?.GetDesc1().ok()? };
+        let id = desc.AdapterLuid;
+        Some((
+            format!(
+                "luid_0x{:08x}_0x{:08x}_phys_",
+                id.HighPart as u32, id.LowPart
+            ),
+            (desc.DedicatedVideoMemory >> 20) as u64,
+        ))
+    }
+    pub fn memory(&self) -> Option<[u64; 2]> {
+        let mut info = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+        unsafe {
+            self.adapter
+                .as_ref()?
+                .QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut info)
+                .ok()?;
+        }
+        Some([info.CurrentUsage >> 20, info.Budget >> 20])
+    }
+    pub fn cross_gpu(&self) -> bool {
+        self.desktop.as_ref().is_some_and(|d| d.bridge.is_some())
+    }
+    pub fn start(&self) -> Result<()> {
+        if let Some(wgc) = &self.wgc {
+            wgc.session.StartCapture()?;
+        }
+        Ok(())
+    }
+
+    pub fn texture(&self) -> &wgpu::Texture {
+        &self.slots[self.current].imported
+    }
+    pub fn has_newer_frame(&self) -> bool {
+        self.wgc
+            .as_ref()
+            .is_some_and(|w| w.worker.ready.try_lock().is_ok_and(|slot| slot.is_some()))
+    }
+    // Only for completed copies that have never been referenced by D3D12.
+    pub fn release_unused(&self) {
+        self.slots[self.current]
+            .free
+            .store(true, std::sync::atomic::Ordering::Release);
+    }
+    pub fn submitted(&self, queue: &wgpu::Queue) {
+        let free = self.slots[self.current].free.clone();
+        queue
+            .on_submitted_work_done(move || free.store(true, std::sync::atomic::Ordering::Release));
+    }
+    pub fn next(
+        &mut self,
+        paced: bool,
+        before_select: impl FnOnce() -> Result<()>,
+    ) -> Result<Option<f64>> {
+        if self.wgc.is_some() {
+            return self.next_wgc(paced, before_select);
+        }
+        if let Some((index, pts, start)) = self.pending {
+            let done = unsafe { self.fence.GetCompletedValue() };
+            ensure!(done != u64::MAX, "engine.lost");
+            if done < self.serial {
+                ensure!(start.elapsed() < Duration::from_secs(2), "engine.timeout");
+                std::thread::yield_now();
+                return Ok(None);
+            }
+            self.copy_time = start.elapsed();
+            self.pending = None;
+            self.current = index;
+            return Ok(Some(pts));
+        }
+        let Some(index) = self
+            .slots
+            .iter()
+            .position(|s| s.free.load(std::sync::atomic::Ordering::Acquire))
+        else {
+            std::thread::yield_now();
+            return Ok(None);
+        };
+        self.next_dxgi(index, paced)
+    }
+}
