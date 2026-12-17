@@ -1,4 +1,7 @@
+pub mod adapter;
+mod bridge;
 mod dxgi;
+mod relay;
 mod shared;
 mod wgc;
 use anyhow::{Context, Result, ensure};
@@ -46,37 +49,17 @@ struct Wgc {
     pool: Direct3D11CaptureFramePool,
     worker: wgc::Worker,
 }
-struct Bridge {
-    ctx: ID3D11DeviceContext,
-    staging: ID3D11Texture2D,
-}
 struct Desktop {
-    bridge: Option<Bridge>,
+    relay: Option<relay::Relay>,
     hwnd: HWND,
     bounds: windows::Win32::Foundation::RECT,
     duplication: IDXGIOutputDuplication,
     frequency: i64,
 }
-pub fn memory_for(engine: &Engine) -> Option<u64> {
-    let info = engine.gpu().adapter.get_info();
-    let f: IDXGIFactory1 = unsafe { CreateDXGIFactory1().ok()? };
-    let adapter: IDXGIAdapter3 = (0..)
-        .map_while(|i| unsafe { f.EnumAdapters1(i).ok() })
-        .find(|a| unsafe {
-            a.GetDesc1()
-                .is_ok_and(|d| d.DeviceId == info.device && d.VendorId == info.vendor)
-        })?
-        .cast()
-        .ok()?;
-    let mut m = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
-    unsafe {
-        adapter
-            .QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut m)
-            .ok()?;
-    }
-    Some(m.CurrentUsage >> 20)
-}
 pub struct Capture {
+    pub path: &'static str,
+    pub capture_name: String,
+    pub raw: [i32; 2],
     adapter: Option<IDXGIAdapter3>,
     pub earliest: f64,
     pub throttled: usize,
@@ -118,6 +101,7 @@ impl Capture {
         cursor: bool,
         dxgi: bool,
         hdr: bool,
+        opt: &crate::config::Config,
     ) -> Result<Self> {
         let item: Option<GraphicsCaptureItem> = if dxgi {
             None
@@ -132,32 +116,19 @@ impl Capture {
             client(hwnd)?.0
         };
         ensure!(size.Width > 0 && size.Height > 0, "engine.restore");
-        let info = engine.gpu().adapter.get_info();
-        // Both devices must refer to the same physical GPU.
         let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1()? };
-        let adapter = (0..)
-            .map_while(|i| unsafe { factory.EnumAdapters1(i).ok() })
-            .find(|a| unsafe {
-                a.GetDesc1()
-                    .is_ok_and(|d| d.VendorId == info.vendor && d.DeviceId == info.device)
-            })
-            .context("engine.adapter")?;
-        let (mut device, mut context) = (None, None);
-        unsafe {
-            D3D11CreateDevice(
-                &adapter,
-                D3D_DRIVER_TYPE_UNKNOWN,
-                HMODULE::default(),
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                None,
-                D3D11_SDK_VERSION,
-                Some(&mut device),
-                None,
-                Some(&mut context),
-            )?;
-        }
-        let device: ID3D11Device5 = device.context("D3D11 device")?.cast()?;
-        let context: ID3D11DeviceContext4 = context.context("D3D11 context")?.cast()?;
+        let adapter = adapter::renderer(engine)?;
+        let (device, context) = adapter::d3d11(&adapter)?;
+        let from_display = dxgi
+            || opt.capture_gpu == 1
+            || opt.capture_gpu == 0 && (opt.transfer == 2 || opt.limit != 0);
+        let from = if from_display {
+            adapter::display(hwnd).context("engine.dxOutput")?
+        } else {
+            adapter.clone()
+        };
+        let cross = unsafe { from.GetDesc1()?.AdapterLuid != adapter.GetDesc1()?.AdapterLuid };
+        let direct = cross && opt.transfer == 2;
         let mut fence: Option<ID3D11Fence> = None;
         unsafe {
             device.CreateFence(0, D3D11_FENCE_FLAG_NONE, &mut fence)?;
@@ -181,6 +152,14 @@ impl Capture {
             MiscFlags: (D3D11_RESOURCE_MISC_SHARED.0 | D3D11_RESOURCE_MISC_SHARED_NTHANDLE.0)
                 as u32,
             ..Default::default()
+        };
+        let source = desc;
+        let (width, height) =
+            relay::scaled(desc.Width, desc.Height, if cross { opt.limit } else { 0 });
+        let desc = D3D11_TEXTURE2D_DESC {
+            Width: width,
+            Height: height,
+            ..desc
         };
         let mut slots = Vec::new();
         for _ in 0..depth {
@@ -223,10 +202,34 @@ impl Capture {
             });
         }
         let fence = fence.context("D3D11 fence")?;
+        let relay = if cross {
+            Some(
+                relay::Relay::new(engine, &from, source, desc, &slots, direct)
+                    .context("engine.transfer")?,
+            )
+        } else {
+            None
+        };
+        let capture_device = relay.as_ref().map_or(&device, |r| &r.device).clone();
+        let path = if direct {
+            "D3D12"
+        } else if cross {
+            "CPU"
+        } else if dxgi {
+            "DXGI"
+        } else {
+            "WGC"
+        };
+        let capture_name = adapter::name(&from);
+        eprintln!(
+            "Capture GPU: {capture_name}, path: {path}, {}x{} -> {width}x{height}",
+            size.Width, size.Height
+        );
         let (wgc, desktop) = match item {
             Some(item) => (
                 Some(wgc::open(
-                    &device,
+                    &capture_device,
+                    relay,
                     item,
                     size,
                     hdr,
@@ -239,10 +242,13 @@ impl Capture {
             ),
             None => (
                 None,
-                Some(dxgi::open(&device, &factory, &adapter, desc, hwnd)?),
+                Some(dxgi::open(&capture_device, &factory, relay, hwnd)?),
             ),
         };
         Ok(Self {
+            path,
+            capture_name,
+            raw: [size.Width, size.Height],
             adapter: adapter.cast().ok(),
             earliest: 0.,
             throttled: 0,
@@ -283,7 +289,7 @@ impl Capture {
         Some([info.CurrentUsage >> 20, info.Budget >> 20])
     }
     pub fn cross_gpu(&self) -> bool {
-        self.desktop.as_ref().is_some_and(|d| d.bridge.is_some())
+        matches!(self.path, "CPU" | "D3D12")
     }
     pub fn start(&self) -> Result<()> {
         if let Some(wgc) = &self.wgc {

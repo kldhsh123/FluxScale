@@ -15,6 +15,13 @@ if(Test-Path .tools/nuget){
     $env:NUGET_PACKAGES="$pwd\.tools\nuget"
 }
 if(!$UIOnly){
+    # FlyHigh matches literal LF-terminated WGSL fragments at runtime.
+    $invalidShaders = @(Get-ChildItem vendor/flyhigh/shaders -Recurse -Filter *.wgsl -File |
+        Where-Object { [IO.File]::ReadAllText($_.FullName).Contains("`r") })
+    if ($invalidShaders.Count) {
+        $paths = ($invalidShaders | ForEach-Object { $_.Name }) -join ', '
+        throw "FlyHigh WGSL files require LF line endings. Re-check out these files using .gitattributes before rebuilding: $paths"
+    }
     if(!(Get-Command link.exe -ErrorAction SilentlyContinue) -and (Test-Path .tools/sdk/c)){
         $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER="rust-lld.exe"
         $vs=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath

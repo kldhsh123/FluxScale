@@ -98,7 +98,6 @@ public sealed partial class MainWindow
         var previousApplying = applying;
         applying = true;
         AllPage.Content=T("allSettings");
-        LabPage.Content=T("labPage"); TrialTitle.Text=T("trialStart");
         AppPage.Content=T("appPage");
         DebugToggle.OnContent=DebugToggle.OffContent=T("debugWindow");
         refreshDiagnostics?.Invoke();
@@ -145,7 +144,15 @@ public sealed partial class MainWindow
         Latency.Header = T("latency");
         QueueDepth.Header = T("depth");
         LabelGpucursor.Text = T("gpuCursor");
-        Choices(Gpu, "auto", "high", "low");
+        ShowGpu(Gpu.SelectedIndex,SelectedGpu);
+        Choices(CaptureGpu,"auto","sourceCard","renderCard");
+        Choices(TransferMode,"auto","compatTransfer","directTransfer");
+        Choices(TransferSize,"nativeTransfer","limit1440","limit1080");
+        CaptureGpu.Header=T("captureCard");
+        TransferMode.Header=T("transferMode");
+        TransferSize.Header=T("transferSize");
+        GpuFallback.Content=T("gpuFallback");
+        UpdateTransfer();
         Gpu.Header = T("gpu");
         Clip.Content = T("clip");
         CursorCapture.Header = T("pointer");
@@ -166,8 +173,6 @@ public sealed partial class MainWindow
         Strength.Header=T("strength");
         WarpStrength.Header=T("warpStrength");
         MonitorTitle.Text=T("monitor");
-        TrialHelp.Text=T("trialHelp");
-        TrialStart.Content=T("trialStart");TrialApply.Content=T("applyBench");
         StaticHud.Content=T("staticHud");
         RowsPanel.Header=T("rowsPanel");
         foreach(var box in RowPickers)Choices(box,"off","rowFps","rowCapture","rowLow","rowQueue","rowGpu","rowMemory","rowDelay","rowGen");

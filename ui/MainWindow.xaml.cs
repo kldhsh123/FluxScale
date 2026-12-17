@@ -8,6 +8,7 @@ namespace FluxScale;
 
 public sealed partial class MainWindow : Window
 {
+    private ComboBox[] RowPickers=>[RowA,RowB,RowC,RowD];
     private Hotkeys? keys;
     private bool applying;
     private Process? engine;
@@ -29,7 +30,7 @@ public sealed partial class MainWindow : Window
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1160, 900));
         keys = new Hotkeys(WinRT.Interop.WindowNative.GetWindowHandle(this),
             pause => DispatcherQueue.TryEnqueue(() => Shortcut(pause)));
-        Closed += (_, _) => { closed = true; trialCancel?.Cancel(); diagnostics?.Close(); countdownCancel?.Cancel(); benchCancel?.Cancel(); loadCounter?.Dispose(); RemoveTray();watcher.Stop();timer.Stop(); keys.Dispose(); Disconnect(); };
+        Closed += (_, _) => { closed = true; diagnostics?.Close(); countdownCancel?.Cancel(); loadCounter?.Dispose(); RemoveTray();watcher.Stop();timer.Stop(); keys.Dispose(); Disconnect(); };
         timer.Tick += async (_, _) => await PollStatus();
         watcher.Tick+=DetectGame;watcher.Start();
         Profiles.Items.Add(defaultProfile);
@@ -54,7 +55,8 @@ public sealed partial class MainWindow : Window
         bool OsdEnabled = false, string OsdKey = "F10", int Theme = 0, string? Screen=null,bool AutoStart=false,string? Executable=null,bool Dxgi=false,bool Hdr=false,bool Independent=false,int PointerScale=100,string? ProcessName=null,string? WindowKey=null,bool SuperResolutionEnabled=true,
         int FrameModel=0, int MotionSize=0, int BlendMode=0, bool HudPin=true, int Trajectory=0, bool MiddleWarp=false,
         int RenderPath=0,int LinearTime=0,int MotionPasses=0,int RepairMode=0,
-        bool Smart=false,bool FollowRefresh=false,bool SceneGuard=true,int Countdown=0,int[][]? Regions=null,int Schema=1,int[]? Rows=null,bool StaticHud=false);
+        bool Smart=false,bool FollowRefresh=false,bool SceneGuard=true,int Countdown=0,int[][]? Regions=null,int Schema=1,int[]? Rows=null,bool StaticHud=false,
+        string? GpuId=null,int CaptureCard=0,int Transfer=0,int TransferLimit=0,bool FallbackEnabled=true);
 
     private static readonly string ProfileDir = Path.Combine(
         Packaged ? Windows.Storage.ApplicationData.Current.LocalFolder.Path :
@@ -125,7 +127,7 @@ public sealed partial class MainWindow : Window
 
     private Settings ReadSettings() => new(Generation.IsOn, Sharp.SelectedIndex == 0, Full.SelectedIndex == 1, Mode.SelectedIndex,
         Integer(Target,120), Fast.IsChecked == true, Ratio.SelectedIndex, SyncMode.SelectedIndex,
-        Integer(Latency,1), Integer(QueueDepth,3), Gpu.SelectedIndex, Clip.IsChecked == true,
+        Integer(Latency,1), Integer(QueueDepth,3), Gpu.SelectedIndex is 1 or 2 ? Gpu.SelectedIndex : 0, Clip.IsChecked == true,
         CursorCapture.SelectedIndex == 1, ShowFps.IsChecked == true, Pacing.SelectedIndex == 1, Sharp.SelectedIndex == 2,
         Warp.IsChecked == true, Integer(Fov,106), ToggleEnabled.IsChecked == true, ToggleKey.Text.Trim(),
         PauseEnabled.IsChecked == true, PauseKey.Text.Trim(),Sharp.SelectedIndex,(int)Strength.Value,(int)WarpStrength.Value,
@@ -134,7 +136,8 @@ public sealed partial class MainWindow : Window
         FrameModel.SelectedIndex, MotionSize.SelectedIndex, BlendMode.SelectedIndex,
         HudPin.IsChecked==true, Trajectory.SelectedIndex, MiddleWarp.IsChecked==true,
         RenderPath.SelectedIndex,LinearTime.SelectedIndex,MotionPasses.SelectedIndex,RepairMode.SelectedIndex,
-        Smart.IsChecked==true,FollowRefresh.IsChecked==true,SceneGuard.IsChecked==true,Integer(Countdown,0),hudRegions,1,RowPickers.Select(x=>x.SelectedIndex-1).Where(i=>i>=0).Distinct().ToArray(),StaticHud.IsChecked==true);
+        Smart.IsChecked==true,FollowRefresh.IsChecked==true,SceneGuard.IsChecked==true,Integer(Countdown,0),hudRegions,1,RowPickers.Select(x=>x.SelectedIndex-1).Where(i=>i>=0).Distinct().ToArray(),StaticHud.IsChecked==true,
+        SelectedGpu,CaptureGpu.SelectedIndex,TransferMode.SelectedIndex,TransferSize.SelectedIndex,GpuFallback.IsChecked==true);
 
     private void PointerChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -145,6 +148,7 @@ public sealed partial class MainWindow : Window
         if (CursorCapture == null || CaptureHelp == null) return;
         CursorCapture.IsEnabled = CaptureApi.SelectedIndex != 1;
         HdrOutput.IsEnabled=CursorCapture.IsEnabled;
+        UpdateTransfer();
         PointerChanged(sender,e);
         CaptureHelp.Visibility = CursorCapture.IsEnabled ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -224,7 +228,12 @@ public sealed partial class MainWindow : Window
         SyncMode.SelectedIndex = Math.Clamp(s.Sync,0,2);
         Latency.Value = Math.Clamp(s.Latency, 1, 3);
         QueueDepth.Value = s.Depth;
-        Gpu.SelectedIndex = Math.Clamp(s.Gpu,0,2);
+        ShowGpu(s.Gpu,s.GpuId);
+        CaptureGpu.SelectedIndex=Math.Clamp(s.CaptureCard,0,2);
+        TransferMode.SelectedIndex=Math.Clamp(s.Transfer,0,2);
+        TransferSize.SelectedIndex=Math.Clamp(s.TransferLimit,0,2);
+        GpuFallback.IsChecked=s.FallbackEnabled;
+        UpdateTransfer();
         Clip.IsChecked = s.Clip;
         CursorCapture.SelectedIndex=s.Independent?2:s.Cursor?1:0;
         CursorScale.Value=Math.Clamp(s.PointerScale,50,300);
@@ -316,7 +325,6 @@ public sealed partial class MainWindow : Window
     private async void ProfileChanged(object sender, SelectionChangedEventArgs e)
     {
         if (Profiles.SelectedIndex < 0) { Profiles.SelectedIndex = 0; return; }
-        trialPlan=null;TrialApply.IsEnabled=false;TrialResult.Text="";
         LoadProfile();
         if(busy || editing || keys==null || engine==null)SelectProgram();
         else await Execute(LoadWindows);
@@ -348,13 +356,10 @@ public sealed partial class MainWindow : Window
         Unbind.IsEnabled=Profiles.SelectedIndex>0 && processName.Length>0;
         Menuremove.IsEnabled=Menurename.IsEnabled=Profiles.SelectedIndex>0;
         Manage.IsEnabled=Profiles.IsEnabled = SaveProfile.IsEnabled = ResetProfile.IsEnabled = !busy && !running;
-        BenchPanel.IsEnabled=!running && (!busy || benchCancel!=null);
-        TrialStart.IsEnabled=!busy && !running;
         Refresh.IsEnabled=Targets.IsEnabled=GameOptions.IsEnabled=!busy && !running;
         AutoStart.IsEnabled=!busy && !running && Profiles.SelectedIndex>0 && (gameName!=null || processName.Length>0);
         Action.IsEnabled = !busy && (running || Targets.SelectedItem != null);
         PauseButton.IsEnabled = running && !busy;
-        if(trialCancel!=null){Action.IsEnabled=true;Action.Content=T("cancel");return;}
         if(countdownCancel!=null){Action.IsEnabled=true;Action.Content=T("cancel");return;}
         Action.Content = running ? T("stop") : T("start");
     }
@@ -455,6 +460,7 @@ public sealed partial class MainWindow : Window
                 throw new IOException(T("protocol"));
         }
         RefreshScreens();
+        await RefreshAdapters();
         var list = await Request("list_windows");
         lastState = null;
         Targets.Items.Clear();
@@ -477,12 +483,12 @@ public sealed partial class MainWindow : Window
         return doc.RootElement.Clone();
     }
 
-    private async Task<JsonElement> Request(string command, Settings? trial=null)
+    private async Task<JsonElement> Request(string command, Settings? settings=null)
     {
         var p = engine ?? throw new IOException(T("disconnected"));
         var id = ++sequence;
         var target = (Targets.SelectedItem as ComboBoxItem)?.Tag as JsonElement?;
-        var cfg = trial??ReadSettings();
+        var cfg = settings??ReadSettings();
         if (!cfg.SuperResolutionEnabled) cfg = cfg with { Filter=1, Sharp=false, Nearest=false, Strength=0 };
         if(command=="start" && cfg.Countdown>0 && !await WaitToStart(cfg.Countdown))
             return JsonSerializer.SerializeToElement(new {state="idle"});
@@ -505,7 +511,8 @@ public sealed partial class MainWindow : Window
             contrail = new[]{"mouse","on","off"}[cfg.Trajectory],
             target = cfg.Target, fast = cfg.Fast, ratio = new double[]{0,1,1.5,2,-1}[cfg.Ratio],
             vrr = cfg.Sync == 2, nosync = cfg.Sync == 1, latency = cfg.Latency, queue = cfg.Depth,
-            gpu = cfg.Gpu switch { 1 => "high-performance", 2 => "low-power", _ => null },
+            gpu=Selector(cfg),capture_gpu=cfg.Dxgi?1:cfg.CaptureCard,
+            transfer=cfg.Transfer,transfer_size=cfg.TransferLimit,gpu_fallback=cfg.FallbackEnabled,
             independent=cfg.Independent && !cfg.Dxgi,cursor_scale=cfg.PointerScale/100.0,clip = cfg.Clip, cursor = cfg.Cursor, show = cfg.Show
         });
         if (command == "start")
@@ -556,7 +563,7 @@ public sealed partial class MainWindow : Window
             Directory.CreateDirectory(Path.GetDirectoryName(logFile)!);
             string[] fields={
                 "frames","generated","fps","output_fps","capture_ms","work_ms","delay_ms","surface_p95_ms",
-                "skipped","depth","desktop_merged","cross_gpu",
+                "skipped","depth","desktop_merged","cross_gpu","transfer_path","input_gbps","gpu_fallback",
                 "queue_ms","copy_ms","gpu_copy_ms","scene_wait_ms","scene_missed","overload","pacing_ms","bypassed","generation_rate","interpolated_inputs","bypass_target","bypass_drain","bypass_cooldown","bypass_late","bypass_deadline","bypass_cut","bypass_shed","bypass_no_pair","bypass_pacer",
                 "max_dt_ms","max_capture_ms","max_work_ms","max_surface_ms","resets","stutters",
                 "pacer_factor","pacer_dropped","pacer_held","pacer_pressure","pacer_reason","pacer_monitor_hz",
@@ -623,6 +630,7 @@ public sealed partial class MainWindow : Window
             Status.Text=T("debugRunning");
             sessionInfo+="  ·  "+data.GetProperty("capture_api").GetString();
             if(data.GetProperty("hdr").GetBoolean()) sessionInfo+="  ·  scRGB";
+            if(data.TryGetProperty("gpu_fallback",out var retry)&&retry.ValueKind==JsonValueKind.True) sessionInfo+="  ·  "+T("gpuRetried");
             if(data.GetProperty("cross_gpu").GetBoolean()) sessionInfo+="  ·  "+T("crossGpu");
         }
         if (state=="running" && data.TryGetProperty("warped",out var warped) && warped.ValueKind==JsonValueKind.Number)
@@ -632,7 +640,6 @@ public sealed partial class MainWindow : Window
 
     private void SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if(GameLoad!=null){GameLoad.Value=double.NaN;LoadStatus.Text="";}
         gameName = gamePath = null;
         if (Targets.SelectedItem is ComboBoxItem { Tag: JsonElement item })
         {
@@ -649,7 +656,6 @@ public sealed partial class MainWindow : Window
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await Execute(LoadWindows);
     private async void Action_Click(object sender, RoutedEventArgs e)
     {
-        if(trialCancel!=null){trialCancel.Cancel();return;}
         if(countdownCancel!=null){countdownCancel.Cancel();return;}
         await Execute(async () => Display(await Request(running ? "stop" : "start")));
     }

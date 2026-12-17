@@ -1,5 +1,4 @@
 mod adaptive;
-pub(crate) mod benchmark;
 mod diagnostics;
 pub(crate) mod guard;
 mod meter;
@@ -83,7 +82,8 @@ pub fn run(
         adapter: opt.gpu.clone(),
         autotune: false,
         ..Default::default()
-    })?;
+    })
+    .context("engine.gpuInit")?;
     let gpu = engine.gpu();
     eprintln!("DX12 GPU: {:?}", gpu.adapter.get_info());
     let dxgi = opt.dxgi;
@@ -98,8 +98,23 @@ pub fn run(
         !independent && opt.cursor,
         dxgi,
         hdr,
-    )?;
-    let monitor = usage::Monitor::start(cap.counter_identity());
+        opt,
+    )
+    .context("engine.captureInit")?;
+    let mut pid = 0;
+    unsafe {
+        GetWindowThreadProcessId(source, Some(&mut pid));
+    }
+    let monitor = usage::Monitor::start(cap.counter_identity(), pid);
+    use crate::capture::adapter;
+    let cards = adapter::hardware()
+        .iter()
+        .map(|a| {
+            let id = adapter::identity(a);
+            let counters = (id != cap.counter_identity()).then(|| usage::Monitor::start(id, pid));
+            (adapter::name(a), counters)
+        })
+        .collect::<Vec<_>>();
     let (w, h) = (cap.texture().width(), cap.texture().height());
     if opt.generation.smart {
         opt.generation.internal = if h >= 480 { 480 } else { 360 };
@@ -109,7 +124,8 @@ pub fn run(
     } else {
         None
     };
-    let mut stream = session::open(&engine, w, h, opt, model.as_ref())?;
+    let mut stream =
+        session::open(&engine, w, h, opt, model.as_ref()).context("engine.streamInit")?;
     if stop.load(Ordering::Acquire) {
         return Ok(());
     }
@@ -421,6 +437,20 @@ pub fn run(
             let memory = cap.memory();
             let usage = monitor.read();
             let (busy, full_memory) = usage.pressure();
+            let output_gpu = adapter::display(window.0).as_ref().map(adapter::name);
+            let mut game = None;
+            let mut peak = 0.;
+            let adapters = cards
+                .iter()
+                .map(|(name, c)| {
+                    let v = c.as_ref().map_or(usage, |m| m.read());
+                    if let Some(load) = v.game.filter(|v| *v > peak) {
+                        game = Some(name);
+                        peak = load
+                    }
+                    json!({"name":name,"busy":v.busy,"used":v.dedicated,"capacity":v.capacity})
+                })
+                .collect::<Vec<_>>();
             let gpu_copy = (!copy_samples.is_empty())
                 .then(|| copy_samples.iter().sum::<f64>() / copy_samples.len() as f64);
             copy_samples.clear();
@@ -445,7 +475,9 @@ pub fn run(
                 "filter":filter,
                 "pacer":scheduler.as_ref().map(|p|p.stats()),
                 "desktop_merged":cap.desktop_merged,
-                "cross_gpu":cap.cross_gpu(),
+                "cross_gpu":cap.cross_gpu(),"game_gpu":game,"display_gpu":output_gpu,"capture_gpu":cap.capture_name,
+                "transfer_path":cap.path,"raw_size":cap.raw,"adapters":adapters,"gpu_fallback":opt.recovered,
+                "input_gbps":w as f64*h as f64*(if hdr{8.}else{4.})*intake as f64/elapsed/1e9,
                 "capture_api":api,
                 "depth":config.desired_maximum_frame_latency,"surface_p95_ms":p95,
                 "surface_per_output_ms":per_output(surface_ms),

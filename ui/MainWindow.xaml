@@ -54,7 +54,6 @@
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
     <StackPanel x:Name="Sections" Orientation="Horizontal" Spacing="8">
      <Button x:Name="AllPage" Tag="all" Click="Navigate" Style="{StaticResource AccentButtonStyle}"/>
-     <Button x:Name="LabPage" Tag="lab" Click="Navigate"/>
      <Button x:Name="AppPage" Tag="app" Click="Navigate"/>
     </StackPanel>
    <ScrollViewer Grid.Row="1" x:Name="Options">
@@ -217,6 +216,21 @@
        <Grid Background="Transparent" Loaded="HelpRowLoaded">
         <ComboBox x:Name="Gpu"  HorizontalAlignment="Stretch"/>
        </Grid>
+       <StackPanel x:Name="MultiGpu" Visibility="Collapsed" Spacing="8">
+        <Grid Background="Transparent" Loaded="HelpRowLoaded">
+         <ComboBox x:Name="CaptureGpu" HorizontalAlignment="Stretch" SelectionChanged="RouteChanged"/>
+        </Grid>
+        <Grid Background="Transparent" Loaded="HelpRowLoaded">
+         <ComboBox x:Name="TransferMode" HorizontalAlignment="Stretch"/>
+        </Grid>
+        <Grid Background="Transparent" Loaded="HelpRowLoaded">
+         <ComboBox x:Name="TransferSize" HorizontalAlignment="Stretch"/>
+        </Grid>
+        <TextBlock x:Name="TransferHint" TextWrapping="Wrap" Opacity="0.75"/>
+       </StackPanel>
+       <Grid Background="Transparent" Loaded="HelpRowLoaded">
+        <CheckBox x:Name="GpuFallback" Visibility="Collapsed" IsChecked="True"/>
+       </Grid>
        <Grid Background="Transparent" Loaded="HelpRowLoaded">
         <CheckBox x:Name="Clip" />
        </Grid>
@@ -301,34 +315,6 @@
      </StackPanel>
     </Border>
     </StackPanel></ContentControl>
-    <StackPanel x:Name="LabSection" Spacing="14" Visibility="Collapsed">
-     <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
-      <StackPanel Spacing="10">
-       <TextBlock x:Name="TrialTitle" Style="{StaticResource SubtitleTextBlockStyle}"/>
-      <TextBlock x:Name="TrialHelp" TextWrapping="Wrap"/>
-      <StackPanel Orientation="Horizontal" Spacing="8">
-       <Button x:Name="TrialStart" Click="StartTrial"/>
-       <Button x:Name="TrialApply" Click="ApplyTrial" IsEnabled="False"/>
-      </StackPanel>
-      <TextBlock x:Name="TrialResult" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-      </StackPanel>
-     </Border>
-     <Expander x:Name="BenchPanel" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-       <StackPanel Spacing="10">
-        <TextBlock x:Name="BenchHint" TextWrapping="Wrap"/>
-        <NumberBox x:Name="BenchSource" ValueChanged="BudgetChanged" Minimum="10" Maximum="240" Value="42" SpinButtonPlacementMode="Inline"/>
-        <NumberBox x:Name="GameLoad" Minimum="0" Maximum="100" ValueChanged="BudgetChanged" SpinButtonPlacementMode="Inline"/>
-        <Button x:Name="SampleGame" Click="SampleGameLoad"/>
-        <TextBlock x:Name="LoadStatus" TextWrapping="Wrap"/>
-        <TextBlock x:Name="BudgetInfo" TextWrapping="Wrap"/>
-        <StackPanel Orientation="Horizontal" Spacing="8">
-         <Button x:Name="BenchStart" Click="RunBenchmark"/>
-         <Button x:Name="BenchApply" Click="UseBenchmark" IsEnabled="False"/>
-        </StackPanel>
-        <TextBlock x:Name="BenchResult" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-       </StackPanel>
-      </Expander>
-    </StackPanel>
     <StackPanel x:Name="AppSection" Visibility="Collapsed" Spacing="14">
      <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="20">
       <StackPanel Spacing="12">

@@ -54,6 +54,35 @@ struct Host {
     stop: Arc<AtomicBool>,
     worker: Option<thread::JoinHandle<()>>,
 }
+fn retryable(msg: &str) -> bool {
+    if msg.contains("render.wgsl changed")
+        || msg.contains("pack_maps.wgsl changed")
+        || msg.contains("near_apply.wgsl changed")
+    {
+        return false;
+    }
+    [
+        "engine.gpuInit",
+        "engine.captureInit",
+        "engine.streamInit",
+        "engine.transfer",
+        "engine.lost",
+        "engine.gpuError",
+        "engine.surface",
+    ]
+    .iter()
+    .any(|prefix| msg.starts_with(prefix))
+}
+#[test]
+fn gpu_retry_scope() {
+    assert!(retryable("engine.transfer"));
+    assert!(!retryable("engine.resize"));
+    assert!(!retryable("engine.closed"));
+    assert!(!retryable("engine.hdrWgc"));
+    assert!(!retryable(
+        "engine.gpuError render.wgsl changed: update render_static_src"
+    ));
+}
 impl Host {
     fn stop(&mut self) {
         self.stop.store(true, Ordering::Release);
@@ -71,6 +100,7 @@ impl Host {
         }
         match r["command"].as_str().context("missing command")? {
             "hello" => return Ok(json!({"protocol":1,"engine":"fluxscale-engine"})),
+            "adapters" => return Ok(json!({"adapters":capture::adapter::choices()})),
             "list_windows" => {
                 let mut list = Vec::<Value>::new();
                 unsafe {
@@ -104,22 +134,72 @@ impl Host {
                 *state.lock().unwrap() = json!({"state":"starting"});
                 self.worker = Some(thread::spawn(move || {
                     let mut retries = 0;
+                    let mut tried_display = false;
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         loop {
-                            let result = render::run(
-                                handle,
-                                &mut options,
-                                &stop,
-                                &pause,
-                                &state,
-                                &labels,
-                                &hide,
-                            );
+                            let result =
+                                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                    render::run(
+                                        handle,
+                                        &mut options,
+                                        &stop,
+                                        &pause,
+                                        &state,
+                                        &labels,
+                                        &hide,
+                                    )
+                                }))
+                                .unwrap_or_else(|panic| {
+                                    let cause = panic
+                                        .downcast_ref::<String>()
+                                        .map(String::as_str)
+                                        .or_else(|| panic.downcast_ref::<&str>().copied())
+                                        .unwrap_or("GPU panic");
+                                    eprintln!("Render panic: {cause}");
+                                    Err(anyhow::anyhow!(
+                                        "engine.gpuError {}",
+                                        cause.chars().take(240).collect::<String>()
+                                    ))
+                                });
                             options.initial_start = false;
                             let Err(ref failure) = result else {
                                 break result;
                             };
                             let msg = failure.to_string();
+                            eprintln!("Render failure: {failure:#}");
+                            if stop.load(Ordering::Acquire) {
+                                return Ok(());
+                            }
+                            if options.fallback && retryable(&msg) {
+                                if options.transfer == 2 && !options.recovered {
+                                    options.transfer = 1;
+                                    if options.capture_gpu == 0 {
+                                        options.capture_gpu = 1;
+                                    }
+                                    options.recovered = true;
+                                    eprintln!("Retry with compatible capture");
+                                    continue;
+                                }
+                                if !tried_display
+                                    && let Some(a) = capture::adapter::display(HWND(handle as _))
+                                {
+                                    let id = capture::adapter::id(&a);
+                                    if !id.is_empty()
+                                        && options.gpu.as_ref() != Some(&id)
+                                        && (options.gpu.is_some()
+                                            || capture::adapter::hardware().len() > 1)
+                                    {
+                                        tried_display = true;
+                                        options.gpu = Some(id);
+                                        options.recovered = true;
+                                        options.capture_gpu = 0;
+                                        options.limit = 0;
+                                        options.transfer = 1;
+                                        eprintln!("Retry on {}", capture::adapter::name(&a));
+                                        continue;
+                                    }
+                                }
+                            }
                             if msg != "engine.resize" {
                                 if retries >= 2
                                     || ![
@@ -130,7 +210,7 @@ impl Host {
                                         "engine.capture",
                                     ]
                                     .iter()
-                                    .any(|s| msg.starts_with(s))
+                                    .any(|s| msg == *s || msg.starts_with(&format!("{s} ")))
                                 {
                                     break result;
                                 }
@@ -204,9 +284,6 @@ fn main() -> Result<()> {
     // Keep the MTA alive across capture worker restarts.
     unsafe {
         RoInitialize(RO_INIT_MULTITHREADED)?;
-    }
-    if std::env::args().nth(1).as_deref() == Some("--benchmark") {
-        return render::benchmark::benchmark(std::env::args().nth(2));
     }
     let mut host = Host::default();
     host.stop();

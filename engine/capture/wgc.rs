@@ -1,6 +1,7 @@
 use super::*;
 pub(super) fn open(
     device: &ID3D11Device5,
+    relay: Option<relay::Relay>,
     item: GraphicsCaptureItem,
     size: SizeInt32,
     hdr: bool,
@@ -52,7 +53,16 @@ pub(super) fn open(
     Ok(Wgc {
         session,
         pool,
-        worker: Worker::start(device, ctx, fence, slots, latest.clone(), arrived, size)?,
+        worker: Worker::start(
+            device,
+            relay,
+            ctx,
+            fence,
+            slots,
+            latest.clone(),
+            arrived,
+            size,
+        )?,
         latest,
         token,
     })
@@ -120,6 +130,7 @@ impl Timers {
 impl Worker {
     fn start(
         device: &ID3D11Device5,
+        mut relay: Option<relay::Relay>,
         ctx: ID3D11DeviceContext4,
         fence: ID3D11Fence,
         slots: &[Slot],
@@ -145,10 +156,14 @@ impl Worker {
             .iter()
             .map(|s| (s.shared.clone(), s.free.clone()))
             .collect();
-        let timers = Timers::new(device);
+        let timers = if relay.is_none() {
+            Timers::new(device)
+        } else {
+            None
+        };
         worker.join = Some(std::thread::Builder::new().name("wgc-copy".into()).spawn(
             move || {
-                let run = || -> Result<()> {
+                let mut run = || -> Result<()> {
                     use windows::Win32::System::WinRT::*;
                     unsafe {
                         RoInitialize(RO_INIT_MULTITHREADED)?;
@@ -199,7 +214,12 @@ impl Worker {
                                 ctx.Begin(&q.0);
                                 ctx.End(&q.1);
                             }
-                            ctx.CopyResource(&textures[slot].0, &src);
+                            if let Some(link) = &mut relay {
+                                link.send(&src, None, &ctx, slot, &textures[slot].0)
+                                    .context("engine.transfer")?;
+                            } else {
+                                ctx.CopyResource(&textures[slot].0, &src);
+                            }
                             if let Some(q) = sample {
                                 ctx.End(&q.2);
                                 ctx.End(&q.0);
