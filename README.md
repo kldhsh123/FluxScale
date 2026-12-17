@@ -13,7 +13,7 @@
 
 <p align="center"><a href="https://github.com/kldhsh123/FluxScale/releases">Download</a> · <a href="readme/README.zh-CN.md">简体中文</a> · <a href="CONTRIBUTING.md">Build from source</a></p>
 
-FluxScale captures a windowed game or video player, generates intermediate frames on the GPU and displays the result in a draggable preview or a click-through fullscreen overlay. You can use frame generation and scaling independently. A WinUI 3 interface controls a separate Rust engine via local JSON messages.
+FluxScale brings real-time GPU frame generation and spatial upscaling to any windowed game, video, or app on Windows—with low-latency mouse responsiveness, independent scaling, and a clean fullscreen overlay.
 
 <p align="center"><a href="readme/FluxScale-en-US.png"><img src="readme/FluxScale-en-US.png" width="680" alt="FluxScale with game profiles, quick presets, frame generation, super resolution and output settings"></a></p>
 

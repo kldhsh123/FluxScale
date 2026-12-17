@@ -13,7 +13,7 @@
 
 <p align="center"><a href="https://github.com/kldhsh123/FluxScale/releases">下载</a> · <a href="../README.md">English</a> · <a href="../CONTRIBUTING.md">本地开发</a></p>
 
-FluxScale 捕获窗口化游戏或视频播放器的画面，在 GPU 上生成中间帧，再输出到可拖动的预览窗口或允许点击穿透的全屏覆盖层。插帧和缩放可以独立使用。WinUI 3 前端通过本地 JSON 消息控制 Rust 引擎。
+FluxScale 为 Windows 上任意窗口化游戏、视频和应用提供实时 GPU 插帧与空间超分——兼顾低延迟鼠标跟手体验、独立超分放大与无感全屏覆盖。
 
 <p align="center"><a href="FluxScale-zh-CN.png"><img src="FluxScale-zh-CN.png" width="680" alt="FluxScale 主界面，展示游戏配置、快速预设、帧生成、超分辨率和输出设置"></a></p>
 
