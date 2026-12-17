@@ -77,6 +77,6 @@ For a new release, synchronize the version in `Cargo.toml`, `Cargo.lock` and `ui
 
 ### Runtime verification
 
-Run `./tests/ui-smoke.ps1 -LiveTest` to exercise the four-stage test with a synthetic window. Run `./tests/smoke.ps1 -SoakSeconds 1800` to sample process-local GPU memory after warm-up. Compare the early and late windows and inspect the trend before attributing growth to a leak. Record the GPU, driver, Windows build, resolution and profile for each run.
+Run `./tests/smoke.ps1 -SoakSeconds 1800` to sample process-local GPU memory after warm-up. Compare the early and late windows and inspect the trend before attributing growth to a leak. Record the GPU, driver, Windows build, resolution and profile for each run.
 
 For release qualification repeat WGC, resizing and focus recovery on NVIDIA, AMD and Intel systems. Test lock/unlock, sleep and hibernation separately while a disposable window is selected. Check that no unrelated window is captured, the cursor is released on pause and the original source resumes or a recoverable error appears. Confirm that closing the source stops output. Compare HUD edges and abrupt camera turns with and without protection on the same scene.

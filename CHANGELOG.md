@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2
+
+### Changed
+
+- Updated FlyHigh Engine to [0.24.0](https://github.com/getflyhigh/flyhigh-engine/commit/869aba76cc51321407afafccf507549854674eda). With fast rendering and static HUD protection enabled, FH_Anchor helps keep translucent minimaps, icons and hotbar slots intact during camera movement.
+- Protected HUD regions now blend the two source frames according to each generated frame's position in time, improving transitions at 3x and 4x frame generation.
+
 ## 0.2.1
 
 ### Fixed

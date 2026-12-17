@@ -10,6 +10,7 @@ use windows::{
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct Usage {
+    pub game: Option<f64>,
     pub busy: Option<f64>,
     pub dedicated: Option<f64>,
     pub capacity: Option<u64>,
@@ -90,7 +91,7 @@ impl Monitor {
             .map(|(_, v)| v)
             .unwrap_or_default()
     }
-    pub fn start(info: Option<(String, u64)>) -> Self {
+    pub fn start(info: Option<(String, u64)>, pid: u32) -> Self {
         let monitor = Self::default();
         let Some((key, capacity)) = info else {
             return monitor;
@@ -126,7 +127,14 @@ impl Monitor {
                         continue;
                     }
                     let mut nodes = HashMap::new();
-                    values(engines, |name, v| accumulate(&mut nodes, &key, name, v));
+                    let mut game = HashMap::new();
+                    let prefix = format!("pid_{pid}_");
+                    values(engines, |name, v| {
+                        accumulate(&mut nodes, &key, name, v);
+                        if name.starts_with(&prefix) && name.contains("_engtype_3d") {
+                            accumulate(&mut game, &key, name, v)
+                        }
+                    });
                     let mut used = None;
                     values(mem, |name, v| {
                         if name.starts_with(&key) {
@@ -134,6 +142,7 @@ impl Monitor {
                         }
                     });
                     let usage = Usage {
+                        game: game.into_values().reduce(f64::max).filter(|v| *v > 0.1),
                         busy: nodes.into_values().reduce(f64::max).map(|v| v.min(100.)),
                         dedicated: used,
                         capacity: (capacity > 0).then_some(capacity),

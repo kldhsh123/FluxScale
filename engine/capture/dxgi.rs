@@ -2,14 +2,13 @@ use super::*;
 pub(super) fn open(
     device: &ID3D11Device5,
     factory: &IDXGIFactory1,
-    adapter: &IDXGIAdapter1,
-    desc: D3D11_TEXTURE2D_DESC,
+    relay: Option<relay::Relay>,
     hwnd: HWND,
 ) -> Result<Desktop> {
     use windows::Win32::Graphics::Gdi::*;
     unsafe {
         let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-        let (owner, output) = (0..)
+        let (_, output) = (0..)
             .map_while(|i| factory.EnumAdapters1(i).ok())
             .find_map(|a| {
                 let o = (0..)
@@ -18,39 +17,6 @@ pub(super) fn open(
                 Some((a, o))
             })
             .context("engine.dxOutput")?;
-        let mut capture_device = device.clone();
-        let mut bridge = None;
-        if owner.GetDesc1()?.AdapterLuid != adapter.GetDesc1()?.AdapterLuid {
-            let (mut local, mut ctx) = (None, None);
-            D3D11CreateDevice(
-                &owner,
-                D3D_DRIVER_TYPE_UNKNOWN,
-                HMODULE::default(),
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                None,
-                D3D11_SDK_VERSION,
-                Some(&mut local),
-                None,
-                Some(&mut ctx),
-            )?;
-            capture_device = local.context("engine.dxOutput")?.cast()?;
-            let mut staging = None;
-            capture_device.CreateTexture2D(
-                &D3D11_TEXTURE2D_DESC {
-                    Usage: D3D11_USAGE_STAGING,
-                    CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
-                    BindFlags: 0,
-                    MiscFlags: 0,
-                    ..desc
-                },
-                None,
-                Some(&mut staging),
-            )?;
-            bridge = Some(Bridge {
-                ctx: ctx.context("engine.dxOutput")?,
-                staging: staging.context("engine.dxOutput")?,
-            });
-        }
         let desc = output.GetDesc()?;
         ensure!(
             desc.Rotation == DXGI_MODE_ROTATION_IDENTITY,
@@ -58,12 +24,12 @@ pub(super) fn open(
         );
         let duplication = output
             .cast::<IDXGIOutput1>()?
-            .DuplicateOutput(&capture_device)
+            .DuplicateOutput(device)
             .context("engine.dxOutput")?;
         let mut frequency = 0;
         windows::Win32::System::Performance::QueryPerformanceFrequency(&mut frequency)?;
         Ok(Desktop {
-            bridge,
+            relay,
             hwnd,
             bounds: desc.DesktopCoordinates,
             duplication,
@@ -73,7 +39,7 @@ pub(super) fn open(
 }
 impl Capture {
     pub(super) fn next_dxgi(&mut self, index: usize, paced: bool) -> Result<Option<f64>> {
-        let desktop = self.desktop.as_ref().context("engine.dxOutput")?;
+        let desktop = self.desktop.as_mut().context("engine.dxOutput")?;
         let (size, origin) = client(desktop.hwnd)?;
         ensure!(size == self.size, "engine.resize");
         let bounds = desktop.bounds;
@@ -118,30 +84,15 @@ impl Capture {
                     .context("engine.dxOutput")?
                     .cast::<ID3D11Texture2D>()?;
                 let started = Instant::now();
-                if let Some(bridge) = &desktop.bridge {
-                    bridge.ctx.CopySubresourceRegion(
-                        &bridge.staging,
-                        0,
-                        0,
-                        0,
-                        0,
+                if let Some(link) = &mut desktop.relay {
+                    link.send(
                         &src,
-                        0,
                         Some(&region),
-                    );
-                    let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-                    bridge
-                        .ctx
-                        .Map(&bridge.staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
-                    self.context.UpdateSubresource(
+                        &self.context,
+                        index,
                         &self.slots[index].shared,
-                        0,
-                        None,
-                        mapped.pData,
-                        mapped.RowPitch,
-                        0,
-                    );
-                    bridge.ctx.Unmap(&bridge.staging, 0);
+                    )
+                    .context("engine.transfer")?;
                 } else {
                     self.context.CopySubresourceRegion(
                         &self.slots[index].shared,

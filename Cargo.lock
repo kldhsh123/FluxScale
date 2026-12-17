@@ -165,7 +165,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "flyhigh-engine"
-version = "0.23.1"
+version = "0.24.0"
 dependencies = [
  "anyhow",
  "ash",
@@ -182,7 +182,7 @@ dependencies = [
 
 [[package]]
 name = "flyhigh-options"
-version = "0.23.1"
+version = "0.24.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -371,7 +371,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "fluxscale-engine"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "flyhigh-engine",

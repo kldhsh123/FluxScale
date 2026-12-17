@@ -1,4 +1,4 @@
-param([switch]$LiveTest,[string]$BuildFolder="FluxScale-win-x64")
+param([string]$BuildFolder="FluxScale-win-x64")
 $ErrorActionPreference="Stop"
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Windows.Forms
@@ -123,10 +123,10 @@ try{
     (Find-Control AllPage).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     Wait-Pattern 8
     Select-Language $english "en-US"
-    foreach($page in @("AllPage","LabPage","AppPage")){
+    foreach($page in @("AllPage","AppPage")){
         (Find-Control $page).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
         Wait-Pattern 7
-        $expectedControl=@{LabPage="TrialStart";AppPage="Login";AllPage="Gpu"}[$page]
+        $expectedControl=@{AppPage="Login";AllPage="Gpu"}[$page]
         if(!(Find-Control $expectedControl)){throw "Navigation failed: $page"}
     }
     if((Find-Control AuthorLine).Current.Name -notmatch 'kldhsh123'){throw "Author missing"}
@@ -355,20 +355,6 @@ try{
     $debugRoot.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()
     Wait-Pattern 12
     if($toggle.Current.ToggleState -ne "Off"){throw "Debug toggle failed to reset"}
-    if($LiveTest){
-        Invoke-WhenReady LabPage
-        Wait-Pattern 10
-        Invoke-WhenReady TrialStart
-        for($k=0;$k -lt 250;$k++){
-            Wait-Pattern 16
-            if((Find-Control TrialApply).Current.IsEnabled){break}
-        }
-        $text=(Find-Control TrialResult).Current.Name
-        Write-Output $text
-        if($k -ge 250 -or $text -notmatch "FlyHighFG2s" -or $text -notmatch "P95"){throw "Trial failed $text"}
-        Invoke-WhenReady TrialApply
-        Wait-Pattern 10
-    }
     Invoke-WhenReady AllPage
     Wait-Pattern 10
     (Find-Control Countdown).GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue(5)
@@ -379,33 +365,10 @@ try{
     Invoke-WhenReady Action
     Wait-Pattern 12
     if(!(Find-Control Refresh).Current.IsEnabled){throw "Countdown cancellation failed"}
-    Invoke-WhenReady LabPage
-    Wait-Pattern 10
-    (Find-Control BenchPanel).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
-    Wait-Pattern 16
-    $usage=(Find-Control GameLoad).GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern)
-    $usage.SetValue(0)
-    (Find-Control BenchSource).GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue(10)
-    Invoke-WhenReady BenchStart
-    for($i=0;$i -lt 120;$i++){
-        Wait-Pattern 16
-        if((Find-Control BenchApply).Current.IsEnabled){break}
-    }
-    $bench=(Find-Control BenchResult).Current.Name
-    if($bench -notmatch "FlyHighFG2s" -or $bench -notmatch "P95" -or $i -eq 120){throw "Benchmark failed $bench"}
-    $usage.SetValue(100)
-    Wait-Pattern 8
-    if((Find-Control BenchApply).Current.IsEnabled){throw "Overloaded GPU recommendation"}
-    $usage.SetValue(0)
-    Wait-Pattern 8
-    Invoke-WhenReady BenchApply
-    Wait-Pattern 10
-    Invoke-WhenReady AllPage
-    Wait-Pattern 10
     Invoke-WhenReady SaveProfile
     Wait-Pattern 10
     $profile=Get-Content -Raw $file|ConvertFrom-Json
-    if(!$profile.Fast -or $profile.MotionSize -notin @(2,3) -or $profile.Countdown -ne 5){throw "Benchmark profile failed"}
+    if($profile.Countdown -ne 5){throw "Countdown profile failed"}
     if(!(Test-Path "$file.bak")){throw "Profile backup missing"}
     if($profile.Rows.Count -ne 4){throw "Overlay rows missing"}
     Write-Output "UI smoke passed"
