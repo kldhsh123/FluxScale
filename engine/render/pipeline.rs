@@ -111,8 +111,9 @@ impl Blit {
             bindings: Default::default(),
         }
     }
-    pub(super) fn draw(
+    pub(super) fn encode(
         &self,
+        enc: &mut wgpu::CommandEncoder,
         engine: &Engine,
         src: &wgpu::Texture,
         dst: &wgpu::Texture,
@@ -147,42 +148,54 @@ impl Blit {
                 entries: &entries,
             })
         });
-        let mut enc = gpu.device.create_command_encoder(&Default::default());
-        {
-            let view = dst.create_view(&Default::default());
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            let (w, h) = (dst.width() as f32, dst.height() as f32);
-            let (a, b) = (src.width() as f32, src.height() as f32);
-            let k = crate::cursor::fit_scale(w, h, a, b, ratio);
-            pass.set_viewport(
-                ((w - a * k) / 2.).max(0.),
-                ((h - b * k) / 2.).max(0.),
-                (a * k).min(w),
-                (b * k).min(h),
-                0.,
-                1.,
-            );
-            pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &*bind, &[]);
-            pass.draw(0..3, 0..1);
-            if let Some(c) = pointer {
-                c.borrow_mut().draw(engine, &mut pass, w, h);
-            }
-            if let Some(o) = overlay {
-                o.borrow_mut().draw(&mut pass, w, h);
-            }
+        let (w, h) = (dst.width() as f32, dst.height() as f32);
+        let (a, b) = (src.width() as f32, src.height() as f32);
+        let k = crate::cursor::fit_scale(w, h, a, b, ratio);
+        let vw = (a * k).min(w);
+        let vh = (b * k).min(h);
+        let vx = ((w - a * k) * 0.5).max(0.);
+        let vy = ((h - b * k) * 0.5).max(0.);
+        let load = if vx == 0. && vy == 0. && vw >= w && vh >= h {
+            wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() })
+        } else {
+            wgpu::LoadOp::Clear(wgpu::Color::BLACK)
+        };
+        let view = dst.create_view(&Default::default());
+        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        pass.set_viewport(vx, vy, vw, vh, 0., 1.);
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &*bind, &[]);
+        pass.draw(0..3, 0..1);
+        if let Some(c) = pointer {
+            c.borrow_mut().draw(engine, &mut pass, w, h);
         }
+        if let Some(o) = overlay {
+            o.borrow_mut().draw(&mut pass, w, h);
+        }
+    }
+    pub(super) fn draw(
+        &self,
+        engine: &Engine,
+        src: &wgpu::Texture,
+        dst: &wgpu::Texture,
+        ratio: f32,
+        pointer: Option<&std::cell::RefCell<crate::cursor::Pointer>>,
+        overlay: Option<&std::cell::RefCell<crate::osd::Overlay>>,
+    ) {
+        let gpu = engine.gpu();
+        let mut enc = gpu.device.create_command_encoder(&Default::default());
+        self.encode(&mut enc, engine, src, dst, ratio, pointer, overlay);
         gpu.queue.submit([enc.finish()]);
     }
 }

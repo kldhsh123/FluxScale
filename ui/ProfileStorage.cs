@@ -7,7 +7,7 @@ public sealed partial class MainWindow
 {
     private sealed record Archive(int Schema,Dictionary<string,Settings> Profiles);
     private static Settings Shared(Settings s)=>s with{
-        AutoStart=false,Executable=null,WindowKey=null,ProcessName="",Screen=null,Dxgi=false,GpuId=null,CaptureCard=0,Transfer=0,TransferLimit=0,FallbackEnabled=true,
+        AutoStart=false,Executable=null,WindowKey=null,ProcessName="",Screen=null,Dxgi=false,Backend=0,GpuId=null,CaptureCard=0,Transfer=0,TransferLimit=0,FallbackEnabled=true,
         PauseEnabled=false,ToggleEnabled=false,OsdEnabled=false,Csv=false
     };
     private static Settings Validate(Settings? s){
@@ -19,7 +19,7 @@ public sealed partial class MainWindow
             s.MotionPasses is <0 or >4 || s.RepairMode is <0 or >3 || s.Trajectory is <0 or >2 ||
             s.RenderPath is <0 or >2 || s.LinearTime is <0 or >2 || s.BlendMode is <0 or >2 ||
             s.Strength is <0 or >100 || s.WarpStrength is <0 or >100 || s.PointerScale is <50 or >300 ||
-            s.CaptureCard is <0 or >2 || s.Transfer is <0 or >2 || s.TransferLimit is <0 or >2 ||
+            s.CaptureCard is <0 or >2 || s.Transfer is <0 or >2 || s.TransferLimit is <0 or >2 || s.Backend is <0 or >1 ||
             s.GpuId!=null && !System.Text.RegularExpressions.Regex.IsMatch(s.GpuId,@"\A[0-9a-f]{4,8}:[0-9a-f]{4,8}\z") ||
             s.Gpu is <0 or >2 || s.Corner is <0 or >3 || s.Color is <0 or >2 ||
             s.Rows is {Length:>4} || s.Rows?.Any(x=>x<0||x>7)==true ||

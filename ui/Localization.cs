@@ -140,6 +140,8 @@ public sealed partial class MainWindow
         CaptureApi.Header=T("api");
         CaptureHelp.Text=T("desktopHelp");
         Choices(CaptureApi,"wgc","desktop");
+        RenderBackend.Header=T("renderBackend");
+        Choices(RenderBackend,"backendDx12","backendVulkan");
         SyncMode.Header = T("sync");
         Latency.Header = T("latency");
         QueueDepth.Header = T("depth");

@@ -78,23 +78,36 @@ pub fn run(
     let depth = opt.queue;
     let source = HWND(handle as _);
     let engine = Engine::new(&EngineOptions {
-        backend: Some(wgpu::Backends::DX12),
+        backend: opt.backend,
         adapter: opt.gpu.clone(),
-        autotune: false,
+        autotune: opt.autotune,
+        tune_cache: opt.autotune.then(|| opt.tune_cache.clone()).flatten(),
         ..Default::default()
     })
     .context("engine.gpuInit")?;
     let gpu = engine.gpu();
-    eprintln!("DX12 GPU: {:?}", gpu.adapter.get_info());
+    let info = gpu.adapter.get_info();
+    let backend_name = match info.backend {
+        wgpu::Backend::Vulkan => "Vulkan",
+        wgpu::Backend::Dx12 => "DX12",
+        _ => "GPU",
+    };
+    eprintln!(
+        "{backend_name} GPU: {:?} (f16={}, coop={}, autotune={})",
+        info, !gpu.f32_mode, gpu.coop, gpu.autotune
+    );
     let dxgi = opt.dxgi;
     let api = if dxgi { "DXGI" } else { "WGC" };
     let hdr = opt.hdr;
     ensure!(!(dxgi && hdr), "engine.hdrWgc");
+    ensure!(!(hdr && info.backend != wgpu::Backend::Dx12), "engine.hdrDx12");
     let independent = !dxgi && opt.independent;
+    let zero_copy = fg && !hdr && !paced;
+    let cap_slots = if zero_copy { depth.max(2) + 2 } else { depth };
     let mut cap = Capture::new(
         &engine,
         source,
-        depth,
+        cap_slots,
         !independent && opt.cursor,
         dxgi,
         hdr,
@@ -124,8 +137,16 @@ pub fn run(
     } else {
         None
     };
-    let mut stream =
-        session::open(&engine, w, h, opt, model.as_ref()).context("engine.streamInit")?;
+    let external_inputs = zero_copy.then(|| cap.textures());
+    let mut stream = session::open(
+        &engine,
+        w,
+        h,
+        opt,
+        model.as_ref(),
+        external_inputs.as_deref(),
+    )
+    .context("engine.streamInit")?;
     if stop.load(Ordering::Acquire) {
         return Ok(());
     }
@@ -251,6 +272,7 @@ pub fn run(
     let mut skipped = 0;
     let mut paused = false;
     let mut show_next = true;
+    let mut pinned: Option<usize> = None;
     let mut focus_since = None;
     let mut resume_after = 0.;
     let mut last_frame = start;
@@ -282,6 +304,9 @@ pub fn run(
                     paused = true;
                     if let Some(s) = stream.as_mut() {
                         s.set_mouse_captured(false);
+                    }
+                    if let Some(old) = pinned.take() {
+                        cap.release_slot(old, &gpu.queue);
                     }
                 }
                 *state.lock().unwrap() = json!({"state":"paused",
@@ -474,6 +499,9 @@ pub fn run(
                 "output_scale":output_scale,
                 "cursor_draws":pointer.as_ref().map(|p|p.borrow().draws),
                 "hdr":hdr,
+                "backend":backend_name,
+                "coop":gpu.coop,
+                "zero_copy":zero_copy,
                 "filter":filter,
                 "pacer":scheduler.as_ref().map(|p|p.stats()),
                 "desktop_merged":cap.desktop_merged,
@@ -521,7 +549,7 @@ pub fn run(
                         low.map_or("-".into(), |n| format!("{n:.0}"))
                     ),
                     format!(
-                        "DX12   {:.1} ms    ×{}",
+                        "{backend_name}   {:.1} ms    ×{}",
                         per_output(surface_ms),
                         scheduler.as_ref().map_or(factor, |p| p.factor())
                     ),
@@ -579,14 +607,32 @@ pub fn run(
                     let old = opt.generation.internal;
                     opt.generation.internal = size;
                     scaling.release_stream();
+                    if let Some(old_slot) = pinned.take() {
+                        cap.release_slot(old_slot, &gpu.queue);
+                    }
                     drop(motion.take());
                     drop(stream.take());
-                    stream = session::open(&engine, w, h, opt, model.as_ref()).or_else(|err| {
+                    stream = session::open(
+                        &engine,
+                        w,
+                        h,
+                        opt,
+                        model.as_ref(),
+                        external_inputs.as_deref(),
+                    )
+                    .or_else(|err| {
                         eprintln!("Cannot switch to {size}p: {err:#}. Restoring {old}p");
                         opt.generation.internal = old;
                         opt.generation.smart = false;
                         gov.shed = false;
-                        session::open(&engine, w, h, opt, model.as_ref())
+                        session::open(
+                            &engine,
+                            w,
+                            h,
+                            opt,
+                            model.as_ref(),
+                            external_inputs.as_deref(),
+                        )
                     })?;
                     motion =
                         session::motion(&mut stream, gpu, &window, source, frequency, (w, h), opt)?;
@@ -707,6 +753,9 @@ pub fn run(
                 if let Some(s) = stream.as_mut() {
                     s.reset();
                 }
+                if let Some(old) = pinned.take() {
+                    cap.release_slot(old, &gpu.queue);
+                }
                 passthrough.in_bypass = true;
                 budget = Default::default();
             }
@@ -716,22 +765,30 @@ pub fn run(
             cap.submitted(&gpu.queue);
         } else if let Some(s) = stream.as_mut() {
             let (resuming, retry) = passthrough.resume();
-            let slot = frames % s.inputs();
-            scaling.convert.draw(
-                &engine,
-                cap.texture(),
-                s.input_texture(slot),
-                1.,
-                None,
-                None,
-            );
-            cap.submitted(&gpu.queue);
+            let slot = if zero_copy {
+                cap.slot()
+            } else {
+                let s_slot = frames % s.inputs();
+                scaling.convert.draw(
+                    &engine,
+                    cap.texture(),
+                    s.input_texture(s_slot),
+                    1.,
+                    None,
+                    None,
+                );
+                cap.submitted(&gpu.queue);
+                s_slot
+            };
             if resuming || !(1.0..=150.).contains(&dt) {
                 if has_prev && !resuming {
                     resets += 1;
                 }
                 did_reset = true;
                 s.reset();
+                if let Some(old) = pinned.take() {
+                    cap.release_slot(old, &gpu.queue);
+                }
                 if let Some(p) = &mut scheduler {
                     p.reset();
                 }
@@ -793,8 +850,15 @@ pub fn run(
                 n
             };
             detector.recycle()?;
+            let prev_slot = if zero_copy {
+                pinned
+            } else {
+                Some((slot + s.inputs() - 1) % s.inputs())
+            };
             let cut = if opt.generation.scene && has_prev && !did_reset && n > 1 {
-                if let Some(read) = s.classify(gpu, (slot + s.inputs() - 1) % s.inputs(), slot) {
+                if let Some(prev) = prev_slot
+                    && let Some(read) = s.classify(gpu, prev, slot)
+                {
                     detector
                         .resolve(
                             gpu,
@@ -915,6 +979,11 @@ pub fn run(
                 Some((s, Shown::Input(slot))),
                 &mut motion,
             )?;
+            if zero_copy {
+                if let Some(old) = pinned.replace(slot) {
+                    cap.release_slot(old, &gpu.queue);
+                }
+            }
         } else {
             present(cap.texture(), None, &mut motion)?;
             cap.submitted(&gpu.queue);

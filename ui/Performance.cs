@@ -19,7 +19,7 @@ public sealed partial class MainWindow
         Choices(LinearTime,"inherit","motionOn","off");
         Choices(MotionPasses,"inherit","motionAuto","passOne","passTwo","passThree");
         Choices(RepairMode,"inherit","off","safeRepair","strongRepair");
-        SceneGuard.Content=T("sceneGuard");Smart.Content=T("smart");
+        SceneGuard.Content=T("sceneGuard");Autotune.Content=T("autotune");Smart.Content=T("smart");
         FollowRefresh.Content=T("followRefresh");Countdown.Header=T("countdown");
         TranslateReleases();
         UpdateRegionTitle();

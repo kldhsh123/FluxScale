@@ -5,6 +5,7 @@ pub(super) fn open(
     h: u32,
     opt: &Config,
     model: Option<&Model>,
+    external_inputs: Option<&[wgpu::Texture]>,
 ) -> Result<Option<Stream>> {
     let (fg, paced) = (opt.fg, opt.fg && opt.pacer);
     let stream = if fg {
@@ -16,12 +17,14 @@ pub(super) fn open(
             protection.cell = 1;
             session.static_protection = Some(protection);
         }
-        let stream = Stream::open(
+        let mut stream = Stream::open(
             engine,
             model,
             &session,
             &StreamOptions {
-                inputs: if paced {
+                inputs: if external_inputs.is_some() {
+                    0
+                } else if paced {
                     crate::pacing::INPUTS as u32
                 } else {
                     2
@@ -42,6 +45,11 @@ pub(super) fn open(
                 ..Default::default()
             },
         )?;
+        if let Some(inputs) = external_inputs {
+            for tex in inputs {
+                stream.add_input_texture(tex.clone())?;
+            }
+        }
         if session.protection_mask {
             stream.write_mask(engine.gpu(), &opt.generation.mask(w, h))?;
         }
