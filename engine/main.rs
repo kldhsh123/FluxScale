@@ -108,6 +108,28 @@ impl Host {
                 }
                 return Ok(json!({"windows":list}));
             }
+            "snapshot" => {
+                ensure!(
+                    self.worker.as_ref().is_none_or(|w| w.is_finished()),
+                    "engine.active"
+                );
+                let handle = r["hwnd"].as_str().context("hwnd")?.parse::<usize>()?;
+                let mut pid = 0;
+                unsafe {
+                    GetWindowThreadProcessId(HWND(handle as _), Some(&mut pid));
+                }
+                ensure!(
+                    pid != 0 && pid != std::process::id() && Some(pid as u64) == r["pid"].as_u64(),
+                    "engine.closed"
+                );
+                let shot =
+                    capture::snapshot::capture_window(HWND(handle as _), r["dxgi"] == true)?;
+                return Ok(json!({
+                    "path": shot.path.to_string_lossy(),
+                    "width": shot.width,
+                    "height": shot.height,
+                }));
+            }
             "start" => {
                 ensure!(
                     self.worker.as_ref().is_none_or(|w| w.is_finished()),

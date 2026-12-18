@@ -3,6 +3,7 @@ mod bridge;
 mod dxgi;
 mod relay;
 mod shared;
+pub mod snapshot;
 mod wgc;
 use anyhow::{Context, Result, ensure};
 use flyhigh_engine::{Engine, interop};
@@ -60,6 +61,8 @@ pub struct Capture {
     pub path: &'static str,
     pub capture_name: String,
     pub raw: [i32; 2],
+    pub crop_origin: [u32; 2],
+    pub crop_size: [u32; 2],
     adapter: Option<IDXGIAdapter3>,
     pub earliest: f64,
     pub throttled: usize,
@@ -133,9 +136,22 @@ impl Capture {
         unsafe {
             device.CreateFence(0, D3D11_FENCE_FLAG_NONE, &mut fence)?;
         }
+        let crop = crate::config::resolve_crop(size.Width as u32, size.Height as u32, opt.crop);
+        let (crop_x, crop_y, crop_w, crop_h) = match crop {
+            Some(c) => (c.x, c.y, c.width, c.height),
+            None => (0, 0, size.Width as u32, size.Height as u32),
+        };
+        let crop_box = crop.map(|c| D3D11_BOX {
+            left: c.x,
+            top: c.y,
+            front: 0,
+            right: c.x + c.width,
+            bottom: c.y + c.height,
+            back: 1,
+        });
         let desc = D3D11_TEXTURE2D_DESC {
-            Width: size.Width as u32,
-            Height: size.Height as u32,
+            Width: crop_w,
+            Height: crop_h,
             MipLevels: 1,
             ArraySize: 1,
             Format: if hdr {
@@ -222,7 +238,7 @@ impl Capture {
         };
         let capture_name = adapter::name(&from);
         eprintln!(
-            "Capture GPU: {capture_name}, path: {path}, {}x{} -> {width}x{height}",
+            "Capture GPU: {capture_name}, path: {path}, {}x{} (crop {crop_x},{crop_y} {crop_w}x{crop_h}) -> {width}x{height}",
             size.Width, size.Height
         );
         let (wgc, desktop) = match item {
@@ -232,6 +248,7 @@ impl Capture {
                     relay,
                     item,
                     size,
+                    crop_box,
                     hdr,
                     cursor,
                     &slots,
@@ -249,6 +266,8 @@ impl Capture {
             path,
             capture_name,
             raw: [size.Width, size.Height],
+            crop_origin: [crop_x, crop_y],
+            crop_size: [crop_w, crop_h],
             adapter: adapter.cast().ok(),
             earliest: 0.,
             throttled: 0,

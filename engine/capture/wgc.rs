@@ -4,6 +4,7 @@ pub(super) fn open(
     relay: Option<relay::Relay>,
     item: GraphicsCaptureItem,
     size: SizeInt32,
+    crop_box: Option<D3D11_BOX>,
     hdr: bool,
     cursor: bool,
     slots: &[Slot],
@@ -62,6 +63,7 @@ pub(super) fn open(
             latest.clone(),
             arrived,
             size,
+            crop_box,
         )?,
         latest,
         token,
@@ -137,6 +139,7 @@ impl Worker {
         inbox: Arc<Mutex<Latest>>,
         arrived: Receiver<()>,
         size: SizeInt32,
+        crop_box: Option<D3D11_BOX>,
     ) -> Result<Self> {
         let (tx, rx) = mpsc::sync_channel(1);
         let mut worker = Self {
@@ -215,8 +218,25 @@ impl Worker {
                                 ctx.End(&q.1);
                             }
                             if let Some(link) = &mut relay {
-                                link.send(&src, None, &ctx, slot, &textures[slot].0)
-                                    .context("engine.transfer")?;
+                                link.send(
+                                    &src,
+                                    crop_box.as_ref().map(|b| b as *const D3D11_BOX),
+                                    &ctx,
+                                    slot,
+                                    &textures[slot].0,
+                                )
+                                .context("engine.transfer")?;
+                            } else if let Some(region) = &crop_box {
+                                ctx.CopySubresourceRegion(
+                                    &textures[slot].0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    &src,
+                                    0,
+                                    Some(region),
+                                );
                             } else {
                                 ctx.CopyResource(&textures[slot].0, &src);
                             }

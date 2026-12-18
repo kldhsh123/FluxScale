@@ -154,6 +154,8 @@ pub fn run(
             config.format,
             source,
             [w as f32, h as f32],
+            [cap.crop_origin[0] as f32, cap.crop_origin[1] as f32],
+            [cap.crop_size[0] as f32, cap.crop_size[1] as f32],
             ratio,
             fg && opt.warp,
             opt.cursor_scale,

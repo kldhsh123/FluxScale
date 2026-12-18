@@ -18,6 +18,15 @@ pub fn fit_scale(w: f32, h: f32, a: f32, b: f32, ratio: f32) -> f32 {
     }
 }
 
+fn raw_to_input(
+    raw_pos: [f32; 2],
+    crop_origin: [f32; 2],
+    crop_size: [f32; 2],
+    input: [f32; 2],
+) -> [f32; 2] {
+    std::array::from_fn(|i| (raw_pos[i] - crop_origin[i]) * input[i] / crop_size[i].max(1.))
+}
+
 fn map_position(
     p: [f32; 2],
     input: [f32; 2],
@@ -34,6 +43,8 @@ const SIDE: u32 = 128;
 pub struct Pointer {
     source: HWND,
     input: [f32; 2],
+    crop_origin: [f32; 2],
+    crop_size: [f32; 2],
     ratio: f32,
     guard: bool,
     scale: f32,
@@ -51,6 +62,8 @@ impl Pointer {
         format: wgpu::TextureFormat,
         source: HWND,
         input: [f32; 2],
+        crop_origin: [f32; 2],
+        crop_size: [f32; 2],
         ratio: f32,
         guard: bool,
         scale: f32,
@@ -131,6 +144,8 @@ impl Pointer {
         RefCell::new(Self {
             source,
             input,
+            crop_origin,
+            crop_size,
             ratio,
             guard,
             scale,
@@ -170,10 +185,11 @@ impl Pointer {
                 return;
             }
         }
-        let pos = [
+        let raw_pos = [
             (c.ptScreenPos.x - rect.left) as f32 + 0.5,
             (c.ptScreenPos.y - rect.top) as f32 + 0.5,
         ];
+        let pos = raw_to_input(raw_pos, self.crop_origin, self.crop_size, self.input);
         if pos[0] < 0. || pos[1] < 0. || pos[0] >= self.input[0] || pos[1] >= self.input[1] {
             return;
         }
@@ -326,5 +342,16 @@ mod tests {
             [1260., 540.]
         );
         assert!((map_position([788., 300.], source, output, 0., true)[0] - 1680.).abs() < 0.01);
+    }
+    #[test]
+    fn pointer_with_crop_offset_and_transfer_scale() {
+        assert_eq!(
+            raw_to_input([100., 132.], [100., 32.], [1600., 900.], [1600., 900.]),
+            [0., 100.]
+        );
+        assert_eq!(
+            raw_to_input([900., 482.], [100., 32.], [1600., 900.], [800., 450.]),
+            [400., 225.]
+        );
     }
 }

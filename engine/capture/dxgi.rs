@@ -52,12 +52,14 @@ impl Capture {
                 && origin.y + size.Height <= bounds.bottom,
             "engine.dxBounds"
         );
+        let left = x as u32 + self.crop_origin[0];
+        let top = y as u32 + self.crop_origin[1];
         let region = D3D11_BOX {
-            left: x as _,
-            top: y as _,
+            left,
+            top,
             front: 0,
-            right: (x + size.Width) as _,
-            bottom: (y + size.Height) as _,
+            right: left + self.crop_size[0],
+            bottom: top + self.crop_size[1],
             back: 1,
         };
         let mut info = DXGI_OUTDUPL_FRAME_INFO::default();

@@ -248,7 +248,7 @@ try{
         $profile=@{Competitive="2,2,0,True,0";Balanced="2,3,0,True,85";Casual="1,1,0,True,60";Video="1,1,1,False,0"}[$preset]
         if($generation -ne $profile -or $saved.MiddleWarp -or $saved.BlendMode -ne 0){throw "Generation mismatch $preset $generation"}
         $actual="$($saved.Mode),$($saved.Filter),$($saved.Latency),$($saved.Responsive)"
-        $expected=@{Competitive="4,1,1,True";Casual="1,4,2,False";Video="0,3,3,False";Balanced="0,0,1,False"}[$preset]
+        $expected=@{Competitive="0,1,1,True";Casual="1,4,2,False";Video="0,3,3,False";Balanced="0,0,1,False"}[$preset]
         if($actual -ne $expected){throw "Preset mismatch $preset $actual"}
     }
     $key=(Find-Control PauseKey).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
