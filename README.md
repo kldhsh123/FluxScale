@@ -41,7 +41,7 @@ Start with **Balanced** in the **All settings** tab. Switch presets to try a dif
 | Preset | When to use it | What changes |
 | --- | --- | --- |
 | Balanced | First run or everyday play | FG2s with 480p motion estimation, fixed 2× generation, performance mode and edge-adaptive sharpening |
-| Competitive | Fast camera movement where input response matters | FG2s uses 360p motion estimation. FlyHigh Pacer targets 144 FPS with responsive scheduling and a one-frame presentation queue. VSync is off, so tearing is possible. |
+| Competitive | Fast camera movement where input response matters | FG2s with 360p motion estimation, fixed 2× generation, responsive scheduling and a one-frame presentation queue. VSync is off, so tearing is possible. |
 | Casual | Slower games where image detail matters more than latency | FG2 uses automatic motion resolution. Adaptive generation targets 120 FPS with FSR 1 upscaling and performance mode off. |
 | Video | Watching a movie or stream | FG2 with automatic motion resolution, fixed 2× generation and Lanczos scaling. A 24 FPS source targets 48 FPS. |
 

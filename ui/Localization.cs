@@ -195,6 +195,11 @@ public sealed partial class MainWindow
         SettingsLanguage.SelectedIndex=LanguagePicker.SelectedIndex;
         WindowLabel.Text=T("sourceWindow");
         Personalization.Text=T("personal");
+        LabelCrop.Text=T("cropEditorTitle");
+        CropSectionHint.Text=T("helpCropControls");
+        StartCrop.Content=T("startCrop");
+        ResetCrop.Content=T("resetCrop");
+        UpdateCropSummary();
         CommunityTitle.Text=T("communityTitle");
         CommunityHint.Text=T("communityHint");
         JoinDiscord.Content=T("joinDiscord");

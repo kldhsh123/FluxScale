@@ -30,7 +30,7 @@ public sealed partial class MainWindow : Window
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1160, 900));
         keys = new Hotkeys(WinRT.Interop.WindowNative.GetWindowHandle(this),
             pause => DispatcherQueue.TryEnqueue(() => Shortcut(pause)));
-        Closed += (_, _) => { closed = true; diagnostics?.Close(); countdownCancel?.Cancel(); loadCounter?.Dispose(); RemoveTray();watcher.Stop();timer.Stop(); keys.Dispose(); Disconnect(); };
+        Closed += (_, _) => { closed = true; diagnostics?.Close(); cropWindow?.Close(); countdownCancel?.Cancel(); loadCounter?.Dispose(); RemoveTray();watcher.Stop();timer.Stop(); keys.Dispose(); Disconnect(); };
         timer.Tick += async (_, _) => await PollStatus();
         watcher.Tick+=DetectGame;watcher.Start();
         Profiles.Items.Add(defaultProfile);
@@ -56,7 +56,7 @@ public sealed partial class MainWindow : Window
         int FrameModel=0, int MotionSize=0, int BlendMode=0, bool HudPin=true, int Trajectory=0, bool MiddleWarp=false,
         int RenderPath=0,int LinearTime=0,int MotionPasses=0,int RepairMode=0,
         bool Smart=false,bool FollowRefresh=false,bool SceneGuard=true,int Countdown=0,int[][]? Regions=null,int Schema=1,int[]? Rows=null,bool StaticHud=false,
-        string? GpuId=null,int CaptureCard=0,int Transfer=0,int TransferLimit=0,bool FallbackEnabled=true);
+        string? GpuId=null,int CaptureCard=0,int Transfer=0,int TransferLimit=0,bool FallbackEnabled=true,int[]? Crop=null);
 
     private static readonly string ProfileDir = Path.Combine(
         Packaged ? Windows.Storage.ApplicationData.Current.LocalFolder.Path :
@@ -137,7 +137,7 @@ public sealed partial class MainWindow : Window
         HudPin.IsChecked==true, Trajectory.SelectedIndex, MiddleWarp.IsChecked==true,
         RenderPath.SelectedIndex,LinearTime.SelectedIndex,MotionPasses.SelectedIndex,RepairMode.SelectedIndex,
         Smart.IsChecked==true,FollowRefresh.IsChecked==true,SceneGuard.IsChecked==true,Integer(Countdown,0),hudRegions,1,RowPickers.Select(x=>x.SelectedIndex-1).Where(i=>i>=0).Distinct().ToArray(),StaticHud.IsChecked==true,
-        SelectedGpu,CaptureGpu.SelectedIndex,TransferMode.SelectedIndex,TransferSize.SelectedIndex,GpuFallback.IsChecked==true);
+        SelectedGpu,CaptureGpu.SelectedIndex,TransferMode.SelectedIndex,TransferSize.SelectedIndex,GpuFallback.IsChecked==true,cropRect);
 
     private void PointerChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -260,6 +260,8 @@ public sealed partial class MainWindow : Window
         Countdown.Value=Math.Clamp(s.Countdown,0,15);
         hudRegions=(s.Regions??[]).Where(r=>r is {Length:4} && r[0]>=0 && r[1]>=0 && r[2]<=10000 && r[3]<=10000 && r[0]<r[2] && r[1]<r[3]).Take(16).ToArray();
         UpdateRegionTitle();
+        cropRect=NormalizeCrop(s.Crop);
+        UpdateCropSummary();
         applying = false;
         UpdateGeneration();
         UpdateScaling();
@@ -350,16 +352,17 @@ public sealed partial class MainWindow : Window
 
     private void UpdateButtons()
     {
-        AddProfile.IsEnabled = !busy && !running && gameName != null;
+        AddProfile.IsEnabled = !busy && !running && !editing && gameName != null;
         BindCurrent.IsEnabled=Profiles.SelectedIndex>0 && gameName!=null;
         BindExe.IsEnabled=Profiles.SelectedIndex>0;
         Unbind.IsEnabled=Profiles.SelectedIndex>0 && processName.Length>0;
         Menuremove.IsEnabled=Menurename.IsEnabled=Profiles.SelectedIndex>0;
-        Manage.IsEnabled=Profiles.IsEnabled = SaveProfile.IsEnabled = ResetProfile.IsEnabled = !busy && !running;
-        Refresh.IsEnabled=Targets.IsEnabled=GameOptions.IsEnabled=!busy && !running;
-        AutoStart.IsEnabled=!busy && !running && Profiles.SelectedIndex>0 && (gameName!=null || processName.Length>0);
-        Action.IsEnabled = !busy && (running || Targets.SelectedItem != null);
+        Manage.IsEnabled=Profiles.IsEnabled = SaveProfile.IsEnabled = ResetProfile.IsEnabled = !busy && !running && !editing;
+        Refresh.IsEnabled=Targets.IsEnabled=GameOptions.IsEnabled=!busy && !running && !editing;
+        AutoStart.IsEnabled=!busy && !running && !editing && Profiles.SelectedIndex>0 && (gameName!=null || processName.Length>0);
+        Action.IsEnabled = !busy && !editing && (running || Targets.SelectedItem != null);
         PauseButton.IsEnabled = running && !busy;
+        UpdateCropSummary();
         if(countdownCancel!=null){Action.IsEnabled=true;Action.Content=T("cancel");return;}
         Action.Content = running ? T("stop") : T("start");
     }
@@ -506,7 +509,7 @@ public sealed partial class MainWindow : Window
             blend = new[]{"fh_v1","soft","decisive"}[cfg.BlendMode],
             fast_render=OverrideFlag(cfg.RenderPath),linear=OverrideFlag(cfg.LinearTime),
             passes=cfg.MotionPasses-1,repair=cfg.RepairMode-1,scene=cfg.SceneGuard,
-            smart=cfg.Smart,follow_refresh=cfg.FollowRefresh,regions=cfg.Regions,
+            smart=cfg.Smart,follow_refresh=cfg.FollowRefresh,regions=cfg.Regions,crop=cfg.Crop,
             pin = cfg.HudPin, middles = cfg.MiddleWarp,
             contrail = new[]{"mouse","on","off"}[cfg.Trajectory],
             target = cfg.Target, fast = cfg.Fast, ratio = new double[]{0,1,1.5,2,-1}[cfg.Ratio],
@@ -537,6 +540,7 @@ public sealed partial class MainWindow : Window
     {
         RootLayout.RequestedTheme=ThemePicker.SelectedIndex switch {1=>ElementTheme.Light,2=>ElementTheme.Dark,_=>ElementTheme.Default};
         refreshDiagnostics?.Invoke();
+        refreshCropTheme?.Invoke();
         if(!applying && ThemePicker.SelectedIndex>=0) SaveAppearance();
     }
 
@@ -603,6 +607,7 @@ public sealed partial class MainWindow : Window
         if (state is "paused" or "resuming")
         {
             refreshDiagnostics?.Invoke();
+        refreshCropTheme?.Invoke();
             return;
         }
         if (state == "running" && data.TryGetProperty("output_scale", out var factor))
@@ -636,6 +641,7 @@ public sealed partial class MainWindow : Window
         if (state=="running" && data.TryGetProperty("warped",out var warped) && warped.ValueKind==JsonValueKind.Number)
             metrics += T("warpStats", warped, data.GetProperty("warp_cpu_ms"));
         refreshDiagnostics?.Invoke();
+        refreshCropTheme?.Invoke();
     }
 
     private void SelectionChanged(object sender, SelectionChangedEventArgs e)

@@ -1,3 +1,58 @@
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CropRect {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+pub fn parse_crop(value: &serde_json::Value) -> Option<[u32; 4]> {
+    let rect: [u32; 4] = serde_json::from_value(value.clone()).ok()?;
+    if rect[0] < rect[2]
+        && rect[1] < rect[3]
+        && rect[2] <= 10000
+        && rect[3] <= 10000
+        && rect != [0, 0, 10000, 10000]
+    {
+        Some(rect)
+    } else {
+        None
+    }
+}
+
+pub fn resolve_crop(raw_w: u32, raw_h: u32, crop: Option<[u32; 4]>) -> Option<CropRect> {
+    let [l, t, r, b] = crop?;
+    if raw_w == 0 || raw_h == 0 || l >= r || t >= b || r > 10000 || b > 10000 {
+        return None;
+    }
+    let scale = |v: u32, dim: u32| ((v as u64 * dim as u64 + 5000) / 10000) as u32;
+    let mut x1 = scale(l, raw_w).min(raw_w);
+    let mut y1 = scale(t, raw_h).min(raw_h);
+    let mut x2 = scale(r, raw_w).min(raw_w);
+    let mut y2 = scale(b, raw_h).min(raw_h);
+    let min_w = raw_w.min(64);
+    let min_h = raw_h.min(64);
+    if x2.saturating_sub(x1) < min_w {
+        let mid = x1.saturating_add(x2) / 2;
+        x1 = mid.saturating_sub(min_w / 2).min(raw_w - min_w);
+        x2 = x1 + min_w;
+    }
+    if y2.saturating_sub(y1) < min_h {
+        let mid = y1.saturating_add(y2) / 2;
+        y1 = mid.saturating_sub(min_h / 2).min(raw_h - min_h);
+        y2 = y1 + min_h;
+    }
+    if x1 == 0 && y1 == 0 && x2 == raw_w && y2 == raw_h {
+        return None;
+    }
+    Some(CropRect {
+        x: x1,
+        y: y1,
+        width: x2 - x1,
+        height: y2 - y1,
+    })
+}
+
 pub struct Config {
     pub capture_only: bool,
     pub initial_start: bool,
@@ -44,6 +99,7 @@ pub struct Config {
     pub corner: u64,
     pub opacity: u8,
     pub color: Option<u64>,
+    pub crop: Option<[u32; 4]>,
 }
 impl Config {
     pub fn parse(opt: &serde_json::Value) -> Self {
@@ -108,6 +164,7 @@ impl Config {
             corner: opt["corner"].as_u64().unwrap_or(0),
             opacity: (opt["opacity"].as_u64().unwrap_or(75).min(100) * 255 / 100) as u8,
             color: opt["color"].as_u64(),
+            crop: parse_crop(&opt["crop"]),
         }
     }
 }
@@ -115,7 +172,36 @@ impl Config {
 fn legacy_defaults_and_limits() {
     let c = Config::parse(&serde_json::json!({"factor":12,"latency":0,"queue":9}));
     assert_eq!(
-        (c.factor, c.latency, c.queue, c.target, c.show),
-        (4, 1, 3, 120., true)
+        (c.factor, c.latency, c.queue, c.target, c.show, c.crop),
+        (4, 1, 3, 120., true, None)
     );
+}
+#[test]
+fn crop_parsing_and_resolution() {
+    assert_eq!(parse_crop(&serde_json::json!([0, 0, 10000, 10000])), None);
+    assert_eq!(parse_crop(&serde_json::json!([500, 100, 500, 900])), None);
+    assert_eq!(parse_crop(&serde_json::json!([0, 0, 10001, 10000])), None);
+    assert_eq!(
+        parse_crop(&serde_json::json!([100, 300, 9900, 9700])),
+        Some([100, 300, 9900, 9700])
+    );
+    assert_eq!(
+        resolve_crop(1920, 1080, Some([0, 300, 10000, 10000])),
+        Some(CropRect {
+            x: 0,
+            y: 32,
+            width: 1920,
+            height: 1048
+        })
+    );
+    assert_eq!(
+        resolve_crop(1920, 1080, Some([9990, 9990, 10000, 10000])),
+        Some(CropRect {
+            x: 1856,
+            y: 1016,
+            width: 64,
+            height: 64
+        })
+    );
+    assert_eq!(resolve_crop(32, 32, Some([1000, 1000, 5000, 5000])), None);
 }

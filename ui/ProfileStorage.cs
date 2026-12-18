@@ -23,7 +23,8 @@ public sealed partial class MainWindow
             s.GpuId!=null && !System.Text.RegularExpressions.Regex.IsMatch(s.GpuId,@"\A[0-9a-f]{4,8}:[0-9a-f]{4,8}\z") ||
             s.Gpu is <0 or >2 || s.Corner is <0 or >3 || s.Color is <0 or >2 ||
             s.Rows is {Length:>4} || s.Rows?.Any(x=>x<0||x>7)==true ||
-            s.Regions is {Length:>16} || s.Regions?.Any(r=>r is not {Length:4} || r[0]<0||r[1]<0||r[2]>10000||r[3]>10000||r[0]>=r[2]||r[1]>=r[3])==true)
+            s.Regions is {Length:>16} || s.Regions?.Any(r=>r is not {Length:4} || r[0]<0||r[1]<0||r[2]>10000||r[3]>10000||r[0]>=r[2]||r[1]>=r[3])==true ||
+            s.Crop!=null && (s.Crop is not {Length:4} || s.Crop[0]<0||s.Crop[1]<0||s.Crop[2]>10000||s.Crop[3]>10000||s.Crop[0]>=s.Crop[2]||s.Crop[1]>=s.Crop[3]))
             throw new InvalidDataException(T("badProfile"));
         return s;
     }

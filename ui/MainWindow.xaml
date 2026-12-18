@@ -96,7 +96,7 @@
     </StackPanel>
     <Grid x:Name="VideoSection" ColumnSpacing="14" RowSpacing="14">
      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
      <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
       <StackPanel Spacing="10">
        <TextBlock x:Name="LabelGeneration"  Style="{StaticResource SubtitleTextBlockStyle}"/>
@@ -191,7 +191,20 @@
        <Grid Background="Transparent" Loaded="HelpRowLoaded"><NumberBox x:Name="Countdown" Minimum="0" Maximum="15" Value="0" SpinButtonPlacementMode="Inline"/></Grid>
       </StackPanel>
      </Border>
-     <Border x:Name="RenderSection" Grid.Row="2" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
+     <Border x:Name="CropSection" Grid.Row="2" Grid.ColumnSpan="2" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
+      <StackPanel Spacing="10">
+       <TextBlock x:Name="LabelCrop" Style="{StaticResource SubtitleTextBlockStyle}"/>
+       <Grid Background="Transparent" Loaded="HelpRowLoaded">
+        <StackPanel x:Name="CropControls" Orientation="Horizontal" Spacing="8">
+         <Button x:Name="StartCrop" Click="StartCrop_Click"/>
+         <Button x:Name="ResetCrop" Click="ResetCrop_Click"/>
+         <TextBlock x:Name="CropSummary" VerticalAlignment="Center" Opacity="0.78" TextWrapping="Wrap"/>
+        </StackPanel>
+       </Grid>
+       <TextBlock x:Name="CropSectionHint" TextWrapping="Wrap" Opacity="0.75"/>
+      </StackPanel>
+     </Border>
+     <Border x:Name="RenderSection" Grid.Row="3" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
       <StackPanel Spacing="10">
        <TextBlock x:Name="LabelRender"  Style="{StaticResource SubtitleTextBlockStyle}"/>
        <Grid Background="Transparent" Loaded="HelpRowLoaded">
@@ -212,7 +225,7 @@
        </Grid>
       </StackPanel>
      </Border>
-     <Border x:Name="GpuSection" Grid.Row="2" Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
+     <Border x:Name="GpuSection" Grid.Row="3" Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
       <StackPanel Spacing="10">
        <TextBlock x:Name="LabelGpucursor"  Style="{StaticResource SubtitleTextBlockStyle}"/>
        <Grid Background="Transparent" Loaded="HelpRowLoaded">
@@ -264,58 +277,64 @@
       <TextBlock x:Name="LabelWarphint"  TextWrapping="Wrap" Opacity="0.75"/>
      </StackPanel>
     </Border>
-    <Border x:Name="KeysSection" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
-     <StackPanel Spacing="10">
-      <TextBlock x:Name="LabelKeys"  Style="{StaticResource SubtitleTextBlockStyle}"/>
-      <StackPanel Orientation="Horizontal" Spacing="12">
-       <CheckBox x:Name="ToggleEnabled"  Width="150" Click="KeysChanged"/>
-       <TextBox x:Name="ToggleKey" Text="F8" Width="210" TextChanged="KeyTextChanged"/>
+    <Grid ColumnSpacing="14">
+     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+     <Border x:Name="KeysSection" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
+      <StackPanel Spacing="10">
+       <TextBlock x:Name="LabelKeys"  Style="{StaticResource SubtitleTextBlockStyle}"/>
+       <Grid ColumnSpacing="12">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="130"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <CheckBox x:Name="ToggleEnabled" Click="KeysChanged" VerticalAlignment="Center"/>
+        <TextBox Grid.Column="1" x:Name="ToggleKey" Text="F8" HorizontalAlignment="Stretch" TextChanged="KeyTextChanged"/>
+       </Grid>
+       <Grid ColumnSpacing="12">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="130"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <CheckBox x:Name="PauseEnabled" Click="KeysChanged" VerticalAlignment="Center"/>
+        <TextBox Grid.Column="1" x:Name="PauseKey" Text="F9" HorizontalAlignment="Stretch" TextChanged="KeyTextChanged"/>
+       </Grid>
+       <Grid ColumnSpacing="12">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="130"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <CheckBox x:Name="OsdEnabled" Click="KeysChanged" VerticalAlignment="Center"/>
+        <TextBox Grid.Column="1" x:Name="OsdKey" Text="F10" HorizontalAlignment="Stretch" TextChanged="KeyTextChanged"/>
+       </Grid>
+       <TextBlock x:Name="LabelKeyhint"  TextWrapping="Wrap" Opacity="0.75"/>
+       <TextBlock x:Name="KeyStatus" TextWrapping="Wrap"/>
       </StackPanel>
-      <StackPanel Orientation="Horizontal" Spacing="12">
-       <CheckBox x:Name="PauseEnabled"  Width="150" Click="KeysChanged"/>
-       <TextBox x:Name="PauseKey" Text="F9" Width="210" TextChanged="KeyTextChanged"/>
-      </StackPanel>
-      <StackPanel Orientation="Horizontal" Spacing="12">
-       <CheckBox x:Name="OsdEnabled" Width="150" Click="KeysChanged"/>
-       <TextBox x:Name="OsdKey" Text="F10" Width="210" TextChanged="KeyTextChanged"/>
-      </StackPanel>
-      <TextBlock x:Name="LabelKeyhint"  TextWrapping="Wrap" Opacity="0.75"/>
-      <TextBlock x:Name="KeyStatus" TextWrapping="Wrap"/>
-     </StackPanel>
-    </Border>
-    <Border x:Name="MonitorSection" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
-     <StackPanel Spacing="10">
-      <TextBlock x:Name="MonitorTitle" Style="{StaticResource SubtitleTextBlockStyle}"/>
-      <Grid Background="Transparent" Loaded="HelpRowLoaded">
-       <ComboBox x:Name="Osd" HorizontalAlignment="Stretch"/>
-      </Grid>
-      <Grid Background="Transparent" Loaded="HelpRowLoaded">
-       <ComboBox x:Name="Corner" HorizontalAlignment="Stretch"/>
-      </Grid>
-      <Grid Background="Transparent" Loaded="HelpRowLoaded">
-       <ComboBox x:Name="TextColor" HorizontalAlignment="Stretch"/>
-      </Grid>
-      <Grid Background="Transparent" Loaded="HelpRowLoaded">
-       <NumberBox x:Name="FontSizeBox" Minimum="12" Maximum="36" Value="18" SpinButtonPlacementMode="Inline"/>
-      </Grid>
-      <Grid Background="Transparent" Loaded="HelpRowLoaded">
-       <Slider x:Name="Alpha" Minimum="0" Maximum="100" Value="75"/>
-      </Grid>
+     </Border>
+     <Border x:Name="MonitorSection" Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="18">
+      <StackPanel Spacing="10">
+       <TextBlock x:Name="MonitorTitle" Style="{StaticResource SubtitleTextBlockStyle}"/>
+       <Grid Background="Transparent" Loaded="HelpRowLoaded">
+        <ComboBox x:Name="Osd" HorizontalAlignment="Stretch"/>
+       </Grid>
+       <Grid Background="Transparent" Loaded="HelpRowLoaded">
+        <ComboBox x:Name="Corner" HorizontalAlignment="Stretch"/>
+       </Grid>
+       <Grid Background="Transparent" Loaded="HelpRowLoaded">
+        <ComboBox x:Name="TextColor" HorizontalAlignment="Stretch"/>
+       </Grid>
+       <Grid Background="Transparent" Loaded="HelpRowLoaded">
+        <NumberBox x:Name="FontSizeBox" Minimum="12" Maximum="36" Value="18" SpinButtonPlacementMode="Inline"/>
+       </Grid>
+       <Grid Background="Transparent" Loaded="HelpRowLoaded">
+        <Slider x:Name="Alpha" Minimum="0" Maximum="100" Value="75"/>
+       </Grid>
 
-      <Grid Background="Transparent" Loaded="HelpRowLoaded">
-       <CheckBox x:Name="Csv"/>
-      </Grid>
-      <Expander x:Name="RowsPanel" HorizontalAlignment="Stretch">
-       <StackPanel Spacing="6">
-        <ComboBox x:Name="RowA" Width="300"/>
-        <ComboBox x:Name="RowB" Width="300"/>
-        <ComboBox x:Name="RowC" Width="300"/>
-        <ComboBox x:Name="RowD" Width="300"/>
-       </StackPanel>
-      </Expander>
-      <TextBlock x:Name="OsdHelp" TextWrapping="Wrap" Opacity="0.75"/>
-     </StackPanel>
-    </Border>
+       <Grid Background="Transparent" Loaded="HelpRowLoaded">
+        <CheckBox x:Name="Csv"/>
+       </Grid>
+       <Expander x:Name="RowsPanel" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+        <StackPanel Spacing="6">
+         <ComboBox x:Name="RowA" HorizontalAlignment="Stretch"/>
+         <ComboBox x:Name="RowB" HorizontalAlignment="Stretch"/>
+         <ComboBox x:Name="RowC" HorizontalAlignment="Stretch"/>
+         <ComboBox x:Name="RowD" HorizontalAlignment="Stretch"/>
+        </StackPanel>
+       </Expander>
+       <TextBlock x:Name="OsdHelp" TextWrapping="Wrap" Opacity="0.75"/>
+      </StackPanel>
+     </Border>
+    </Grid>
     </StackPanel></ContentControl>
     <StackPanel x:Name="AppSection" Visibility="Collapsed" Spacing="14">
      <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="20">
