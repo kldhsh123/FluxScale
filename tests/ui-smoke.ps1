@@ -76,7 +76,7 @@ try{
         $pattern.Collapse()
         Wait-Pattern 12
     }
-    Check-Choices "FrameEngine" @($english.flyhighEngine,$english.frayxelEngine)
+    Check-Choices "FrameEngine" @($english.flyhighEngine,$english.frayxelEngine,$english.fluxEngine)
     Check-Choices "FrameModel" @($english.fullModel,$english.classicModel,$english.lightModel)
     Check-Choices "Mode" @($english.fixed2,$english.adaptive,$english.fixed3,$english.fixed4,$english.pacer)
     Check-Choices "Pacing" @($english.uniform,$english.responsive)
@@ -104,7 +104,7 @@ try{
     Wait-Pattern 8
     Select-Language $chinese "zh-CN"
     if((Find-Control Fast).Current.HelpText -ne $chinese.helpFast){throw "Help translation failed"}
-    Check-Choices "FrameEngine" @($chinese.flyhighEngine,$chinese.frayxelEngine)
+    Check-Choices "FrameEngine" @($chinese.flyhighEngine,$chinese.frayxelEngine,$chinese.fluxEngine)
     Check-Choices "FrameModel" @($chinese.fullModel,$chinese.classicModel,$chinese.lightModel)
     Check-Choices "Mode" @($chinese.fixed2,$chinese.adaptive,$chinese.fixed3,$chinese.fixed4,$chinese.pacer)
     Check-Choices "Pacing" @($chinese.uniform,$chinese.responsive)
@@ -255,6 +255,8 @@ try{
         Wait-Pattern 8
         if($id -eq "Full" -and !(Find-Control ShowFps).Current.IsEnabled){throw "Preview controls disabled"}
     }
+    Select-Preview FrameEngine fluxEngine
+    Check-Choices "FluxModel" @($english.fsfgBaseModel)
     Select-Preview FrameEngine frayxelEngine
     Select-Preview FxVersion frayxelPerformance
     Check-Choices "FxMode" @($english.fixed2,$english.fixed3,$english.fixed4)
@@ -287,6 +289,7 @@ try{
         $saved=Get-Content -Raw $file|ConvertFrom-Json
         if(!$saved.Independent -or $saved.Cursor){throw "Independent cursor preset failed: $preset"}
         if(!$saved.Full -or (Find-Control ShowFps).Current.IsEnabled){throw "Fullscreen preset failed: $preset"}
+        if($preset -eq "Competitive" -and ($saved.FrameEngine -ne 1 -or $saved.FxVersion -ne 0 -or $saved.FxMode -ne 0)){throw "Expected Frayxel Standard 2x"}
         $generation="$($saved.FrameModel),$($saved.MotionSize),$($saved.Trajectory),$($saved.HudPin),$($saved.Strength)"
         $profile=@{Competitive="1,2,0,True,0";Balanced="1,3,0,True,85";Casual="1,1,0,True,60";Video="1,1,1,False,0"}[$preset]
         if($generation -ne $profile -or $saved.MiddleWarp -or $saved.BlendMode -ne 0){throw "Generation mismatch $preset $generation"}

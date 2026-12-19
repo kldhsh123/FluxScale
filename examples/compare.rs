@@ -11,12 +11,32 @@ fn main() -> Result<()> {
         ..Default::default()
     })?;
     let g = e.gpu();
-    let model = Model::from_dir(std::path::Path::new("vendor/flyhigh/models"))?;
+    let fsfg = std::env::args().any(|a| a == "--fsfg");
+    let model = if fsfg {
+        Model::from_bytes(
+            &std::fs::read("models/fsfg-base/graph.json")?,
+            &std::fs::read("models/fsfg-base/manifest.json")?,
+            std::fs::read("models/fsfg-base/motion.bin")?,
+        )?
+    } else {
+        Model::from_dir(std::path::Path::new("vendor/flyhigh/models"))?
+    };
     let (w, h) = (448, 256);
+    let mut opts = SessionOptions::new(w, h);
+    if fsfg {
+        opts.fast_render = true;
+        opts.internal = flyhigh_engine::Internal::Frame;
+        opts.k = 1;
+        opts.repair = 0;
+        opts.refine = false;
+        opts.pin = false;
+        opts.blend = flyhigh_engine::Blend::Soft;
+        opts.contrail = flyhigh_engine::Contrail::Off;
+    }
     let mut s = Stream::open(
         &e,
         &model,
-        &SessionOptions::new(w, h),
+        &opts,
         &StreamOptions {
             inputs: 3,
             outputs: 1,
@@ -39,6 +59,7 @@ fn main() -> Result<()> {
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
+    let prefix = if fsfg { "fsfg" } else { "mid" };
     for i in 0..=48 {
         let slot = i % 3;
         g.queue.write_texture(
@@ -69,7 +90,7 @@ fn main() -> Result<()> {
             buf.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
             g.device.poll(wgpu::PollType::wait_indefinitely())?;
             std::fs::write(
-                format!("target/demo/mid{i}-{phase}.rgba"),
+                format!("target/demo/{prefix}{i}-{phase}.rgba"),
                 &*buf.slice(..).get_mapped_range()?,
             )?;
             buf.unmap();

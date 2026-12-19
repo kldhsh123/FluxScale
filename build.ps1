@@ -1,4 +1,4 @@
-param([switch]$Demo,[switch]$Test,[switch]$EngineOnly,[switch]$UIOnly,[switch]$StoreBuild)
+param([switch]$Optimized,[switch]$Demo,[switch]$FluxDemo,[switch]$Test,[switch]$EngineOnly,[switch]$UIOnly,[switch]$StoreBuild)
 $ErrorActionPreference="Stop"
 Set-Location $PSScriptRoot
 $sdkHashes=@{
@@ -14,6 +14,7 @@ $frayxel=foreach($name in $sdkHashes.Keys){
     if((Get-FileHash $path -Algorithm SHA256).Hash -ne $sdkHashes[$name]){throw "Frayxel SDK checksum mismatch for $name"}
     $path
 }
+if($FluxDemo){$Demo=$true}
 if(!$EngineOnly -or $Demo){ & "$PSScriptRoot\packaging\dxc.ps1" }
 if(Test-Path .tools/cargo/bin/cargo.exe){
     $env:CARGO_HOME="$pwd\.tools\cargo"
@@ -46,7 +47,7 @@ if(!$UIOnly){
         cargo build --locked --release --example compare
         if($LASTEXITCODE){exit 1}
         Copy-Item target/debug/dx*.dll target/release/examples
-        & target/release/examples/compare.exe
+        if($FluxDemo){ & target/release/examples/compare.exe --fsfg } else { & target/release/examples/compare.exe }
         exit $LASTEXITCODE
     }
     if($Test){cargo test --release --locked; if($LASTEXITCODE){exit 1}}
@@ -54,7 +55,7 @@ if(!$UIOnly){
     if($LASTEXITCODE){exit 1}
 }
 if($EngineOnly -and (Test-Path artifacts/FluxScale-win-x64)){ Copy-Item target/release/fluxscale-engine.exe artifacts/FluxScale-win-x64 -Force }
-$outputDir=if($StoreBuild){'artifacts/FluxScale-store-x64'}else{'artifacts/FluxScale-win-x64'}
+$outputDir=if($StoreBuild){'artifacts/FluxScale-store-x64'}elseif($Optimized){'artifacts/FluxScale-optimized-x64'}else{'artifacts/FluxScale-win-x64'}
 if(!$EngineOnly){
     # Keep obsolete SDK files out of packages built over an older output directory.
     if(Test-Path "$outputDir/DirectML.dll"){
@@ -69,6 +70,13 @@ if(!$EngineOnly){
     Copy-Item vendor/flyhigh/models $outputDir -Recurse -Force
     Copy-Item vendor/flyhigh/NOTICE, vendor/flyhigh/LICENSE $outputDir
 }
+function Copy-FsfgModel([string]$Destination) {
+    $base=Join-Path $Destination 'models/fsfg-base'
+    New-Item -ItemType Directory -Path $base -Force | Out-Null
+    Copy-Item models/fsfg-base/* $base -Force
+}
+if(!$UIOnly){ Copy-FsfgModel target/release }
+if(Test-Path $outputDir){ Copy-FsfgModel $outputDir }
 function Copy-FrayxelRuntime([string]$Destination) {
     $models=Join-Path $Destination 'models/frayxel'
     New-Item -ItemType Directory -Path $models -Force | Out-Null

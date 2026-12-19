@@ -11,8 +11,8 @@ public sealed partial class MainWindow
         PauseEnabled=false,ToggleEnabled=false,OsdEnabled=false,Csv=false
     };
     private static Settings Validate(Settings? s){
-        if(s==null || s.Schema!=1 || s.FrameEngine is <0 or >2 || s.FxMode is <0 or >2 || s.FxVersion is <0 or >2 || s.FxBackend is <0 or >2 || s.Mode is <0 or >4 || s.FrameModel is <0 or >2 ||
-            s.MotionSize is <0 or >6 || s.Filter is < -1 or >6 || s.Target is <24 or >360 ||
+        if(s==null || s.Schema!=1 || s.FrameEngine is <0 or >3 || s.FluxModel<0 || s.FluxModel>=FluxModels.Length || s.FxMode is <0 or >2 || s.FxVersion is <0 or >2 || s.FxBackend is <0 or >2 || s.Mode is <0 or >4 || s.FrameModel is <0 or >2 ||
+            s.MotionSize is <0 or >9 || s.Filter is < -1 or >6 || s.Target is <24 or >360 ||
             s.Depth is <1 or >3 || s.Latency is <1 or >3 || s.Osd is <0 or >2 ||
             s.Font is <12 or >36 || s.Alpha is <0 or >100 || s.Fov is <10 or >170 ||
             s.Countdown is <0 or >15 || s.Ratio is <0 or >4 || s.Sync is <0 or >2 ||
