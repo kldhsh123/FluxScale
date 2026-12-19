@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.2.7
+
+### Added
+
+- Added **FluxScale (Experimental)** as a third frame generation engine. Its model selector currently offers **FSFG Base R3**.
+- Added **Boost GPU priority** to help the renderer compete for GPU time when a game is using most of the GPU. The switch is off by default, requires administrator approval and may reduce the game's native frame rate.
+- Added 192p, 240p and 288p motion estimation options. Lower settings reduce GPU workload while preserving output resolution, but may increase ghosting around moving objects.
+
+### Changed
+
+- Switched the **Competitive** preset to **Frayxel Standard** with 2× frame generation and low latency.
+- Fused residual operations in FSFG Base R3. Fast mode now reuses motion estimates across intermediate frames at 3× and 4×.
+- Adjusted cooldowns in FlyHigh and FluxScale to reduce consecutive skips after minor timing overruns.
+- Updated FluxScale's automatic motion resolution scaling and added gradual recovery to higher multipliers after a stall.
+- Updated English and Chinese tooltips.
+
+### Fixed
+
+- Fixed mouse wheel scrolling in the app and dark mode styling in the border crop editor.
+- Corrected GPU cost estimates and suggested frame rate limits for 3× and 4× generation when intermediate frames share motion estimates.
+
+### Known issues
+
+- **FluxScale (Experimental)** can still stutter or fall short of the selected multiplier under heavy GPU load, particularly at 4×.
+
+## 0.2.6
+
+### Added
+
+- Added **Frayxel** frame generation with Standard and Performance modes on DirectX 11, DirectX 12 and Vulkan. AI fusion supports 2× on DirectX 11.
+
+### Fixed
+
+- Fixed cursor alignment when scaling content to fullscreen.
+
 ## 0.2.5
 
 ### Added
