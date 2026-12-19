@@ -1,0 +1,43 @@
+name: Performance or image quality / 性能与画质
+description: Report stutter, latency, GPU usage or ghosting. / 反馈卡顿、延迟、GPU 占用或重影。
+body:
+- type: input
+  id: version
+  attributes:
+    label: FluxScale version and source / 版本与来源
+    description: Include the release number or commit. / 请注明版本号或提交编号。
+    placeholder: 0.2.5 · Microsoft Store / GitHub / local build
+  validations:
+    required: true
+- type: textarea
+  id: scene
+  attributes:
+    label: Affected scene and symptoms / 场景与表现
+    description: Which game or app? What action triggers the issue? / 哪款游戏或应用？什么操作会触发问题？
+    placeholder: Ghosting around the HUD during fast camera turns. / 快速转动视角时 HUD 边缘出现重影。
+  validations:
+    required: true
+- type: textarea
+  id: environment
+  attributes:
+    label: System and displays / 系统与显示设备
+    description: Windows build, GPU(s), driver, resolution, refresh rate and display scaling. / Windows 版本、显卡、驱动、分辨率、刷新率和缩放比例。
+    placeholder: Windows 11 24H2 · RTX 3050 Laptop · 2560×1440 · 144 Hz · 125%
+- type: textarea
+  id: pipeline
+  attributes:
+    label: Capture and output settings / 捕获与输出设置
+    description: Include the engine, backend, multiplier and scaling filter. Identify capture and rendering GPUs if different. / 请注明插帧引擎、后端、倍率及缩放算法。双显卡请区分捕获与渲染显卡。
+    placeholder: WGC · Frayxel Performance · Vulkan · 3× · 1080p → 1440p · FSR 1 · VSync off
+  validations:
+    required: true
+- type: textarea
+  id: comparison
+  attributes:
+    label: Measurements and comparisons / 测量与对比
+    description: Share source and output FPS, latency and GPU usage if available. What changes when you disable one feature in the same scene? / 可提供源帧率、输出帧率、延迟和 GPU 占用。在同一场景关闭某项功能后有何变化？
+- type: textarea
+  id: evidence
+  attributes:
+    label: Screenshots, clips or logs / 截图、录像或日志
+    description: Redact personal details, window titles and private paths before uploading. / 上传前请隐去个人信息、窗口标题和私人路径。

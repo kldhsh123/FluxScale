@@ -13,7 +13,7 @@
   <a href="../LICENSE"><img src="https://img.shields.io/badge/license-GPL%20v3-1c1c1f?style=flat-square&labelColor=57606a" alt="许可证：GPL v3"></a>
 </p>
 
-<p align="center"><a href="https://github.com/kldhsh123/FluxScale/releases">下载</a> · <a href="../README.md">English</a> · <a href="../CONTRIBUTING.md">本地开发</a> · <a href="https://discord.gg/CKrvgCyK4y">Discord</a> · <a href="https://qm.qq.com/cgi-bin/qm/qr?k=7rvmrvR100Is9aAp0ZsjmfiG7e0Cv6ZB&amp;jump_from=webapi&amp;authKey=mEN/epjvPHcT+Sb61/XO0Mi5egs2xJBhZm9Wm5MmgEWrpNa0ZOY3fzUf+pvqfijD">QQ 群：330316577</a></p>
+<p align="center"><a href="https://github.com/kldhsh123/FluxScale/releases">下载</a> · <a href="../README.md">English</a> · <a href="CONTRIBUTING.zh-CN.md">本地开发</a> · <a href="https://discord.gg/CKrvgCyK4y">Discord</a> · <a href="https://qm.qq.com/cgi-bin/qm/qr?k=7rvmrvR100Is9aAp0ZsjmfiG7e0Cv6ZB&amp;jump_from=webapi&amp;authKey=mEN/epjvPHcT+Sb61/XO0Mi5egs2xJBhZm9Wm5MmgEWrpNa0ZOY3fzUf+pvqfijD">QQ 群：330316577</a></p>
 
 FluxScale 为 Windows 上任意窗口化游戏、视频和应用提供实时 GPU 插帧与空间超分——支持低延迟帧调度、独立超分放大与无感全屏覆盖。
 
@@ -69,7 +69,7 @@ FluxScale 为 Windows 上任意窗口化游戏、视频和应用提供实时 GPU
 
 ## 开发与致谢
 
-[贡献指南](../CONTRIBUTING.md) 介绍编译、测试和发布。提交 [问题反馈](https://github.com/kldhsh123/FluxScale/issues) 时请附显卡、系统版本、捕获方式和复现步骤，也欢迎加入 [Discord](https://discord.gg/CKrvgCyK4y) 或 [QQ 群（330316577）](https://qm.qq.com/cgi-bin/qm/qr?k=7rvmrvR100Is9aAp0ZsjmfiG7e0Cv6ZB&jump_from=webapi&authKey=mEN/epjvPHcT+Sb61/XO0Mi5egs2xJBhZm9Wm5MmgEWrpNa0ZOY3fzUf+pvqfijD) 交流。
+[贡献指南](CONTRIBUTING.zh-CN.md) 介绍编译、测试和发布。提交 [问题反馈](https://github.com/kldhsh123/FluxScale/issues) 时请附显卡、系统版本、捕获方式和复现步骤，也欢迎加入 [Discord](https://discord.gg/CKrvgCyK4y) 或 [QQ 群（330316577）](https://qm.qq.com/cgi-bin/qm/qr?k=7rvmrvR100Is9aAp0ZsjmfiG7e0Cv6ZB&jump_from=webapi&authKey=mEN/epjvPHcT+Sb61/XO0Mi5egs2xJBhZm9Wm5MmgEWrpNa0ZOY3fzUf+pvqfijD) 交流。
 
 FluxScale 由 [kldhsh123](https://github.com/kldhsh123) 开发，按 [GPL v3](../LICENSE) 发布。感谢 getflyhigh 的 [FlyHigh Engine](https://github.com/getflyhigh/flyhigh-engine) 提供插帧与帧调度能力。[引擎代码](../vendor/flyhigh/LICENSE) 使用 Apache 2.0。**随附的 FlyHighFG、FlyHighFG2 和 FlyHighFG2s 权重单独采用 [CC BY-NC 4.0](../vendor/flyhigh/models/WEIGHTS_LICENSE.md)，商业使用需要另行授权。** 详见[上游声明](../vendor/flyhigh/NOTICE)。
 

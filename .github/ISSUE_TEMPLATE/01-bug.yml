@@ -1,0 +1,42 @@
+name: Bug report / 问题反馈
+description: Report crashes, capture failures or cursor offsets. / 反馈崩溃、捕获失败、光标偏移等问题。
+body:
+- type: input
+  id: version
+  attributes:
+    label: FluxScale version and source / 版本与来源
+    description: Include the release number or commit. / 请注明版本号或提交编号。
+    placeholder: 0.2.5 · Microsoft Store / GitHub / local build
+  validations:
+    required: true
+- type: textarea
+  id: steps
+  attributes:
+    label: Steps to reproduce / 复现步骤
+    description: Include the game or app, window mode and settings you changed. / 请注明游戏或应用、窗口模式和改动过的设置。
+  validations:
+    required: true
+- type: textarea
+  id: behavior
+  attributes:
+    label: Expected and actual behavior / 预期与实际表现
+    description: Include any error text and how often this happens. / 请附上错误原文和出现频率。
+  validations:
+    required: true
+- type: textarea
+  id: environment
+  attributes:
+    label: System and displays / 系统与显示设备
+    description: Windows build, GPU(s), driver, resolution, refresh rate and display scaling. / Windows 版本、显卡、驱动、分辨率、刷新率和缩放比例。
+    placeholder: Windows 11 24H2 · RTX 3050 Laptop · 2560×1440 · 144 Hz · 125%
+- type: textarea
+  id: settings
+  attributes:
+    label: Relevant settings / 相关设置
+    description: Capture API, rendering backend, frame generation, scaling and cursor mode. / 捕获方式、渲染后端、插帧、超分和光标模式。
+    placeholder: WGC · DX12 · FlyHigh FG2 2× · FSR 1 · HDR off · independent cursor
+- type: textarea
+  id: evidence
+  attributes:
+    label: Screenshots, clips or logs / 截图、录像或日志
+    description: Redact personal details, window titles and private paths before uploading. / 上传前请隐去个人信息、窗口标题和私人路径。

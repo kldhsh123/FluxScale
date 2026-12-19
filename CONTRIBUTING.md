@@ -1,6 +1,6 @@
 # Contributing to FluxScale
 
-[English overview](README.md) · [简体中文](readme/README.zh-CN.md)
+[English overview](README.md) · [简体中文贡献指南](readme/CONTRIBUTING.zh-CN.md)
 
 ## Build locally on Windows
 

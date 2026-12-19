@@ -69,7 +69,7 @@ Frame generation can add latency. Output FPS counts submissions to the swap chai
 
 ## Development and credits
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, testing and release packaging. [Report an issue](https://github.com/kldhsh123/FluxScale/issues) with your GPU, Windows version, capture method and reproduction steps, or join the community on [Discord](https://discord.gg/CKrvgCyK4y) and [QQ Group (330316577)](https://qm.qq.com/cgi-bin/qm/qr?k=7rvmrvR100Is9aAp0ZsjmfiG7e0Cv6ZB&jump_from=webapi&authKey=mEN/epjvPHcT+Sb61/XO0Mi5egs2xJBhZm9Wm5MmgEWrpNa0ZOY3fzUf+pvqfijD).
+See the [contributing guide](CONTRIBUTING.md) ([简体中文](readme/CONTRIBUTING.zh-CN.md)) for local development, testing and release packaging. [Report an issue](https://github.com/kldhsh123/FluxScale/issues) with your GPU, Windows version, capture method and reproduction steps, or join the community on [Discord](https://discord.gg/CKrvgCyK4y) and [QQ Group (330316577)](https://qm.qq.com/cgi-bin/qm/qr?k=7rvmrvR100Is9aAp0ZsjmfiG7e0Cv6ZB&jump_from=webapi&authKey=mEN/epjvPHcT+Sb61/XO0Mi5egs2xJBhZm9Wm5MmgEWrpNa0ZOY3fzUf+pvqfijD).
 
 FluxScale by [kldhsh123](https://github.com/kldhsh123) is distributed under [GPL v3](LICENSE). Thanks to [FlyHigh Engine](https://github.com/getflyhigh/flyhigh-engine) by getflyhigh for frame generation and pacing. The [engine code](vendor/flyhigh/LICENSE) uses Apache 2.0. **The bundled FlyHighFG, FlyHighFG2 and FlyHighFG2s weights are licensed separately under [CC BY-NC 4.0](vendor/flyhigh/models/WEIGHTS_LICENSE.md). Commercial use of those weights requires separate permission.** See the [upstream notice](vendor/flyhigh/NOTICE).
 
