@@ -5,10 +5,10 @@ $expected = @{
     'flyhighfg.json' = '7da90ce718cbb33a0046f9a9f08449d7a007a3c9fd20caf6dea1f13bf6d2b078'
     'graph.json' = '5d367b59abf2a086c8529b3c8b7ba3990e11189a4b2150b362c4597c75d87d12'
     'flyhighfg2/flyhighfg.bin' = 'c17d9baecfeec664607677cea5f69ff2d6400d68d8af4bb8fa0137853dc14e67'
-    'flyhighfg2/flyhighfg.json' = 'fb8a69e1e3749c5bb82cba0c155c49e5928607b6fc4d558f2ef02451fbede5ba'
-    'flyhighfg2/graph.json' = 'b8e472ddb4b044713789620f5f522ac489568622b8df5f2276a479e9b947202f'
+    'flyhighfg2/flyhighfg.json' = 'aea723f2587ee531f4bc643fea47b7b96ea0815d8739ed74da6b1c612efb0ea6'
+    'flyhighfg2/graph.json' = '21773ee4dd02f81d8d1edae806e7032462ef53f4a842b95170ffcbb1ed7eca71'
     'flyhighfg2s/flyhighfg.bin' = 'a1dce13a0baefa372647a6516cf0af334788127f6053d99908687129051de549'
-    'flyhighfg2s/flyhighfg.json' = '9b7aafeb98756dea015d0d9da8e39a0ec48577325994f05347bf10d6ab560ef0'
+    'flyhighfg2s/flyhighfg.json' = '643f25332e433a6c9a47eeca7fb04c9880c2c755a7a787fdaa89fc4443c0537e'
     'flyhighfg2s/graph.json' = '3e6e878b427d76c5632d9cf22013254c1091721ca2d3f484780514b900f80ff6'
  }
 foreach($file in $expected.Keys){
