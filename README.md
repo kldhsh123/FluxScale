@@ -73,6 +73,8 @@ See the [contributing guide](CONTRIBUTING.md) ([简体中文](readme/CONTRIBUTIN
 
 FluxScale by [kldhsh123](https://github.com/kldhsh123) is distributed under [GPL v3](LICENSE). Thanks to [FlyHigh Engine](https://github.com/getflyhigh/flyhigh-engine) by getflyhigh for frame generation and pacing. The [engine code](vendor/flyhigh/LICENSE) uses Apache 2.0. **The bundled FlyHighFG, FlyHighFG2 and FlyHighFG2s weights are licensed separately under [CC BY-NC 4.0](vendor/flyhigh/models/WEIGHTS_LICENSE.md). Commercial use of those weights requires separate permission.** See the [upstream notice](vendor/flyhigh/NOTICE).
 
+The **FluxScale (FSFG) model weights** are licensed separately under [Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)](https://creativecommons.org/licenses/by-nc/4.0/). Commercial use requires separate permission.
+
 Thanks to [shiquc](https://github.com/shiquc) for [Frayxel Frame Generation](https://github.com/shiquc/Frayxel-Frame-Generation). The bundled DirectX 11, DirectX 12 and Vulkan SDKs and the AI motion fusion model use [MPL 2.0](vendor/frayxel/LICENSE-Frayxel.txt). See the [Frayxel notice](vendor/frayxel/NOTICE-Frayxel.txt) for corresponding source code and model links.
 
 Thanks to [AMD FidelityFX FSR](https://github.com/GPUOpen-Effects/FidelityFX-FSR), [NVIDIA Image Scaling](https://github.com/NVIDIAGameWorks/NVIDIAImageScaling) and [Microsoft DirectX Shader Compiler](https://github.com/microsoft/DirectXShaderCompiler). See [scaling notices](LICENSE-Scaling.txt) and the license files included with the Windows builds.

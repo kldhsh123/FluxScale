@@ -73,6 +73,8 @@ FluxScale 为 Windows 上任意窗口化游戏、视频和应用提供实时 GPU
 
 FluxScale 由 [kldhsh123](https://github.com/kldhsh123) 开发，按 [GPL v3](../LICENSE) 发布。感谢 getflyhigh 的 [FlyHigh Engine](https://github.com/getflyhigh/flyhigh-engine) 提供插帧与帧调度能力。[引擎代码](../vendor/flyhigh/LICENSE) 使用 Apache 2.0。**随附的 FlyHighFG、FlyHighFG2 和 FlyHighFG2s 权重单独采用 [CC BY-NC 4.0](../vendor/flyhigh/models/WEIGHTS_LICENSE.md)，商业使用需要另行授权。** 详见[上游声明](../vendor/flyhigh/NOTICE)。
 
+**FluxScale（FSFG）模型权重**单独采用[知识共享署名-非商业性使用 4.0 国际许可协议（CC BY-NC 4.0）](https://creativecommons.org/licenses/by-nc/4.0/deed.zh-hans)发布。商业使用需要另行授权。
+
 感谢 [shiquc](https://github.com/shiquc) 提供 [Frayxel Frame Generation](https://github.com/shiquc/Frayxel-Frame-Generation)。随附的 DirectX 11、DirectX 12、Vulkan SDK 和 AI 运动融合模型采用 [MPL 2.0](../vendor/frayxel/LICENSE-Frayxel.txt) 许可。对应源码和模型的获取方式见 [Frayxel 分发声明](../vendor/frayxel/NOTICE-Frayxel.txt)。
 
 感谢 [AMD FidelityFX FSR](https://github.com/GPUOpen-Effects/FidelityFX-FSR)、[NVIDIA Image Scaling](https://github.com/NVIDIAGameWorks/NVIDIAImageScaling) 和 [Microsoft DirectX Shader Compiler](https://github.com/microsoft/DirectXShaderCompiler)。相关声明见[缩放算法许可](../LICENSE-Scaling.txt)及程序目录内的许可文件。
