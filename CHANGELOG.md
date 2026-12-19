@@ -4,18 +4,22 @@
 
 ### Added
 
-- Added a selectable **Vulkan** render backend alongside the default **DirectX 12** backend. On supported NVIDIA GPUs, Vulkan unlocks Tensor Core cooperative matrix acceleration for lower GPU load and faster frame generation. HDR output remains on DirectX 12 where scRGB surface support is available.
-- Added an optional **Autotune GPU kernels** toggle under Advanced frame generation settings with a persistent `TuneCache`.
+- Updated FlyHigh Engine to [0.25.0](https://github.com/getflyhigh/flyhigh-engine/commit/f1c4db41bcc291429d3142b73ff17f2dc55eb02a). Added optional Crosswind, Vernier, HUD locking modes, FP16 interpolation, stepped warm-up, automatic FG2 / FG2s selection and Pacer scheduling controls.
+- Added active model, motion correction, stream memory and sliced-pair diagnostics.
+- Added a selectable **Vulkan** render backend alongside the default **DirectX 12** backend.
+- Added an optional **Autotune GPU kernels** toggle with a persistent `TuneCache`.
 
 ### Changed
 
-- Registered captured SDR shared textures directly into the frame-generation stream to eliminate the per-frame BGRA-to-RGBA conversion pass.
-- Optimized the Enhance, Lanczos and Bicubic scaling shaders, merged multi-pass scaling (including FSR and HDR) into a single GPU command submission, and skipped redundant full-screen clears.
-- Standardized the default frame generation model and all four quick presets (Competitive, Balanced, Casual and Video) on **FlyHighFG2**, and refreshed the English and Chinese README screenshots and preset documentation.
+- Routed device-loss errors through GPU recovery and limited refinement passes to each selected model's supported range.
+- Restored profile controls after changing a program binding.
+- Registered captured SDR shared textures directly into the frame-generation stream.
+- Optimized scaling shaders and merged multi-pass scaling into a single GPU command submission.
+- Standardized the default frame generation model and quick presets on **FlyHighFG2**.
 
 ### Fixed
 
-- Fixed inflated WGC skipped-frame counts, callback FPS and input bandwidth readings immediately after pausing and resuming capture. Paused WGC frames are now drained directly in the `FrameArrived` callback without waking the copy worker, and intake/drop baselines are synchronized on resume and on the first active frame.
+- Fixed inflated WGC skipped-frame counts, callback FPS and input bandwidth readings after pausing and resuming capture.
 
 ## 0.2.4
 

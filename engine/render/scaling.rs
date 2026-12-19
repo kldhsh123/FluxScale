@@ -25,13 +25,18 @@ impl Scaling {
     ) -> Self {
         let gpu = engine.gpu();
         let (fg, hdr, sharp) = (opt.fg, opt.hdr, opt.sharp);
+        let native = opt.native_hdr();
         let convert = Blit::new(
             &gpu.device,
-            wgpu::TextureFormat::Rgba8Unorm,
+            if native {
+                wgpu::TextureFormat::Rgba16Float
+            } else {
+                wgpu::TextureFormat::Rgba8Unorm
+            },
             false,
             false,
             false,
-            if hdr { 7 } else { 0 },
+            if hdr && !native { 7 } else { 0 },
             0.,
         );
         let filter = if opt.filter == 6 { 9 } else { opt.filter };
@@ -99,7 +104,9 @@ impl Scaling {
                 Blit::new(&gpu.device, config.format, false, false, false, 8, 0.),
             )
         });
-        let hdr_input = (hdr && !fg).then(|| {
+        // Spatial filters operate on bounded colors. Native HDR stays linear FP16
+        // through interpolation, then uses the same FP16 scaling path as capture.
+        let hdr_input = (hdr && (!fg || native)).then(|| {
             (
                 intermediate(w, h),
                 Blit::new(&gpu.device, config.format, false, false, false, 7, 0.),

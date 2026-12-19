@@ -45,11 +45,23 @@ Start with **Balanced** in the **All settings** tab. Switch presets to try a dif
 | Casual | Slower games where image detail matters more than latency | FG2 uses automatic motion resolution. Adaptive generation targets 120 FPS with FSR 1 upscaling and performance mode off. |
 | Video | Watching a movie or stream | FG2 with automatic motion resolution, fixed 2× generation and Lanczos scaling. A 24 FPS source targets 48 FPS. |
 
+## Advanced frame generation
+
+Apply a preset first, then open the advanced frame generation settings and save your profile. Presets reset the following overrides.
+
+- **Crosswind** corrects scrolling and **Vernier** refines fine edges. Both need fast rendering and linear time. Try one at a time if GPU headroom is limited.
+- **HUD locking** controls FH_Anchor with fast rendering and static HUD protection. Try the text and reticles option if a crosshair moves with the background.
+- **Auto-select FG2 / FG2s** starts from FG2 and uses stepped warm-up to pick a model and pass count. It measures at stream creation, including when smart resolution reopens the stream. Warm-up may increase startup time.
+- **Pacer scheduling** can split heavy GPU work across refreshes, smooth uneven input, favor latency near half refresh, and adjust presentation spacing and game frame timestamps. Leave arrival timing off for desktop and video.
+- **Native HDR interpolation** keeps captured and generated frames in linear FP16. Use WGC, DirectX 12, Windows HDR, HDR output and fast rendering. Turn camera warp off. Strong repair runs at the safe setting.
+
+The debug window shows the active model, stream memory estimate, sliced pair count and active motion corrections. The estimate excludes capture, display and driver allocations.
+
 ## Performance and capture
 
 Frame generation can add latency. Output FPS counts submissions to the swap chain. The game still processes input at its own rate. If the GPU is saturated, try capping the game's FPS or enabling performance mode.
 
-**Capture and privacy.** WGC captures the selected window. DXGI crops the desktop and can include overlapping windows. It pauses on focus loss. Cross-GPU copies can add latency. Experimental scRGB HDR requires WGC and Windows HDR. The model's 8-bit intermediate representation may show banding.
+**Capture and privacy.** WGC captures the selected window. DXGI crops the desktop and can include overlapping windows. It pauses on focus loss. Cross-GPU copies can add latency. Experimental scRGB HDR requires WGC and Windows HDR. The default 8-bit interpolation path may show banding.
 
 [Changelog](CHANGELOG.md)
 

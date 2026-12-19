@@ -20,6 +20,7 @@ pub struct Scheduler {
     clock: Instant,
     _timer: TimerResolution,
     next_tick: f64,
+    display_tick: bool,
     period: f64,
     monitor_hz: Option<f64>,
     target: f64,
@@ -30,6 +31,7 @@ pub struct Scheduler {
     output: [Option<(u32, f64)>; OUTPUTS],
     serial: u32,
     probe: f64,
+    probe_left: usize,
     still: u32,
     pub shed: bool,
     shed_phase: bool,
@@ -43,13 +45,40 @@ pub struct Scheduler {
 }
 
 impl Scheduler {
-    pub fn new(hz: Option<f64>, target: f64, responsive: bool) -> Result<Self> {
+    pub fn new(
+        hz: Option<f64>,
+        target: f64,
+        responsive: bool,
+        options: &crate::render::model::Options,
+    ) -> Result<Self> {
         let mut pacer = Pacer::new(&PacerOptions {
             mode: RateMode::Auto,
             max_factor: 4,
             min_present_interval_ms: 1000. / hz.map_or(target, |h| h.min(target)),
             low_latency: true,
-            spread: if responsive { 0.65 } else { 1.0 },
+            slice_pair: options.slice_pair,
+            half_rate: if options.half_fast {
+                HalfRate::Fast
+            } else {
+                HalfRate::Smooth
+            },
+            uneven_source: if options.even_source {
+                UnevenSource::Even
+            } else {
+                UnevenSource::Fast
+            },
+            timestamps: if options.arrival {
+                Timestamps::Arrival
+            } else {
+                Timestamps::Content
+            },
+            spread: if options.auto_spread {
+                0.
+            } else if responsive {
+                0.65
+            } else {
+                1.0
+            },
             compute_budget: 0.7,
             delay_floor_ms: 0.,
             delay_max_ms: 35.,
@@ -66,6 +95,7 @@ impl Scheduler {
             clock: Instant::now(),
             _timer: TimerResolution(unsafe { timeBeginPeriod(1) == 0 }),
             next_tick: 0.,
+            display_tick: false,
             monitor_hz: hz,
             target,
             period: 1000. / hz.unwrap_or(60.),
@@ -76,6 +106,7 @@ impl Scheduler {
             output: [None; OUTPUTS],
             serial: 0,
             probe: 0.,
+            probe_left: 0,
             still: 0,
             shed: false,
             shed_phase: false,
@@ -98,6 +129,7 @@ impl Scheduler {
         self.measured = [0.; 2];
         self.previous = None;
         self.probe = 0.;
+        self.probe_left = 0;
         if let Some(hz) = self.monitor_hz {
             self.pacer.set_host_period(1000. / hz);
         }
@@ -140,6 +172,34 @@ impl Scheduler {
             }
         }
         Ok(())
+    }
+    fn should_push(&mut self, now: f64, wanted: bool, motion: bool) -> bool {
+        if wanted {
+            self.probe_left = 0;
+            self.probe = now + 1000.;
+            return true;
+        }
+        if !motion {
+            self.probe_left = 0;
+            return false;
+        }
+        if now >= self.probe {
+            // A single idle probe can include the GPU clock ramp. When a pair
+            // exceeds a display tick, collect enough consecutive samples for
+            // FlyHigh's rolling cost to discard a transient spike.
+            let report = self.pacer.report();
+            self.probe_left = if report.pair_cost_ms.max(report.mid_cost_ms) > self.period {
+                costs::RollingCost::SPIKE_OVER_AFTER
+            } else {
+                0
+            };
+        } else if self.probe_left > 0 {
+            self.probe_left -= 1;
+        } else {
+            return false;
+        }
+        self.probe = now + 1000.;
+        true
     }
     pub fn source(
         &mut self,
@@ -189,20 +249,40 @@ impl Scheduler {
         );
         self.generate(e, s, flush)?;
         let wanted = self.pacer.wants_pair();
-        if wanted || (kind == IntervalKind::Motion && now >= self.probe) {
+        s.set_pair_slices(if wanted { self.pacer.pair_slices() } else { 1 });
+        if self.should_push(now, wanted, kind == IntervalKind::Motion) {
             let (push, run) = s.push_timed(gpu, slot, pts)?;
             self.sample(Stage::Pair, run);
             if push.stats_pending {
                 s.resolve_stats(gpu)?;
             }
-            self.probe = now + 1000.;
+            // At 1x there are no scheduled middles to displace a cold-start
+            // timing. Recheck only during an idle probe, without presenting it
+            // or touching the warp slot or any queued output.
+            if !wanted
+                && push.interval.is_some()
+                && self.pacer.report().mid_cost_ms > self.period
+                && let Some(out) = (0..OUTPUTS).find(|&i| i != 1 && self.output[i].is_none())
+            {
+                let (_, mid) = s.generate_timed(gpu, 0.5, out)?;
+                self.sample(Stage::Mid, mid);
+            }
         } else {
             s.push_idle(gpu, slot, pts)?;
         }
         self.previous = Some(slot);
-        let requests = self.pacer.pair_ready(self.now());
-        self.generate(e, s, requests)?;
+        if s.slices_left() == 0 {
+            let requests = self.pacer.pair_ready(self.now());
+            self.generate(e, s, requests)?;
+        }
         Ok(wanted)
+    }
+    pub fn after_present(&mut self, e: &Engine, s: &mut Stream) -> Result<()> {
+        if self.display_tick && s.slices_left() > 0 && s.slice() == 0 {
+            let requests = self.pacer.pair_ready(self.now());
+            self.generate(e, s, requests)?;
+        }
+        Ok(())
     }
     pub fn tick(&mut self, e: &Engine, s: &mut Stream) -> Result<Option<(Shown, Option<f64>)>> {
         let now = self.now();
@@ -220,7 +300,8 @@ impl Scheduler {
                 true
             }
         });
-        let tick = if now >= self.next_tick {
+        self.display_tick = now >= self.next_tick;
+        let tick = if self.display_tick {
             self.next_tick += (((now - self.next_tick) / self.period).floor() + 1.) * self.period;
             self.pacer.display_tick(now)
         } else {
@@ -309,7 +390,13 @@ impl Drop for TimerResolution {
 
 #[test]
 fn irregular_ticks_use_monitor_until_confirmed() {
-    let mut scheduler = Scheduler::new(Some(144.), 120., false).unwrap();
+    let mut scheduler = Scheduler::new(
+        Some(144.),
+        120.,
+        false,
+        &crate::render::model::Options::parse(&serde_json::json!({})),
+    )
+    .unwrap();
     for t in [0., 5., 26., 32., 55., 62., 85.] {
         scheduler.pacer.display_tick(t);
     }
@@ -320,4 +407,71 @@ fn irregular_ticks_use_monitor_until_confirmed() {
     }
     assert!(scheduler.pacer.report().display_ready);
     assert!((scheduler.pacer.auto_inputs().display_capacity_hz - 60.).abs() < 1.);
+}
+
+#[test]
+fn advanced_pacing_options_are_independent() {
+    let o = crate::render::model::Options::parse(&serde_json::json!({
+        "slice_pair":true, "auto_spread":true, "arrival":true, "even_source":true, "half_fast":true
+    }));
+    let s = Scheduler::new(Some(144.), 120., true, &o).unwrap();
+    let p = s.pacer.options();
+    assert!(p.slice_pair);
+    assert_eq!(p.half_rate, HalfRate::Fast);
+    assert_eq!(p.uneven_source, UnevenSource::Even);
+    assert_eq!(p.timestamps, Timestamps::Arrival);
+    assert_eq!(p.spread, 0.);
+}
+
+#[test]
+#[ignore = "requires a GPU with DX12"]
+fn gpu_pair_slices_advance_only_on_display_ticks() -> Result<()> {
+    let e = Engine::new(&flyhigh_engine::EngineOptions {
+        backend: Some(wgpu::Backends::DX12),
+        dxc_path: Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug")),
+        ..Default::default()
+    })?;
+    let model = flyhigh_engine::Model::from_dir(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("vendor/flyhigh/models/flyhighfg2"),
+    )?;
+    let opt = crate::render::model::Options::parse(&serde_json::json!({"slice_pair":true}));
+    let mut scheduler = Scheduler::new(Some(144.), 144., false, &opt)?;
+    let mut session = flyhigh_engine::SessionOptions::new(640, 360);
+    session.fast_render = true;
+    session.linear_t = true;
+    session.k = 1;
+    let mut stream = Stream::open(&e, &model, &session, &Default::default())?;
+    stream.set_pair_slices(3);
+    stream.push(e.gpu(), 0, 0.)?;
+    let (_, run) = stream.push_timed(e.gpu(), 1, 40.)?;
+    let pending = stream.slices_left();
+    assert!(pending > 0);
+    scheduler.after_present(&e, &mut stream)?;
+    assert_eq!(stream.slices_left(), pending);
+    for left in (0..pending).rev() {
+        scheduler.display_tick = true;
+        scheduler.after_present(&e, &mut stream)?;
+        assert_eq!(stream.slices_left(), left);
+    }
+    if let Some(run) = run {
+        assert!(run.block(e.gpu()).is_finite());
+    }
+    assert_eq!(stream.generate(e.gpu(), 0.5, 0)?, Generated::Written);
+    assert_eq!(stream.counters().pairs_sliced, 1);
+    Ok(())
+}
+
+#[test]
+fn costly_pair_probe_is_bounded_and_stops_on_hold() {
+    let opts = crate::render::model::Options::parse(&serde_json::json!({}));
+    let mut s = Scheduler::new(Some(120.), 120., false, &opts).unwrap();
+    assert!(s.pacer.cost_sample(2000., Stage::Pair, 40.));
+    assert!(s.should_push(2000., false, true));
+    for n in 1..=3 {
+        assert!(s.should_push(2000. + 40. * n as f64, false, true));
+    }
+    assert!(!s.should_push(2160., false, true));
+    assert!(s.should_push(3200., false, true));
+    assert!(!s.should_push(3240., false, false));
+    assert!(!s.should_push(3280., false, true));
 }

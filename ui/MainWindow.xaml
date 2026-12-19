@@ -132,7 +132,7 @@
           <CheckBox x:Name="HudPin"/>
          </Grid>
          <Grid Background="Transparent" Loaded="HelpRowLoaded">
-          <CheckBox x:Name="StaticHud"/>
+          <CheckBox x:Name="StaticHud" Checked="RefreshGeneration" Unchecked="RefreshGeneration"/>
          </Grid>
          <Grid Background="Transparent" Loaded="HelpRowLoaded">
           <ComboBox x:Name="Trajectory" HorizontalAlignment="Stretch"/>
@@ -143,6 +143,21 @@
          <Grid Background="Transparent" Loaded="HelpRowLoaded"><ComboBox x:Name="RepairMode" HorizontalAlignment="Stretch" SelectionChanged="RefreshGeneration"/></Grid>
          <Grid Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="SceneGuard" Checked="RefreshGeneration" Unchecked="RefreshGeneration"/></Grid>
          <Grid Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="Autotune"/></Grid>
+         <Grid Background="Transparent" Loaded="HelpRowLoaded"><ComboBox x:Name="AnchorMode" HorizontalAlignment="Stretch"/></Grid>
+         <Grid Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="Crosswind"/></Grid>
+         <Grid Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="Vernier"/></Grid>
+         <Grid Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="NativeHdr"/></Grid>
+         <Grid Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="Ladder" Checked="RefreshGeneration" Unchecked="RefreshGeneration"/></Grid>
+         <Grid Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="Warmup"/></Grid>
+         <Expander x:Name="PacerTools" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <StackPanel Spacing="4">
+         <Grid Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="SlicePair"/></Grid>
+         <Grid Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="EvenSource"/></Grid>
+         <Grid Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="HalfFast"/></Grid>
+         <Grid Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="AutoSpread"/></Grid>
+         <Grid Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="Arrival"/></Grid>
+          </StackPanel>
+         </Expander>
          <Button x:Name="EditHud" Click="EditRegions"/>
          <TextBlock x:Name="GenerationHint" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"/>
         </StackPanel>
@@ -216,7 +231,7 @@
         <ComboBox x:Name="RenderBackend" HorizontalAlignment="Stretch" SelectionChanged="CaptureChanged"/>
        </Grid>
        <Grid Background="Transparent" Loaded="HelpRowLoaded">
-        <CheckBox x:Name="HdrOutput"/>
+        <CheckBox x:Name="HdrOutput" Checked="RefreshGeneration" Unchecked="RefreshGeneration"/>
        </Grid>
        <Grid Background="Transparent" Loaded="HelpRowLoaded">
         <ComboBox x:Name="SyncMode"  HorizontalAlignment="Stretch"/>

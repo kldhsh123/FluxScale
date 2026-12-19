@@ -211,6 +211,6 @@ public sealed partial class MainWindow
             Profiles.Items.Add(next);
             Profiles.SelectedItem=next;
         }catch(Exception ex){Status.Text=ex.Message;}
-        finally{editing=false;}
+        finally{editing=false;UpdateButtons();}
     }
 }

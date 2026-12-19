@@ -16,7 +16,7 @@ public sealed partial class MainWindow
             s.Depth is <1 or >3 || s.Latency is <1 or >3 || s.Osd is <0 or >2 ||
             s.Font is <12 or >36 || s.Alpha is <0 or >100 || s.Fov is <10 or >170 ||
             s.Countdown is <0 or >15 || s.Ratio is <0 or >4 || s.Sync is <0 or >2 ||
-            s.MotionPasses is <0 or >4 || s.RepairMode is <0 or >3 || s.Trajectory is <0 or >2 ||
+            s.AnchorMode is <0 or >3 || s.MotionPasses is <0 or >4 || s.RepairMode is <0 or >3 || s.Trajectory is <0 or >2 ||
             s.RenderPath is <0 or >2 || s.LinearTime is <0 or >2 || s.BlendMode is <0 or >2 ||
             s.Strength is <0 or >100 || s.WarpStrength is <0 or >100 || s.PointerScale is <50 or >300 ||
             s.CaptureCard is <0 or >2 || s.Transfer is <0 or >2 || s.TransferLimit is <0 or >2 || s.Backend is <0 or >1 ||

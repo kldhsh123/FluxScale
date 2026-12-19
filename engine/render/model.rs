@@ -50,6 +50,17 @@ pub(crate) struct Options {
     pub pin: bool,
     pub contrail: Contrail,
     pub middles: bool,
+    pub anchor: flyhigh_engine::Anchor,
+    pub crosswind: bool,
+    pub vernier: bool,
+    pub native_hdr: bool,
+    pub ladder: bool,
+    pub warmup: bool,
+    pub slice_pair: bool,
+    pub even_source: bool,
+    pub half_fast: bool,
+    pub auto_spread: bool,
+    pub arrival: bool,
 }
 impl Options {
     pub fn parse(v: &serde_json::Value) -> Self {
@@ -84,7 +95,29 @@ impl Options {
                 _ => Contrail::Mouse,
             },
             middles: v["middles"] == true,
+            anchor: match v["anchor"].as_str() {
+                Some("hold") => flyhigh_engine::Anchor::Hold,
+                Some("contours") => flyhigh_engine::Anchor::Contours,
+                Some("off") => flyhigh_engine::Anchor::Off,
+                _ => flyhigh_engine::Anchor::Auto,
+            },
+            crosswind: v["crosswind"] == true,
+            vernier: v["vernier"] == true,
+            native_hdr: v["native_hdr"] == true,
+            ladder: v["ladder"] == true,
+            warmup: v["warmup"] == true,
+            slice_pair: v["slice_pair"] == true,
+            even_source: v["even_source"] == true,
+            half_fast: v["half_fast"] == true,
+            auto_spread: v["auto_spread"] == true,
+            arrival: v["arrival"] == true,
         }
+    }
+    pub fn use_ladder(&self) -> bool {
+        self.ladder && self.model == Checkpoint::Full
+    }
+    pub fn needs_warmup(&self) -> bool {
+        self.warmup || self.use_ladder()
     }
     pub fn mask(&self, w: u32, h: u32) -> Vec<u8> {
         let mut data = vec![0; w as usize * h as usize];
@@ -111,7 +144,18 @@ impl Options {
         }
         s.fast_render = self.render.unwrap_or(fast);
         s.linear_t = s.fast_render && self.linear.unwrap_or(fast);
-        s.k = self.passes.unwrap_or(s.k);
+        // Respect each bundled manifest's K_range while preserving zero for auto.
+        let max_passes = match self.model {
+            Checkpoint::Classic => 3,
+            Checkpoint::Full => 2,
+            Checkpoint::Light => 1,
+        };
+        s.k = self.passes.unwrap_or(s.k).min(max_passes);
+        if self.use_ladder() {
+            s.k = 0;
+        }
+        s.crosswind = self.crosswind && s.linear_t;
+        s.vernier = self.vernier && s.linear_t;
         s.repair = self.repair.unwrap_or(s.repair);
         s.protection_mask = !self.regions.is_empty();
         let size = |scale: f64| {
@@ -128,9 +172,11 @@ impl Options {
         s
     }
 }
-pub(super) fn stats(s: &Stream, model: Checkpoint) -> serde_json::Value {
+pub(super) fn stats(s: &Stream) -> serde_json::Value {
     let r = s.report();
-    json!({"model":model.name(),"width":r.internal_width,"height":r.internal_height,
+    json!({"model":r.model,"anchor":r.anchor,"native_hdr":r.frames.is_some(),
+    "crosswind":r.crosswind,"vernier":r.vernier,"pair_slices":r.pair_slices,
+    "pairs_sliced":s.counters().pairs_sliced,"memory_mib":r.costs.bytes.div_ceil(1048576),"width":r.internal_width,"height":r.internal_height,
     "k":r.k,"fast_render":s.tex_options().fast_render,"linear":s.tex_options().linear_t,"repair":s.tex_options().repair,"pin":r.pin,"blend":r.blend,"contrail":r.contrail,"precise":r.precise_motion,
     "middles":r.camera_warp.as_ref().is_some_and(|w|w.middles),"warmup_pair_ms":r.precise_pair_ms})
 }
@@ -161,4 +207,45 @@ fn independent_paths_and_normalized_regions() {
     assert!(s.fast_render && !s.linear_t && s.protection_mask);
     assert_eq!((s.k, s.repair, s.internal), (2, 1, Internal::Auto));
     assert_eq!(opt.mask(3, 3), [255, 255, 0, 255, 255, 0, 0, 0, 255]);
+}
+
+#[test]
+fn model_pass_limits_preserve_auto() {
+    for (model, limit) in [("flyhighfg", 3), ("flyhighfg2", 2), ("flyhighfg2s", 1)] {
+        for passes in 0..=3u32 {
+            let opt = Options::parse(&json!({"model": model, "passes": passes}));
+            assert_eq!(opt.session(1920, 1080, true).k, passes.min(limit));
+        }
+    }
+}
+
+#[test]
+fn motion_corrections_require_fast_linear_rendering() {
+    for (fast, linear) in [(false, true), (true, false), (true, true)] {
+        let opts = Options::parse(&json!({"crosswind":true,"vernier":true,"linear":linear}));
+        let s = opts.session(1280, 720, fast);
+        assert_eq!((s.crosswind, s.vernier), (fast && linear, fast && linear));
+    }
+}
+
+#[test]
+fn native_hdr_uses_compatible_sessions_only() {
+    let mut cfg = Config::parse(&json!({"fg":true,"hdr":true,"native_hdr":true,"fast":true}));
+    assert!(cfg.native_hdr());
+    cfg.warp = true;
+    assert!(!cfg.native_hdr());
+    cfg.warp = false;
+    cfg.fast = false;
+    assert!(!cfg.native_hdr());
+    cfg.fast = true;
+    cfg.hdr = false;
+    assert!(!cfg.native_hdr());
+}
+
+#[test]
+fn ladder_only_overrides_passes_for_full_model() {
+    for (model, k) in [("flyhighfg", 2), ("flyhighfg2", 0), ("flyhighfg2s", 1)] {
+        let opts = Options::parse(&json!({"model":model,"ladder":true,"passes":2}));
+        assert_eq!(opts.session(1280, 720, true).k, k);
+    }
 }

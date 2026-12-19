@@ -19,6 +19,19 @@ public sealed partial class MainWindow
         Choices(Trajectory,"mouseOnly","motionOn","motionOff");
         GenerationHint.Text = T("generationHint");
         MiddleWarp.Content = T("middleWarp");
+        AnchorMode.Header=T("anchorMode");
+        Choices(AnchorMode,"motionAuto","anchorHold","anchorContours","off");
+        PacerTools.Header=T("pacerTools");
+        Crosswind.Content=T("crosswind");
+        Vernier.Content=T("vernier");
+        NativeHdr.Content=T("nativeHdr");
+        Ladder.Content=T("ladder");
+        Warmup.Content=T("warmup");
+        SlicePair.Content=T("slicePair");
+        EvenSource.Content=T("evenSource");
+        HalfFast.Content=T("halfFast");
+        AutoSpread.Content=T("autoSpread");
+        Arrival.Content=T("arrival");
         TranslateTools();
         UpdateGeneration();
     }
@@ -31,6 +44,12 @@ public sealed partial class MainWindow
         FrameModel.IsEnabled = AdvancedFrames.IsEnabled = Generation.IsOn;
         Trajectory.IsEnabled = FrameModel.SelectedIndex > 0;
         bool quick=OverrideFlag(RenderPath.SelectedIndex)??Fast.IsChecked==true;
+        Crosswind.IsEnabled=Vernier.IsEnabled=quick && (OverrideFlag(LinearTime.SelectedIndex)??Fast.IsChecked==true);
+        NativeHdr.IsEnabled=quick && HdrOutput.IsEnabled && HdrOutput.IsChecked==true && Warp.IsChecked!=true;
+        AnchorMode.IsEnabled=quick && StaticHud.IsChecked==true;
+        Ladder.IsEnabled=FrameModel.SelectedIndex==1;
+        MotionPasses.IsEnabled=Warmup.IsEnabled=!(Ladder.IsEnabled && Ladder.IsChecked==true);
+        PacerTools.IsEnabled=Mode.SelectedIndex==4;
         HudPin.IsEnabled = LinearTime.IsEnabled = quick;
         Smart.IsEnabled=Generation.IsOn;
         MotionSize.IsEnabled=Smart.IsChecked!=true;

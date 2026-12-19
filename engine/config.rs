@@ -105,6 +105,10 @@ pub struct Config {
     pub crop: Option<[u32; 4]>,
 }
 impl Config {
+    pub fn native_hdr(&self) -> bool {
+        self.generation.native_hdr && self.fg && self.hdr && !self.warp
+            && self.generation.render.unwrap_or(self.fast)
+    }
     pub fn parse(opt: &serde_json::Value) -> Self {
         Self {
             capture_only: opt["capture_only"] == true

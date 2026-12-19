@@ -1,25 +1,42 @@
 use super::*;
 pub(super) fn open(
     engine: &Engine,
-    w: u32,
-    h: u32,
+    size: (u32, u32),
+    target: f64,
     opt: &Config,
-    model: Option<&Model>,
+    models: &[Model],
+    stop: &AtomicBool,
     external_inputs: Option<&[wgpu::Texture]>,
 ) -> Result<Option<Stream>> {
+    let (w, h) = size;
     let (fg, paced) = (opt.fg, opt.fg && opt.pacer);
     let stream = if fg {
-        let model = model.context("engine.model")?;
+        ensure!(!models.is_empty(), "engine.model");
         let mut session = opt.generation.session(w, h, opt.fast);
         if opt.static_hud {
             let mut protection = session.static_protection.unwrap_or_default();
             protection.frames = 4;
             protection.cell = 1;
+            protection.anchor = opt.generation.anchor;
             session.static_protection = Some(protection);
         }
-        let mut stream = Stream::open(
+        if opt.native_hdr() {
+            session.frames = flyhigh_engine::Frames {
+                format: flyhigh_engine::FrameFormat::Rgba16Float,
+                encoding: flyhigh_engine::Encoding::Linear,
+                ..Default::default()
+            };
+            session.repair = session.repair.min(1);
+        }
+        if opt.generation.needs_warmup() {
+            session.factor = opt.factor as u32;
+            if opt.adaptive || paced {
+                session.source_fps = target / opt.factor as f64;
+            }
+        }
+        let mut stream = Stream::open_ladder(
             engine,
-            model,
+            models,
             &session,
             &StreamOptions {
                 inputs: if external_inputs.is_some() {
@@ -45,9 +62,37 @@ pub(super) fn open(
                 ..Default::default()
             },
         )?;
+        // Warm up on owned slots before importing the capture ring. Shared textures
+        // cannot be sampled until capture hands their slot to the renderer.
+        if opt.generation.needs_warmup() {
+            use flyhigh_engine::stream::Progress;
+            let gpu = engine.gpu();
+            stream.warm_up_begin(gpu)?;
+            loop {
+                if stop.load(Ordering::Acquire) {
+                    return Ok(None);
+                }
+                if let Some(reason) = engine.lost() {
+                    anyhow::bail!("engine.lost {reason}");
+                }
+                match stream.warm_up_step(gpu)? {
+                    Progress::Done => break,
+                    Progress::Waiting => std::thread::sleep(Duration::from_millis(1)),
+                    Progress::Working => std::thread::yield_now(),
+                }
+            }
+            if external_inputs.is_some() {
+                for slot in 0..stream.inputs() {
+                    stream.remove_input(gpu, slot)?;
+                }
+            }
+        }
         if let Some(inputs) = external_inputs {
-            for tex in inputs {
-                stream.add_input_texture(tex.clone())?;
+            for (slot, tex) in inputs.iter().enumerate() {
+                ensure!(
+                    stream.add_input_texture(tex.clone())? == slot,
+                    "engine.streamInit"
+                );
             }
         }
         if session.protection_mask {

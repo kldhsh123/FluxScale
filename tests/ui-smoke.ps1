@@ -365,9 +365,24 @@ try{
     Invoke-WhenReady Action
     Wait-Pattern 12
     if(!(Find-Control Refresh).Current.IsEnabled){throw "Countdown cancellation failed"}
+    $advanced=(Find-Control AdvancedFrames).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+    $advanced.Expand()
+    Wait-Pattern 15
+    if((Find-Control Crosswind).Current.HelpText -ne $chinese.helpCrosswind){throw "Motion help missing"}
+    if((Find-Control PacerTools).Current.IsEnabled){throw "Pacer controls enabled in fixed mode"}
+    $fast=(Find-Control Fast).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+    if($fast.Current.ToggleState -ne 'On'){$fast.Toggle()}
+    Wait-Pattern 8
+    foreach($id in 'Crosswind','Vernier','Warmup','Ladder'){
+        (Find-Control $id).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+        Wait-Pattern 4
+    }
+    if((Find-Control MotionPasses).Current.IsEnabled){throw "Ladder should choose passes"}
+    $advanced.Collapse()
     Invoke-WhenReady SaveProfile
     Wait-Pattern 10
     $profile=Get-Content -Raw $file|ConvertFrom-Json
+    if(!$profile.Crosswind -or !$profile.Vernier -or !$profile.Warmup -or !$profile.Ladder){throw "Missing advanced settings"}
     if($profile.Countdown -ne 5){throw "Countdown profile failed"}
     if(!(Test-Path "$file.bak")){throw "Profile backup missing"}
     if($profile.Rows.Count -ne 4){throw "Overlay rows missing"}

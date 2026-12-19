@@ -56,7 +56,8 @@ public sealed partial class MainWindow : Window
         int FrameModel=1, int MotionSize=0, int BlendMode=0, bool HudPin=true, int Trajectory=0, bool MiddleWarp=false,
         int RenderPath=0,int LinearTime=0,int MotionPasses=0,int RepairMode=0,
         bool Smart=false,bool FollowRefresh=false,bool SceneGuard=true,int Countdown=0,int[][]? Regions=null,int Schema=1,int[]? Rows=null,bool StaticHud=false,
-        string? GpuId=null,int CaptureCard=0,int Transfer=0,int TransferLimit=0,bool FallbackEnabled=true,int[]? Crop=null,int Backend=0,bool Autotune=false);
+        string? GpuId=null,int CaptureCard=0,int Transfer=0,int TransferLimit=0,bool FallbackEnabled=true,int[]? Crop=null,int Backend=0,bool Autotune=false,
+        int AnchorMode=0,bool Crosswind=false,bool Vernier=false,bool NativeHdr=false,bool Ladder=false,bool Warmup=false,bool SlicePair=false,bool EvenSource=false,bool HalfFast=false,bool AutoSpread=false,bool Arrival=false);
 
     private static readonly string ProfileDir = Path.Combine(
         Packaged ? Windows.Storage.ApplicationData.Current.LocalFolder.Path :
@@ -137,7 +138,8 @@ public sealed partial class MainWindow : Window
         HudPin.IsChecked==true, Trajectory.SelectedIndex, MiddleWarp.IsChecked==true,
         RenderPath.SelectedIndex,LinearTime.SelectedIndex,MotionPasses.SelectedIndex,RepairMode.SelectedIndex,
         Smart.IsChecked==true,FollowRefresh.IsChecked==true,SceneGuard.IsChecked==true,Integer(Countdown,0),hudRegions,1,RowPickers.Select(x=>x.SelectedIndex-1).Where(i=>i>=0).Distinct().ToArray(),StaticHud.IsChecked==true,
-        SelectedGpu,CaptureGpu.SelectedIndex,TransferMode.SelectedIndex,TransferSize.SelectedIndex,GpuFallback.IsChecked==true,cropRect,RenderBackend.SelectedIndex==1?1:0,Autotune.IsChecked==true);
+        SelectedGpu,CaptureGpu.SelectedIndex,TransferMode.SelectedIndex,TransferSize.SelectedIndex,GpuFallback.IsChecked==true,cropRect,RenderBackend.SelectedIndex==1?1:0,Autotune.IsChecked==true,
+        AnchorMode.SelectedIndex,Crosswind.IsChecked==true,Vernier.IsChecked==true,NativeHdr.IsChecked==true,Ladder.IsChecked==true,Warmup.IsChecked==true,SlicePair.IsChecked==true,EvenSource.IsChecked==true,HalfFast.IsChecked==true,AutoSpread.IsChecked==true,Arrival.IsChecked==true);
 
     private void PointerChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -149,6 +151,7 @@ public sealed partial class MainWindow : Window
         CursorCapture.IsEnabled = CaptureApi.SelectedIndex != 1;
         HdrOutput.IsEnabled = CursorCapture.IsEnabled && RenderBackend.SelectedIndex != 1;
         UpdateTransfer();
+        UpdateGeneration();
         PointerChanged(sender,e);
         CaptureHelp.Visibility = CursorCapture.IsEnabled ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -257,6 +260,17 @@ public sealed partial class MainWindow : Window
         RepairMode.SelectedIndex=Math.Clamp(s.RepairMode,0,3);
         SceneGuard.IsChecked=s.SceneGuard;
         Autotune.IsChecked=s.Autotune;
+        AnchorMode.SelectedIndex=Math.Clamp(s.AnchorMode,0,3);
+        Crosswind.IsChecked=s.Crosswind;
+        Vernier.IsChecked=s.Vernier;
+        NativeHdr.IsChecked=s.NativeHdr;
+        Ladder.IsChecked=s.Ladder;
+        Warmup.IsChecked=s.Warmup;
+        SlicePair.IsChecked=s.SlicePair;
+        EvenSource.IsChecked=s.EvenSource;
+        HalfFast.IsChecked=s.HalfFast;
+        AutoSpread.IsChecked=s.AutoSpread;
+        Arrival.IsChecked=s.Arrival;
         Smart.IsChecked=s.Smart;
         FollowRefresh.IsChecked=s.FollowRefresh;
         Countdown.Value=Math.Clamp(s.Countdown,0,15);
@@ -510,6 +524,17 @@ public sealed partial class MainWindow : Window
             @internal = new[]{0,2,360,480,600,800,1}[cfg.MotionSize],
             blend = new[]{"fh_v1","soft","decisive"}[cfg.BlendMode],
             fast_render=OverrideFlag(cfg.RenderPath),linear=OverrideFlag(cfg.LinearTime),
+            anchor=new[]{"auto","hold","contours","off"}[cfg.AnchorMode],
+            crosswind=cfg.Crosswind,
+            vernier=cfg.Vernier,
+            native_hdr=cfg.NativeHdr,
+            ladder=cfg.Ladder,
+            warmup=cfg.Warmup,
+            slice_pair=cfg.SlicePair,
+            even_source=cfg.EvenSource,
+            half_fast=cfg.HalfFast,
+            auto_spread=cfg.AutoSpread,
+            arrival=cfg.Arrival,
             passes=cfg.MotionPasses-1,repair=cfg.RepairMode-1,scene=cfg.SceneGuard,
             smart=cfg.Smart,follow_refresh=cfg.FollowRefresh,regions=cfg.Regions,crop=cfg.Crop,
             pin = cfg.HudPin, middles = cfg.MiddleWarp,
@@ -576,6 +601,7 @@ public sealed partial class MainWindow : Window
                 "pacer_capacity_hz","pacer_display_ms","pacer_policy_source_hz","pacer_pair_ms","pacer_mid_ms",
                 "generation_model","generation_width","generation_height","generation_blend","generation_pin",
                 "generation_contrail","generation_precise","generation_middles",
+                "generation_anchor","generation_crosswind","generation_vernier","generation_native_hdr","generation_pairs_sliced","generation_memory_mib",
                 "received_fps","generated_fps","interval_ms","low_fps","gpu_pair_ms","gpu_mid_ms",
                 "memory_mib","budget_mib","monitor_hz","target_fps","cuts","adjustments","shed","regions","gpu_busy","adapter_busy","dedicated_mib","capacity_mib","gpu_pressure","memory_pressure"
             };
@@ -601,7 +627,7 @@ public sealed partial class MainWindow : Window
             "running" => T("running", data.GetProperty("depth"), data.GetProperty("width"), data.GetProperty("height"), data.GetProperty("gpu")),
             "paused" => manual ? T("manual") : T("paused"),
             "resuming" => T("resuming"),
-            "starting" => T("starting"),
+            "starting" => T(data.TryGetProperty("warming",out var warming) && warming.ValueKind==JsonValueKind.True ? "warming" : "starting"),
             "error" => EngineText(data.GetProperty("message").GetString()),
             _ => T("idle")
         };
@@ -632,7 +658,13 @@ public sealed partial class MainWindow : Window
             if(data.TryGetProperty("pacer",out var pacer) && pacer.ValueKind==JsonValueKind.Object)
                 metrics += "\n"+PacerSummary(pacer);
             if(data.TryGetProperty("generation",out var g) && g.ValueKind==JsonValueKind.Object)
+            {
                 resolutionInfo += " · "+T("motionStats",g.GetProperty("model"),g.GetProperty("width"),g.GetProperty("height"));
+                if(g.TryGetProperty("memory_mib",out var mib))
+                    resolutionInfo+="\n"+T("streamMemory",mib)+" · "+T("sliceCount",g.GetProperty("pairs_sliced"));
+                foreach(var (key,label) in new[]{("crosswind","Crosswind"),("vernier","Vernier"),("native_hdr","HDR FP16")})
+                    if(g.TryGetProperty(key,out var active)&&active.ValueKind==JsonValueKind.True) resolutionInfo+=" · "+label;
+            }
             sessionInfo=Status.Text;
             Status.Text=T("debugRunning");
             sessionInfo+="  ·  "+data.GetProperty("capture_api").GetString();

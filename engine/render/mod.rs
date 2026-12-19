@@ -100,7 +100,10 @@ pub fn run(
     let api = if dxgi { "DXGI" } else { "WGC" };
     let hdr = opt.hdr;
     ensure!(!(dxgi && hdr), "engine.hdrWgc");
-    ensure!(!(hdr && info.backend != wgpu::Backend::Dx12), "engine.hdrDx12");
+    ensure!(
+        !(hdr && info.backend != wgpu::Backend::Dx12),
+        "engine.hdrDx12"
+    );
     let independent = !dxgi && opt.independent;
     let zero_copy = fg && !hdr && !paced;
     let cap_slots = if zero_copy { depth.max(2) + 2 } else { depth };
@@ -132,23 +135,12 @@ pub fn run(
     if opt.generation.smart {
         opt.generation.internal = if h >= 480 { 480 } else { 360 };
     }
-    let model = if fg {
-        Some(opt.generation.model.load()?)
-    } else {
-        None
-    };
-    let external_inputs = zero_copy.then(|| cap.textures());
-    let mut stream = session::open(
-        &engine,
-        w,
-        h,
-        opt,
-        model.as_ref(),
-        external_inputs.as_deref(),
-    )
-    .context("engine.streamInit")?;
-    if stop.load(Ordering::Acquire) {
-        return Ok(());
+    let mut models = Vec::new();
+    if fg {
+        models.push(opt.generation.model.load()?);
+        if opt.generation.use_ladder() {
+            models.push(model::Checkpoint::Light.load()?);
+        }
     }
     let (window, rect, hz) = window::create(source, opt)?;
     let target = if opt.follow_refresh {
@@ -157,6 +149,23 @@ pub fn run(
     } else {
         opt.target
     };
+    let external_inputs = zero_copy.then(|| cap.textures());
+    if fg && opt.generation.needs_warmup() {
+        *state.lock().unwrap() = json!({"state":"starting","warming":true});
+    }
+    let mut stream = session::open(
+        &engine,
+        (w, h),
+        target,
+        opt,
+        &models,
+        stop,
+        external_inputs.as_deref(),
+    )
+    .context("engine.streamInit")?;
+    if stop.load(Ordering::Acquire) {
+        return Ok(());
+    }
     let (surface, config) = surface::configure(&window, rect, gpu, opt)?;
     let surface = std::sync::Arc::new(surface);
     let capture_only = opt.capture_only;
@@ -242,7 +251,12 @@ pub fn run(
         Ok(())
     };
     let mut scheduler = if paced {
-        Some(crate::pacing::Scheduler::new(hz, target, responsive)?)
+        Some(crate::pacing::Scheduler::new(
+            hz,
+            target,
+            responsive,
+            &opt.generation,
+        )?)
     } else {
         None
     };
@@ -379,7 +393,9 @@ pub fn run(
             dxgi || last_frame.elapsed() < Duration::from_secs(10),
             "engine.noFrames"
         );
-        gpu.device.poll(wgpu::PollType::Poll)?;
+        if let Some(reason) = engine.lost() {
+            anyhow::bail!("engine.lost {reason}");
+        }
         if let (Some(p), Some(s)) = (&mut scheduler, &mut stream) {
             p.shed = gov.shed;
             if let Some((shown, pts)) = p.tick(&engine, s)? {
@@ -404,6 +420,7 @@ pub fn run(
                     generated += 1;
                 }
             }
+            p.after_present(&engine, s)?;
         }
         let elapsed = start.elapsed().as_secs_f64();
         if !show_next && elapsed >= 1. {
@@ -497,7 +514,7 @@ pub fn run(
                 "interval_ms":interval,"low_fps":low,"gpu_pair_ms":(pair>0.).then_some(pair),"gpu_mid_ms":(mid>0.).then_some(mid),
                 "memory_mib":memory.map(|m|m[0]),"budget_mib":memory.map(|m|m[1]),"monitor_hz":hz,"target_fps":target,
                 "cuts":scheduler.as_ref().map_or(cuts,|p|p.cuts),"adjustments":reconfigs,"shed":gov.shed,"regions":opt.generation.regions.len(),
-                "generation":stream.as_ref().map(|s|model::stats(s,opt.generation.model)),
+                "generation":stream.as_ref().map(model::stats),
                 "output_scale":output_scale,
                 "cursor_draws":pointer.as_ref().map(|p|p.borrow().draws),
                 "hdr":hdr,
@@ -616,10 +633,11 @@ pub fn run(
                     drop(stream.take());
                     stream = session::open(
                         &engine,
-                        w,
-                        h,
+                        (w, h),
+                        target,
                         opt,
-                        model.as_ref(),
+                        &models,
+                        stop,
                         external_inputs.as_deref(),
                     )
                     .or_else(|err| {
@@ -629,13 +647,17 @@ pub fn run(
                         gov.shed = false;
                         session::open(
                             &engine,
-                            w,
-                            h,
+                            (w, h),
+                            target,
                             opt,
-                            model.as_ref(),
+                            &models,
+                            stop,
                             external_inputs.as_deref(),
                         )
                     })?;
+                    if stop.load(Ordering::Acquire) {
+                        return Ok(());
+                    }
                     motion =
                         session::motion(&mut stream, gpu, &window, source, frequency, (w, h), opt)?;
                     if let Some(p) = &mut scheduler {

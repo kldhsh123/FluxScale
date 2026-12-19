@@ -79,6 +79,7 @@ public sealed partial class MainWindow
         {
             Full=true, SuperResolutionEnabled=true, Generate=true, Nearest=false, Sharp=false,
             RenderPath=0, LinearTime=0, MotionPasses=0, RepairMode=0, Smart=false, FollowRefresh=false, SceneGuard=true,
+            AnchorMode=0,Crosswind=false,Vernier=false,NativeHdr=false,Ladder=false,Warmup=false,SlicePair=false,EvenSource=false,HalfFast=false,AutoSpread=false,Arrival=false,
             Warp=false, MiddleWarp=false, Ratio=0, BlendMode=0, HudPin=true, Trajectory=0
         };
         var preset=(string)((Button)sender).Tag;
