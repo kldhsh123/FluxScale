@@ -44,6 +44,7 @@ struct Latest {
 
 struct Wgc {
     latest: Arc<Mutex<Latest>>,
+    paused: Arc<std::sync::atomic::AtomicBool>,
     token: i64,
 
     session: GraphicsCaptureSession,

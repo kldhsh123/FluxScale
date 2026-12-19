@@ -363,6 +363,7 @@ pub fn run(
                 last_frame = start;
                 *meter.borrow_mut() = Default::default();
                 gov = Default::default();
+                cap.sync_counters();
                 prev_received = received;
                 prev_throttled = cap.throttled;
                 prev_replaced = cap.dropped;
@@ -442,7 +443,8 @@ pub fn run(
 
             let round1 = |ms: f64| (ms * 10.).round() / 10.;
             let per_output = |ms: f64| (ms * 10. / outputs.max(1) as f64).round() / 10.;
-            let intake = received - prev_received + cap.throttled - prev_throttled
+            let intake = received.saturating_sub(prev_received)
+                + cap.throttled.saturating_sub(prev_throttled)
                 + cap.dropped.saturating_sub(prev_replaced);
             prev_received = received;
             prev_throttled = cap.throttled;
@@ -674,7 +676,6 @@ pub fn run(
         };
         let now = Instant::now();
         last_frame = now;
-        received += 1;
         if pts < resume_after || (full && unsafe { GetForegroundWindow() } != source) {
             cap.release_unused();
             continue;
@@ -694,7 +695,12 @@ pub fn run(
             }
             show_next = false;
             start = now;
+            prev_received = received;
+            prev_throttled = cap.throttled;
+            prev_replaced = cap.dropped;
+            prev_drop = cap.dropped + cap.desktop_merged;
         }
+        received += 1;
         if adaptive && last_accepted.is_some_and(|t: f64| pts - t < 950. / target) {
             cap.release_unused();
             skipped += 1;
