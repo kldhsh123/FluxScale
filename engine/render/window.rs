@@ -188,10 +188,17 @@ impl Window {
 }
 pub(super) struct ClipGuard(pub Option<(RECT, RECT)>);
 impl ClipGuard {
-    pub(super) unsafe fn apply(&mut self, source: HWND) -> Result<()> {
+    pub(super) unsafe fn apply(&mut self, source: HWND, visible: RECT) -> Result<()> {
         unsafe {
             let mut old = RECT::default();
             GetClipCursor(&mut old)?;
+            if let Some((original, applied)) = self.0 {
+                if old != applied {
+                    // The game took over confinement (e.g. relative input).
+                    return Ok(());
+                }
+                old = original;
+            }
             let mut bounds = RECT::default();
             GetClientRect(source, &mut bounds)?;
             let mut origin = POINT::default();
@@ -201,11 +208,14 @@ impl ClipGuard {
             bounds.right += origin.x;
             bounds.bottom += origin.y;
             // Respect any narrower restriction already set by the game.
-            bounds.left = bounds.left.max(old.left);
-            bounds.top = bounds.top.max(old.top);
-            bounds.right = bounds.right.min(old.right);
-            bounds.bottom = bounds.bottom.min(old.bottom);
+            bounds.left = bounds.left.max(old.left).max(visible.left);
+            bounds.top = bounds.top.max(old.top).max(visible.top);
+            bounds.right = bounds.right.min(old.right).min(visible.right);
+            bounds.bottom = bounds.bottom.min(old.bottom).min(visible.bottom);
             if bounds.left < bounds.right && bounds.top < bounds.bottom && bounds != old {
+                if self.0.is_some_and(|(_, current)| current == bounds) {
+                    return Ok(());
+                }
                 ClipCursor(Some(&bounds))?;
                 self.0 = Some((old, bounds));
             }

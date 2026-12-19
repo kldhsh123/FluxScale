@@ -18,7 +18,7 @@ pub fn fit_scale(w: f32, h: f32, a: f32, b: f32, ratio: f32) -> f32 {
     }
 }
 
-fn raw_to_input(
+pub(crate) fn raw_to_input(
     raw_pos: [f32; 2],
     crop_origin: [f32; 2],
     crop_size: [f32; 2],
@@ -27,7 +27,7 @@ fn raw_to_input(
     std::array::from_fn(|i| (raw_pos[i] - crop_origin[i]) * input[i] / crop_size[i].max(1.))
 }
 
-fn map_position(
+pub(crate) fn map_position(
     p: [f32; 2],
     input: [f32; 2],
     output: [f32; 2],
@@ -39,7 +39,7 @@ fn map_position(
     std::array::from_fn(|i| output[i] * 0.5 + (p[i] - input[i] * 0.5) * k / zoom)
 }
 
-const SIDE: u32 = 128;
+pub(crate) const SIDE: u32 = 128;
 pub struct Pointer {
     source: HWND,
     input: [f32; 2],
@@ -231,7 +231,7 @@ impl Pointer {
 }
 
 // Rendering on two backgrounds also recovers alpha for legacy AND/XOR cursors.
-fn raster(cursor: HCURSOR) -> Result<(Vec<u8>, [f32; 2])> {
+pub(crate) fn raster(cursor: HCURSOR) -> Result<(Vec<u8>, [f32; 2])> {
     unsafe {
         let mut icon = ICONINFO::default();
         GetIconInfo(HICON(cursor.0), &mut icon)?;

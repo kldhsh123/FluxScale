@@ -47,12 +47,12 @@ public sealed partial class MainWindow : Window
 
     private sealed record Settings(bool Generate = true, bool Sharp = true, bool Full = true,
         int Mode = 0, int Target = 120, bool Fast = false, int Ratio = 0,
-        int Sync = 0, int Latency = 1, int Depth = 3, int Gpu = 0, bool Clip = false,
+        int Sync = 0, int Latency = 1, int Depth = 3, int Gpu = 0, bool Clip = true,
         bool Cursor = false, bool Show = true, bool Responsive = false, bool Nearest = false,
         bool Warp = false, int Fov = 106, bool ToggleEnabled = false, string ToggleKey = "F8",
         bool PauseEnabled = false, string PauseKey = "F9", int Filter = -1, int Strength = 85, int WarpStrength = 100,
         int Osd = 0,int Corner = 0,int Color = 0,int Font = 18,int Alpha = 75,bool Csv = false,
-        bool OsdEnabled = false, string OsdKey = "F10", int Theme = 0, string? Screen=null,bool AutoStart=false,string? Executable=null,bool Dxgi=false,bool Hdr=false,bool Independent=false,int PointerScale=100,string? ProcessName=null,string? WindowKey=null,bool SuperResolutionEnabled=true,
+        bool OsdEnabled = false, string OsdKey = "F10", int Theme = 0, string? Screen=null,bool AutoStart=false,string? Executable=null,bool Dxgi=false,bool Hdr=false,bool Independent=true,int PointerScale=100,string? ProcessName=null,string? WindowKey=null,bool SuperResolutionEnabled=true,
         int FrameModel=1, int MotionSize=0, int BlendMode=0, bool HudPin=true, int Trajectory=0, bool MiddleWarp=false,
         int RenderPath=0,int LinearTime=0,int MotionPasses=0,int RepairMode=0,
         bool Smart=false,bool FollowRefresh=false,bool SceneGuard=true,int Countdown=0,int[][]? Regions=null,int Schema=1,int[]? Rows=null,bool StaticHud=false,
@@ -148,12 +148,12 @@ public sealed partial class MainWindow : Window
     private void CaptureChanged(object sender, SelectionChangedEventArgs e)
     {
         if (CursorCapture == null || CaptureHelp == null || RenderBackend == null) return;
-        CursorCapture.IsEnabled = CaptureApi.SelectedIndex != 1;
-        HdrOutput.IsEnabled = CursorCapture.IsEnabled && RenderBackend.SelectedIndex != 1;
+        CursorCapture.IsEnabled = CaptureApi.SelectedIndex != 1 || Full.SelectedIndex==1;
+        HdrOutput.IsEnabled = CaptureApi.SelectedIndex != 1 && RenderBackend.SelectedIndex != 1;
         UpdateTransfer();
         UpdateGeneration();
         PointerChanged(sender,e);
-        CaptureHelp.Visibility = CursorCapture.IsEnabled ? Visibility.Collapsed : Visibility.Visible;
+        CaptureHelp.Visibility = CaptureApi.SelectedIndex != 1 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private bool updatingScale;
@@ -191,6 +191,10 @@ public sealed partial class MainWindow : Window
         bool fullscreen = Full.SelectedIndex == 1;
         ScreenPicker.IsEnabled = Clip.IsEnabled = fullscreen;
         ShowFps.IsEnabled = !fullscreen;
+        if(CursorCapture!=null && CaptureApi!=null){
+            CursorCapture.IsEnabled=fullscreen || CaptureApi.SelectedIndex!=1;
+            PointerChanged(sender,e);
+        }
     }
 
     private void Apply(Settings s)
@@ -239,7 +243,7 @@ public sealed partial class MainWindow : Window
         GpuFallback.IsChecked=s.FallbackEnabled;
         UpdateTransfer();
         Clip.IsChecked = s.Clip;
-        CursorCapture.SelectedIndex=s.Independent?2:s.Cursor?1:0;
+        CursorCapture.SelectedIndex=s.Cursor?1:s.Independent?2:0;
         CursorScale.Value=Math.Clamp(s.PointerScale,50,300);
         ShowFps.IsChecked = s.Show;
         Warp.IsChecked = s.Warp;
@@ -543,7 +547,7 @@ public sealed partial class MainWindow : Window
             vrr = cfg.Sync == 2, nosync = cfg.Sync == 1, latency = cfg.Latency, queue = cfg.Depth,
             gpu=Selector(cfg),backend=cfg.Backend==1?"vulkan":"dx12",autotune=cfg.Autotune,tune_cache=Path.Combine(Path.GetDirectoryName(ProfileDir)!,"TuneCache"),capture_gpu=cfg.Dxgi?1:cfg.CaptureCard,
             transfer=cfg.Transfer,transfer_size=cfg.TransferLimit,gpu_fallback=cfg.FallbackEnabled,
-            independent=cfg.Independent && !cfg.Dxgi,cursor_scale=cfg.PointerScale/100.0,clip = cfg.Clip, cursor = cfg.Cursor, show = cfg.Show
+            independent=cfg.Independent && (!cfg.Dxgi || cfg.Full),cursor_scale=cfg.PointerScale/100.0,clip = cfg.Clip, cursor = cfg.Cursor, show = cfg.Show
         });
         if (command == "start")
         {

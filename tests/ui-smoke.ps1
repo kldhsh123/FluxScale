@@ -91,7 +91,7 @@ try{
     Wait-Pattern 6
     Check-Choices "CaptureApi" @($english.wgc,$english.desktop)
     Check-Choices "SyncMode" @($english.vsync,$english.nosync,$english.vrr)
-    Check-Choices "CursorCapture" @($english.off,$english.cursor,$english.independent)
+    Check-Choices "CursorCapture" @($english.independent,$english.cursor,$english.off)
     Check-Choices "Gpu" @($english.auto,$english.high,$english.low)
     Check-Choices "Osd" @($english.off,$english.compact,$english.detail)
     Check-Choices "Corner" @($english.tl,$english.tr,$english.bl,$english.br)
@@ -112,7 +112,7 @@ try{
     Check-Choices "Sharp" @($chinese.sharp,$chinese.linear,$chinese.nearest,$chinese.lanczos,$chinese.fsr,$chinese.nis,$chinese.bicubic)
     Check-Choices "CaptureApi" @($chinese.wgc,$chinese.desktop)
     Check-Choices "SyncMode" @($chinese.vsync,$chinese.nosync,$chinese.vrr)
-    Check-Choices "CursorCapture" @($chinese.off,$chinese.cursor,$chinese.independent)
+    Check-Choices "CursorCapture" @($chinese.independent,$chinese.cursor,$chinese.off)
     Check-Choices "Gpu" @($chinese.auto,$chinese.high,$chinese.low)
     Check-Choices "Osd" @($chinese.off,$chinese.compact,$chinese.detail)
     Check-Choices "Corner" @($chinese.tl,$chinese.tr,$chinese.bl,$chinese.br)
@@ -236,6 +236,7 @@ try{
     Select-Preview FrameModel lightModel
     foreach($preset in @("Competitive","Casual","Video","Balanced")){
         $before=Get-Content -Raw $file
+        Select-Preview CursorCapture cursor
         Select-Preview
         (Find-Control ($preset+"Preset")).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
         Wait-Pattern 6
@@ -243,6 +244,7 @@ try{
         (Find-Control SaveProfile).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
         Wait-Pattern 6
         $saved=Get-Content -Raw $file|ConvertFrom-Json
+        if(!$saved.Independent -or $saved.Cursor){throw "Independent cursor preset failed: $preset"}
         if(!$saved.Full -or (Find-Control ShowFps).Current.IsEnabled){throw "Fullscreen preset failed: $preset"}
         $generation="$($saved.FrameModel),$($saved.MotionSize),$($saved.Trajectory),$($saved.HudPin),$($saved.Strength)"
         $profile=@{Competitive="1,2,0,True,0";Balanced="1,3,0,True,85";Casual="1,1,0,True,60";Video="1,1,1,False,0"}[$preset]

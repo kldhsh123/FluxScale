@@ -4,6 +4,7 @@ pub(crate) mod guard;
 mod meter;
 pub(crate) mod model;
 mod pipeline;
+mod pointer;
 mod scaling;
 mod session;
 mod surface;
@@ -104,7 +105,7 @@ pub fn run(
         !(hdr && info.backend != wgpu::Backend::Dx12),
         "engine.hdrDx12"
     );
-    let independent = !dxgi && opt.independent;
+    let independent = (full || !dxgi) && opt.independent;
     let zero_copy = fg && !hdr && !paced;
     let cap_slots = if zero_copy { depth.max(2) + 2 } else { depth };
     let mut cap = Capture::new(
@@ -178,7 +179,18 @@ pub fn run(
     let filter = opt.filter;
     let ratio = opt.ratio;
     let output_scale = scaling.output_scale;
-    let pointer = independent.then(|| {
+    let geometry = pointer::Geometry {
+        source,
+        dxgi,
+        raw: cap.raw,
+        crop: cap.crop_origin,
+        size: cap.crop_size,
+        guard: fg && opt.warp,
+    };
+    let mut mapped = (full && independent && !capture_only)
+        .then(|| pointer::PointerWindow::new(window.0, [w as f32, h as f32], opt))
+        .transpose()?;
+    let pointer = (independent && !full).then(|| {
         crate::cursor::Pointer::new(
             &engine,
             config.format,
@@ -281,6 +293,7 @@ pub fn run(
     let mut previous_generated = 0;
     let mut drag = None;
     let mut clipped = ClipGuard(None);
+    let mut next_cursor_update = Instant::now();
     let mut last_accepted = None;
     let mut budget = adaptive::Budget::default();
     let mut skipped = 0;
@@ -312,6 +325,9 @@ pub fn run(
             {
                 focus_since = None;
                 if !paused {
+                    if let Some(p) = &mut mapped {
+                        p.suspend();
+                    }
                     let _ = ShowWindow(window.0, SW_HIDE);
                     clipped = ClipGuard(None);
                     cap.pause_copy(true);
@@ -393,6 +409,24 @@ pub fn run(
             dxgi || last_frame.elapsed() < Duration::from_secs(10),
             "engine.noFrames"
         );
+        // The capture queue can spin between frames. Bound desktop queries
+        // independently of the source frame rate.
+        if !show_next
+            && full
+            && !capture_only
+            && (opt.clip || mapped.is_some())
+            && Instant::now() >= next_cursor_update
+        {
+            next_cursor_update = Instant::now() + Duration::from_millis(2);
+            if opt.clip {
+                unsafe {
+                    clipped.apply(source, geometry.clip()?)?;
+                }
+            }
+            if let Some(p) = &mut mapped {
+                p.update(&geometry)?;
+            }
+        }
         if let Some(reason) = engine.lost() {
             anyhow::bail!("engine.lost {reason}");
         }
@@ -516,7 +550,8 @@ pub fn run(
                 "cuts":scheduler.as_ref().map_or(cuts,|p|p.cuts),"adjustments":reconfigs,"shed":gov.shed,"regions":opt.generation.regions.len(),
                 "generation":stream.as_ref().map(model::stats),
                 "output_scale":output_scale,
-                "cursor_draws":pointer.as_ref().map(|p|p.borrow().draws),
+                "cursor_draws":mapped.as_ref().map(|p|p.draws).or_else(||pointer.as_ref().map(|p|p.borrow().draws)),
+                "cursor_mapped":mapped.as_ref().is_some_and(|p|p.active()),
                 "hdr":hdr,
                 "backend":backend_name,
                 "coop":gpu.coop,
@@ -708,9 +743,7 @@ pub fn run(
                     cap.release_unused();
                     continue;
                 }
-                if full && opt.clip {
-                    clipped.apply(source)?;
-                }
+
                 if !capture_only {
                     let _ = ShowWindow(window.0, SW_SHOWNOACTIVATE);
                 }
