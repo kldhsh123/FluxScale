@@ -140,3 +140,89 @@ impl Reasons {
         json!({"drain":self.drain,"cooldown":self.cooldown,"late":self.late,"target":self.target,"shed":self.shed,"cut":self.cut,"deadline":self.deadline,"no_pair":self.no_pair,"pacer":self.pacer})
     }
 }
+
+#[derive(Default)]
+pub(super) struct TimingWindow {
+    pub capture_ms: f64,
+    pub queue_ms: f64,
+    pub valid_capture: usize,
+    pub invalid_capture: usize,
+    pub max_capture_ms: f64,
+    pub delay_ms: f64,
+    pub valid_delay: usize,
+    pub invalid_delay: usize,
+    pub copy_ms: f64,
+    pub pacing_ms: f64,
+    pub work_ms: f64,
+    pub max_work_ms: f64,
+}
+impl TimingWindow {
+    pub fn record_capture(&mut self, raw_age: f64, copy: f64) -> f64 {
+        self.copy_ms += copy;
+        if raw_age < 0. {
+            self.invalid_capture += 1;
+            0.
+        } else {
+            self.capture_ms += raw_age;
+            self.queue_ms += (raw_age - copy).max(0.);
+            self.valid_capture += 1;
+            self.max_capture_ms = self.max_capture_ms.max(raw_age);
+            raw_age
+        }
+    }
+    pub fn record_delay(&mut self, raw_delay: f64) {
+        if raw_delay < 0. {
+            self.invalid_delay += 1;
+        } else {
+            self.delay_ms += raw_delay;
+            self.valid_delay += 1;
+        }
+    }
+    pub fn record_work(&mut self, cost: f64) {
+        self.work_ms += cost;
+        self.max_work_ms = self.max_work_ms.max(cost);
+    }
+    pub fn capture_avg(&self) -> Option<f64> {
+        (self.valid_capture > 0)
+            .then(|| (self.capture_ms * 10. / self.valid_capture as f64).round() / 10.)
+    }
+    pub fn queue_avg(&self) -> Option<f64> {
+        (self.valid_capture > 0)
+            .then(|| (self.queue_ms * 10. / self.valid_capture as f64).round() / 10.)
+    }
+    pub fn max_capture(&self) -> Option<f64> {
+        (self.valid_capture > 0).then(|| (self.max_capture_ms * 10.).round() / 10.)
+    }
+    pub fn delay_avg(&self) -> Option<f64> {
+        (self.valid_delay > 0)
+            .then(|| (self.delay_ms * 10. / self.valid_delay as f64).round() / 10.)
+    }
+}
+
+#[test]
+fn negative_timestamps_are_excluded_from_averages() {
+    let mut t = TimingWindow::default();
+    assert_eq!(t.record_capture(-3.5, 0.4), 0.);
+    assert_eq!(t.invalid_capture, 1);
+    assert_eq!(t.capture_avg(), None);
+    assert_eq!(t.queue_avg(), None);
+    assert_eq!(t.max_capture(), None);
+
+    assert_eq!(t.record_capture(2.4, 0.4), 2.4);
+    assert_eq!(t.valid_capture, 1);
+    assert_eq!(t.capture_avg(), Some(2.4));
+    assert_eq!(t.queue_avg(), Some(2.0));
+    assert_eq!(t.max_capture(), Some(2.4));
+
+    t.record_delay(-1.2);
+    assert_eq!(t.invalid_delay, 1);
+    assert_eq!(t.delay_avg(), None);
+
+    t.record_delay(5.6);
+    assert_eq!(t.valid_delay, 1);
+    assert_eq!(t.delay_avg(), Some(5.6));
+
+    t.record_work(1.25);
+    assert!((t.work_ms - 1.25).abs() < 1e-9);
+    assert!((t.max_work_ms - 1.25).abs() < 1e-9);
+}

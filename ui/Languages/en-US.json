@@ -133,6 +133,7 @@
   "ready": "Engine ready · {0} windows",
   "running": "Queue {0}  ·  {1} × {2}  ·  {3}",
   "stats": "Processed {0} FPS   Output {1} FPS   Generated {2}   Skipped {3}   Capture to submit {4} ms\nCapture + copy {5} ms   Processing + submit {6} ms   Pacing {7} ms   Bypasses {8}/s\nOther capture {9} ms   Copy completion {10} ms   Buffer wait {11} ms ({12} ms/output, P95 {13} ms)",
+  "invalidTimingSamples": "Ignored invalid timestamp samples (ahead of QPC) · capture {0} · submit {1}",
   "warpStats": "   Warped {0}   CPU {1} ms/output",
   "initKeys": "Cannot initialize hotkeys",
   "disabled": "Hotkeys disabled",

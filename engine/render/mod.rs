@@ -308,16 +308,11 @@ pub fn run(
     cap.start()?;
     let mut last = 0.;
     let mut frames = 0usize;
-    let mut copy_ms = 0.;
-    let mut capture_ms = 0.;
-    let mut pacing_ms = 0.;
+    let mut timing = diagnostics::TimingWindow::default();
     let mut reasons = diagnostics::Reasons::default();
     let mut max_dt_ms = 0.0_f64;
-    let mut max_capture_ms = 0.0_f64;
-    let mut max_work_ms = 0.0_f64;
     let mut resets = 0usize;
     let mut stutters = diagnostics::Stutters::default();
-    let mut delay: f64 = 0.;
     let mut generated = 0usize;
     let mut pair_samples = 0usize;
     let mut start = Instant::now();
@@ -404,19 +399,12 @@ pub fn run(
                 if let Some(p) = &mut scheduler {
                     p.reset();
                     prev_submitted = p.submitted;
-                    p.delay = 0.;
-                    p.originals = 0;
                 }
                 previous = frames;
                 previous_generated = generated;
-                delay = 0.;
-                capture_ms = 0.;
-                copy_ms = 0.;
-                pacing_ms = 0.;
+                timing = Default::default();
                 reasons = Default::default();
                 max_dt_ms = 0.;
-                max_capture_ms = 0.;
-                max_work_ms = 0.;
                 resets = 0;
                 stutters.count = 0;
                 stutters.suppressed = 0;
@@ -467,6 +455,7 @@ pub fn run(
         }
         if let (Some(p), Some(s)) = (&mut scheduler, &mut stream) {
             p.shed = gov.shed;
+            let tick_start = Instant::now();
             if let Some((shown, pts)) = p.tick(&engine, s)? {
                 let tex = match shown {
                     Shown::Input(i) => s.input_texture(i),
@@ -477,14 +466,14 @@ pub fn run(
                 present(&tex, Some((s, shown)), &mut motion)?;
                 let surf_ms = frame_max_surface.take();
                 stutters.surface(frames, surf_ms);
+                timing.record_work(tick_start.elapsed().as_secs_f64() * 1000.);
                 p.submitted += 1;
                 if let Some(pts) = pts {
                     let mut ticks = 0;
                     unsafe {
                         QueryPerformanceCounter(&mut ticks)?;
                     }
-                    p.delay += (ticks as f64 * 1000. / frequency as f64 - pts).max(0.);
-                    p.originals += 1;
+                    timing.record_delay(ticks as f64 * 1000. / frequency as f64 - pts);
                 } else {
                     generated += 1;
                 }
@@ -507,9 +496,6 @@ pub fn run(
             let output = (outputs as f64 / elapsed).round();
             if let Some(p) = &mut scheduler {
                 prev_submitted = p.submitted;
-                delay = p.delay * count.max(1) as f64 / p.originals.max(1) as f64;
-                p.delay = 0.;
-                p.originals = 0;
             }
             if !full {
                 let labels = labels.lock().unwrap();
@@ -576,6 +562,9 @@ pub fn run(
             let misses = std::mem::take(&mut detection.missed);
             debug_assert!(!fg || paced || reasons.total() + reasons.success == count);
             let overload = std::mem::take(&mut guard.bypassed);
+            let capture_avg = timing.capture_avg();
+            let queue_avg = timing.queue_avg();
+            let delay_avg = timing.delay_avg();
             *state.lock().unwrap() = json!({
                 "adapter_busy":usage.busy,"dedicated_mib":usage.dedicated,"capacity_mib":usage.capacity,"gpu_pressure":busy,"memory_pressure":full_memory,
 "gpu_copy_ms":gpu_copy,"scene_wait_ms":scene_ms,"scene_missed":misses,"overload":overload,
@@ -604,18 +593,20 @@ pub fn run(
                 "warp_cpu_ms":per_output(warp_cpu.take().as_secs_f64()*1000.),
                 "warped":motion.as_ref().map(|m|m.applied),
                 "surface_ms":mean(surface_ms),
-                "copy_ms":mean(copy_ms),
-                "queue_ms":mean((capture_ms-copy_ms).max(0.)),
-                "capture_ms":mean(capture_ms),
-                "pacing_ms":mean(pacing_ms),
-                "work_ms":mean((delay-capture_ms-pacing_ms).max(0.)),
+                "copy_ms":mean(timing.copy_ms),
+                "queue_ms":queue_avg,
+                "capture_ms":capture_avg,
+                "pacing_ms":mean(timing.pacing_ms),
+                "work_ms":mean(timing.work_ms),
+                "invalid_capture_samples":timing.invalid_capture,
+                "invalid_delay_samples":timing.invalid_delay,
                 "bypassed":reasons.total(),
                 "bypass_reasons":reasons.report(),
                 "interpolated_inputs":reasons.success,
                 "generation_rate":if fg && !paced && count>0 {Some(round1(100.*reasons.success as f64/count as f64))}else{None},
                 "max_dt_ms":round1(max_dt_ms),
-                "max_capture_ms":round1(max_capture_ms),
-                "max_work_ms":round1(max_work_ms),
+                "max_capture_ms":timing.max_capture(),
+                "max_work_ms":round1(timing.max_work_ms),
                 "max_surface_ms":max_surface,
                 "resets":resets,
                 "stutters":stutters.count,
@@ -626,14 +617,17 @@ pub fn run(
                 "generated":generated,
                 "fps":fps,
                 "output_fps":output,
-                "delay_ms":(delay*10./count.max(1) as f64).round()/10.,
+                "delay_ms":delay_avg,
                 "skipped":skipped+cap.dropped+cap.throttled+cap.desktop_merged,
                 "gpu":gpu.adapter.get_info().name});
             if let Some(o) = &overlay {
                 let labels = labels.lock().unwrap();
                 let lines = [
                     format!("{} {fps}  /  {} {output} FPS", labels[1], labels[2]),
-                    format!("{api}  {:.1} ms   P95  {p95:.1} ms", mean(capture_ms)),
+                    format!(
+                        "{api}  {} ms   P95  {p95:.1} ms",
+                        capture_avg.map_or("--".into(), |v| format!("{v:.1}"))
+                    ),
                     format!(
                         "1% {}  GPU {pair:.1}+{mid:.1} ms",
                         low.map_or("-".into(), |n| format!("{n:.0}"))
@@ -651,7 +645,10 @@ pub fn run(
                         "VRAM {} MiB",
                         usage.dedicated.map_or("--".into(), |v| format!("{v:.0}"))
                     ),
-                    format!("Latency {:.1} ms", mean(delay)),
+                    format!(
+                        "Latency {} ms",
+                        delay_avg.map_or("--".into(), |v| format!("{v:.1}"))
+                    ),
                     format!(
                         "FG {} FPS",
                         ((generated - previous_generated) as f64 / elapsed).round()
@@ -665,14 +662,9 @@ pub fn run(
                 let selected: Vec<_> = order.iter().map(|&i| lines[i].clone()).collect();
                 o.borrow_mut().update(&engine, &selected)?;
             }
-            delay = 0.;
-            copy_ms = 0.;
-            capture_ms = 0.;
-            pacing_ms = 0.;
+            timing = Default::default();
             reasons = Default::default();
             max_dt_ms = 0.;
-            max_capture_ms = 0.;
-            max_work_ms = 0.;
             resets = 0;
             stutters.count = 0;
             previous = frames;
@@ -806,14 +798,12 @@ pub fn run(
         unsafe {
             QueryPerformanceCounter(&mut ready)?;
         }
-        let age = (ready as f64 * 1000. / frequency as f64 - pts).max(0.);
+        let raw_age = ready as f64 * 1000. / frequency as f64 - pts;
         let copy = cap.copy_time.as_secs_f64() * 1000.;
         if let Some(ms) = cap.copy_gpu_ms {
             copy_samples.push(ms);
         }
-        copy_ms += copy;
-        capture_ms += age;
-        max_capture_ms = max_capture_ms.max(age);
+        let age = timing.record_capture(raw_age, copy);
         let before = generated;
         let mut slept = Duration::ZERO;
         last_accepted = Some(pts);
@@ -838,7 +828,7 @@ pub fn run(
         };
         if capture_only {
             cap.release_unused();
-            delay += age;
+            timing.record_delay(raw_age);
             frames += 1;
             continue;
         }
@@ -942,7 +932,7 @@ pub fn run(
                     reasons.pacer += 1;
                 }
                 let work_cost = now.elapsed().as_secs_f64() * 1000.;
-                max_work_ms = max_work_ms.max(work_cost);
+                timing.record_work(work_cost);
                 stutters.record(&sample, work_cost, frame_max_surface.take(), did_reset);
                 frames += 1;
                 continue;
@@ -1143,10 +1133,10 @@ pub fn run(
             present(cap.texture(), None, &mut motion)?;
             cap.submitted(&gpu.queue);
         }
-        pacing_ms += slept.as_secs_f64() * 1000.;
+        timing.pacing_ms += slept.as_secs_f64() * 1000.;
         // Only charge actual generated work. A bypass must never extend its own cooldown.
         let cost = now.elapsed().saturating_sub(slept).as_secs_f64() * 1000.;
-        max_work_ms = max_work_ms.max(cost);
+        timing.record_work(cost);
         if generated > before {
             let stalled = cost > 55. || frame_max_surface.get() > 45.;
             if gov.low_res && responsive && !paced && !hdr && !opt.warp {
@@ -1171,12 +1161,12 @@ pub fn run(
         if adaptive {
             budget.account(cost, dt, generated - before);
         }
-        // WGC SystemRelativeTime and QPC share a monotonic time base.
+        // WGC SystemRelativeTime and QPC share a monotonic time base, but ignore negative offsets.
         let mut ticks = 0;
         unsafe {
             QueryPerformanceCounter(&mut ticks)?;
         }
-        delay += (ticks as f64 * 1000. / frequency as f64 - pts).max(0.);
+        timing.record_delay(ticks as f64 * 1000. / frequency as f64 - pts);
         frames += 1;
     }
     Ok(())

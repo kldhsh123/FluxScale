@@ -625,7 +625,7 @@ public sealed partial class MainWindow : Window
             string[] fields={
                 "frames","generated","fps","output_fps","capture_ms","work_ms","delay_ms","surface_p95_ms",
                 "skipped","depth","desktop_merged","cross_gpu","transfer_path","input_gbps","gpu_fallback",
-                "queue_ms","copy_ms","gpu_copy_ms","scene_wait_ms","scene_missed","overload","pacing_ms","bypassed","generation_rate","interpolated_inputs","bypass_target","bypass_drain","bypass_cooldown","bypass_late","bypass_deadline","bypass_cut","bypass_shed","bypass_no_pair","bypass_pacer",
+                "queue_ms","copy_ms","gpu_copy_ms","scene_wait_ms","scene_missed","overload","pacing_ms","invalid_capture_samples","invalid_delay_samples","bypassed","generation_rate","interpolated_inputs","bypass_target","bypass_drain","bypass_cooldown","bypass_late","bypass_deadline","bypass_cut","bypass_shed","bypass_no_pair","bypass_pacer",
                 "max_dt_ms","max_capture_ms","max_work_ms","max_surface_ms","resets","stutters",
                 "pacer_factor","pacer_dropped","pacer_held","pacer_pressure","pacer_reason","pacer_monitor_hz",
                 "pacer_capacity_hz","pacer_display_ms","pacer_policy_source_hz","pacer_pair_ms","pacer_mid_ms",
@@ -680,7 +680,15 @@ public sealed partial class MainWindow : Window
         if(!running){loadCounter?.Dispose();loadCounter=null;}
         if (state == "error") metrics = "";
         if (state == "running")
-            metrics = T("stats", data.GetProperty("fps"), data.GetProperty("output_fps"), data.GetProperty("generated"), data.GetProperty("skipped"), data.GetProperty("delay_ms"), data.GetProperty("capture_ms"), data.GetProperty("work_ms"), data.GetProperty("pacing_ms"), data.GetProperty("bypassed"), data.GetProperty("queue_ms"), data.GetProperty("copy_ms"), data.GetProperty("surface_ms"), data.GetProperty("surface_per_output_ms"), data.GetProperty("surface_p95_ms"));
+        {
+            string M(string key) => data.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number
+                ? v.GetDouble().ToString("0.0") : "—";
+            metrics = T("stats", data.GetProperty("fps"), data.GetProperty("output_fps"), data.GetProperty("generated"), data.GetProperty("skipped"), M("delay_ms"), M("capture_ms"), M("work_ms"), M("pacing_ms"), data.GetProperty("bypassed"), M("queue_ms"), M("copy_ms"), M("surface_ms"), M("surface_per_output_ms"), M("surface_p95_ms"));
+            int invalidCapture = data.TryGetProperty("invalid_capture_samples", out var ic) && ic.ValueKind == JsonValueKind.Number ? ic.GetInt32() : 0;
+            int invalidDelay = data.TryGetProperty("invalid_delay_samples", out var id) && id.ValueKind == JsonValueKind.Number ? id.GetInt32() : 0;
+            if (invalidCapture > 0 || invalidDelay > 0)
+                metrics += "\n" + T("invalidTimingSamples", invalidCapture, invalidDelay);
+        }
         if(state=="running") {
             Track(data);
             ReportLive(data);

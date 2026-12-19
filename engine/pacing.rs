@@ -40,8 +40,6 @@ pub struct Scheduler {
     pub held: usize,
     pub dropped: usize,
     pub submitted: usize,
-    pub delay: f64,
-    pub originals: usize,
 }
 
 impl Scheduler {
@@ -115,8 +113,6 @@ impl Scheduler {
             held: 0,
             dropped: 0,
             submitted: 0,
-            delay: 0.,
-            originals: 0,
         })
     }
     fn now(&self) -> f64 {
