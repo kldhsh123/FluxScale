@@ -52,7 +52,9 @@ public sealed partial class MainWindow
         var limit=rate.ValueKind==JsonValueKind.Number?rate.GetDouble():0;
         if(FollowRefresh.IsChecked==true && FollowRefresh.IsEnabled)limit=limit>0?Math.Min(target,limit):target;
         double Cost(string key)=>data.TryGetProperty(key,out var v)&&v.ValueKind==JsonValueKind.Number&&v.TryGetDouble(out var ms)?ms:0;
-        double Cap(int factor)=>Math.Floor(Math.Min(limit/factor,900/(Cost("gpu_pair_ms")+(factor-1)*Cost("gpu_mid_ms"))));
+        double extra=Cost("gpu_extra_ms");
+        if(extra<=0)extra=Cost("gpu_mid_ms");
+        double Cap(int factor)=>Math.Floor(Math.Min(limit/factor,900/(Cost("gpu_pair_ms")+Cost("gpu_mid_ms")+(factor-2)*extra)));
         bool measured=Cost("gpu_pair_ms")>0 && Cost("gpu_mid_ms")>0;
         bool High(string key)=>data.TryGetProperty(key,out var value)&&value.ValueKind==JsonValueKind.True;
         string breakdown="";

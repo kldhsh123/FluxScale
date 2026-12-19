@@ -7,10 +7,12 @@ pub(crate) enum Checkpoint {
     Classic,
     Full,
     Light,
+    FsfgBase,
 }
 impl Checkpoint {
     pub fn parse(value: Option<&str>) -> Self {
         match value {
+            Some("fsfg-base") => Self::FsfgBase,
             Some("flyhighfg2") => Self::Full,
             Some("flyhighfg2s") => Self::Light,
             _ => Self::Classic,
@@ -19,6 +21,7 @@ impl Checkpoint {
     pub fn name(self) -> &'static str {
         match self {
             Self::Classic => "FlyHighFG",
+            Self::FsfgBase => "FluxScale Base R3",
             Self::Full => "FlyHighFG2",
             Self::Light => "FlyHighFG2s",
         }
@@ -26,6 +29,7 @@ impl Checkpoint {
     pub(super) fn load(self) -> Result<Model> {
         let root = std::env::current_exe()?.with_file_name("models");
         let dir = match self {
+            Self::FsfgBase => return load_fsfg(&root.join("fsfg-base")).context("engine.model"),
             Self::Classic => root,
             Self::Full => root.join("flyhighfg2"),
             Self::Light => root.join("flyhighfg2s"),
@@ -34,6 +38,37 @@ impl Checkpoint {
             .inspect_err(|e| eprintln!("{}: {e:#}", self.name()))
             .context("engine.model")
     }
+}
+
+fn load_fsfg(dir: &std::path::Path) -> Result<Model> {
+    let model = Model::from_bytes(
+        &std::fs::read(dir.join("graph.json"))?,
+        &std::fs::read(dir.join("manifest.json"))?,
+        std::fs::read(dir.join("motion.bin"))?,
+    )?;
+    ensure!(model.info().name == "fsfg-base", "unexpected FSFG model");
+    Ok(model)
+}
+
+#[test]
+fn fsfg_bundle_and_session() {
+    let m = load_fsfg(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("models/fsfg-base")).unwrap();
+    assert_eq!(m.info().train_step, 29988);
+    let o = Options::parse(&json!({"fg_engine":"fluxscale","model":"fsfg-base","passes":3,"linear":true,"fast_render":false}));
+    let s = o.session(1920, 1080, false);
+    assert!(s.fast_render && s.linear_t && !s.refine);
+    let defaults = Options::parse(&json!({"model":"fsfg-base"}));
+    assert!(!defaults.session(1920, 1080, false).linear_t);
+    let quick = defaults.session(1920, 1080, true);
+    assert!(quick.linear_t);
+    assert_eq!(quick.internal, Internal::Size(424, 240));
+    for height in [128, 192, 240, 288] {
+        let o = Options::parse(&json!({"model":"fsfg-base","linear":false,"internal":height}));
+        let custom = o.session(1920, 1080, true);
+        assert!(!custom.linear_t);
+        assert!(matches!(custom.internal, Internal::Size(_, h) if h == height));
+    }
+    assert_eq!(s.k, 1);
 }
 
 pub(crate) struct Options {
@@ -64,8 +99,13 @@ pub(crate) struct Options {
 }
 impl Options {
     pub fn parse(v: &serde_json::Value) -> Self {
+        let model = if v["fg_engine"] == "fluxscale" && v["model"].is_null() {
+            Checkpoint::FsfgBase
+        } else {
+            Checkpoint::parse(v["model"].as_str())
+        };
         Self {
-            render: v["fast_render"].as_bool(),
+            render: if model == Checkpoint::FsfgBase { Some(true) } else { v["fast_render"].as_bool() },
             linear: v["linear"].as_bool(),
             passes: v["passes"].as_u64().filter(|n| *n <= 3).map(|n| n as u32),
             repair: v["repair"].as_u64().filter(|n| *n <= 2).map(|n| n as u32),
@@ -81,7 +121,7 @@ impl Options {
                     (a[0] < a[2] && a[1] < a[3] && a[2] <= 10000 && a[3] <= 10000).then_some(a)
                 })
                 .collect(),
-            model: Checkpoint::parse(v["model"].as_str()),
+            model,
             internal: v["internal"].as_u64().unwrap_or(0),
             blend: match v["blend"].as_str() {
                 Some("soft") => Blend::Soft,
@@ -148,7 +188,7 @@ impl Options {
         let max_passes = match self.model {
             Checkpoint::Classic => 3,
             Checkpoint::Full => 2,
-            Checkpoint::Light => 1,
+            Checkpoint::Light | Checkpoint::FsfgBase => 1,
         };
         s.k = self.passes.unwrap_or(s.k).min(max_passes);
         if self.use_ladder() {
@@ -165,10 +205,26 @@ impl Options {
         s.internal = match self.internal {
             // Zero preserves the original long-side cap for legacy performance profiles.
             0 if fast && w.max(h) > 960 => size(640. / w.max(h) as f64),
-            360 | 480 | 600 | 800 => size(self.internal as f64 / h as f64),
+            128 | 192 | 240 | 288 | 360 | 480 | 600 | 800 => size(self.internal as f64 / h as f64),
             1 => Internal::Frame,
             _ => Internal::Auto,
         };
+        if self.model == Checkpoint::FsfgBase {
+            // Fast mode computes midpoint maps once per pair; exact mode decodes each phase.
+            s.fast_render = true;
+            s.linear_t = self.linear.unwrap_or(fast);
+            s.k = 1;
+            s.refine = false;
+            s.repair = 0;
+            s.blend = Blend::Soft;
+            s.contrail = Contrail::Off;
+            s.crosswind = false;
+            s.vernier = false;
+            s.precise_motion = flyhigh_engine::PreciseMotion::Off;
+            if self.internal == 0 || self.internal == 2 {
+                s.internal = size(if fast { 240. } else { 480. } / h as f64);
+            }
+        }
         s
     }
 }

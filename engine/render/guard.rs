@@ -57,6 +57,7 @@ pub(super) struct Guard {
     period: f64,
     cooldown: u32,
     strikes: u32,
+    excess: f64,
     pub bypassed: usize,
 }
 impl Guard {
@@ -91,6 +92,21 @@ impl Guard {
     pub fn account(&mut self, cost: f64, age: f64, surface: f64, gpu_ms: f64) {
         let period = self.period.max(8.);
         if cost > period * 1.15 || cost + age > period * 1.55 || surface > period * 0.9 {
+            // A mildly late pair should pay only for the extra fraction of a
+            // source interval. Surface waits overlap work, so never sum them.
+            if gpu_ms > 0. && gpu_ms <= period * 1.4 && cost <= period * 1.5
+                && cost + age <= period * 1.9 && surface <= period * 1.3
+            {
+                let demand = gpu_ms.max(cost).max(surface).max(cost + age - period * 0.55);
+                self.excess += (demand / period - 1.).clamp(0.1, 0.5);
+                self.strikes = self.strikes.saturating_sub(1);
+                if self.excess >= 1. {
+                    self.cooldown = 1;
+                    self.excess -= 1.;
+                }
+                return;
+            }
+            self.excess = 0.;
             self.strikes = (self.strikes + 1).min(4);
             // Probe again within five real frames, even after several slow presents.
             // A single slow present need not penalize the next timely capture.
@@ -101,6 +117,7 @@ impl Guard {
                 self.strikes
             };
         } else {
+            self.excess = (self.excess - 0.25).max(0.);
             self.strikes = self.strikes.saturating_sub(1);
         }
     }
@@ -126,15 +143,40 @@ fn overload_preserves_sources_and_retries() {
 #[derive(Default)]
 pub(super) struct PassThrough {
     remaining: u32,
+    failures: u8,
+    timely: u8,
     clean: u8,
     probe: bool,
     pub in_bypass: bool,
 }
 impl PassThrough {
+    // After a stall, verify two midpoint pairs, then two three-phase pairs
+    // before retrying all four outputs. A healthy stream keeps its requested rate.
+    pub fn recovery_limit(&self, requested: usize) -> usize {
+        if self.failures == 0 { return requested; }
+        requested.min(if self.timely < 2 { 2 } else { 3 })
+    }
     pub fn resume(&mut self) -> (bool, bool) {
         let warmup = std::mem::take(&mut self.in_bypass);
         let probe = std::mem::replace(&mut self.probe, warmup);
         (warmup, probe)
+    }
+    // Direct presents do not prove a generated pair can meet its deadline.
+    pub fn generated(&mut self, stalled: bool) {
+        if !stalled {
+            self.timely += 1;
+            if self.timely >= 4 {
+                self.failures = 0;
+                self.timely = 0;
+            }
+            return;
+        }
+        self.timely = 0;
+        self.failures = (self.failures + 1).min(5);
+        self.stall();
+        if self.failures >= 2 {
+            self.remaining = 12 << (self.failures - 2);
+        }
     }
     pub fn stall(&mut self) {
         self.remaining = 12;
@@ -155,7 +197,7 @@ impl PassThrough {
         // Two timely source frames let a transient stall recover early.
         if lost == 0 && (2.0..=45.).contains(&dt) && age.max(wait) < dt.min(22.) {
             self.clean += 1;
-            if self.clean >= 2 && self.in_bypass {
+            if self.failures < 2 && self.clean >= 2 && self.in_bypass {
                 self.remaining = 0;
                 return false;
             }
@@ -166,6 +208,23 @@ impl PassThrough {
         true
     }
 }
+#[test]
+fn repeated_slow_pairs_do_not_restart_after_two_clean_captures() {
+    let mut p = PassThrough::default();
+    for expected in [1, 12, 24, 48, 96, 96] {
+        p.generated(true);
+        for _ in 0..expected {
+            assert!(p.direct(0., 6., 20., 0));
+            p.in_bypass = true;
+        }
+        assert!(!p.direct(0., 6., 20., 0));
+        assert_eq!(p.resume(), (true, false));
+        assert_eq!(p.resume(), (false, true));
+    }
+    for _ in 0..4 { p.generated(false); }
+    assert_eq!(p.failures, 0);
+}
+
 #[test]
 fn severe_stall_drains_then_restarts() {
     let mut p = PassThrough::default();
@@ -211,8 +270,55 @@ fn brief_present_spike_with_gpu_headroom() {
     guard.account(18., 8.7, 16., 6.8 + 4.8);
     assert!(!guard.skip(8.7));
     guard.account(18., 8.7, 16., 11.6);
-    assert!(guard.skip(8.7));
+    assert!(!guard.skip(8.7));
     assert!(!guard.skip(8.7));
     guard.account(40., 8.7, 32., 11.6);
     assert!(guard.skip(8.7));
+}
+
+#[test]
+fn moderate_overruns_spread_skips_without_escalation() {
+    let mut g = Guard::default();
+    let mut skipped = 0;
+    let mut previous_skip = false;
+    for _ in 0..46 {
+        g.period(1000. / 46., 0);
+        let skip = g.skip(6.5);
+        assert!(!(skip && previous_skip));
+        previous_skip = skip;
+        if skip {
+            skipped += 1;
+        } else {
+            // Synthetic late present at the reported 46 Hz source rate.
+            g.account(23., 6.5, 21.9, 6.6 + 16.3);
+        }
+    }
+    assert_eq!(skipped, 4);
+    assert_eq!(g.bypassed, skipped);
+    g.account(55., 6.5, 48., 22.9);
+    assert!(g.skip(1.));
+}
+
+#[test]
+fn occasional_spikes_do_not_accumulate_cooldown() {
+    let mut g = Guard::default();
+    g.period(20., 0);
+    for _ in 0..20 {
+        g.account(24., 4., 20., 21.);
+        assert!(!g.skip(4.));
+        g.account(14., 4., 3., 15.);
+        assert!(!g.skip(4.));
+    }
+}
+
+#[test]
+fn four_times_recovers_in_stages() {
+    let mut p = PassThrough::default();
+    assert_eq!(p.recovery_limit(4), 4);
+    p.generated(true);
+    for n in [2, 2, 3, 3, 4] {
+        assert_eq!(p.recovery_limit(4), n);
+        assert_eq!(p.recovery_limit(2), 2);
+        p.generated(false);
+    }
 }

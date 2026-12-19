@@ -75,6 +75,7 @@ pub fn run(
     let mut detector = guard::Detector::default();
     let mut copy_samples = Vec::new();
     let mut gov = meter::Governor::default();
+    gov.low_res = opt.generation.model == model::Checkpoint::FsfgBase;
     let meter = std::cell::RefCell::new(meter::Meter::default());
     let mut cuts = 0usize;
     let mut complexity = 0.0_f32;
@@ -147,7 +148,9 @@ pub fn run(
         .collect::<Vec<_>>();
     let (w, h) = (cap.texture().width(), cap.texture().height());
     if opt.generation.smart {
-        opt.generation.internal = if h >= 480 { 480 } else { 360 };
+        opt.generation.internal = if opt.fast && opt.generation.model == model::Checkpoint::FsfgBase {
+            240
+        } else if h >= 480 { 480 } else { 360 };
     }
     let mut models = Vec::new();
     if fg && !fx {
@@ -316,6 +319,7 @@ pub fn run(
     let mut stutters = diagnostics::Stutters::default();
     let mut delay: f64 = 0.;
     let mut generated = 0usize;
+    let mut pair_samples = 0usize;
     let mut start = Instant::now();
     let mut previous = 0;
     let mut previous_generated = 0;
@@ -334,6 +338,8 @@ pub fn run(
     while !stop.load(Ordering::Acquire) {
         unsafe {
             if !window.pump(
+                &geometry,
+                [w as f32 * output_scale, h as f32 * output_scale],
                 full,
                 paused,
                 &engine,
@@ -421,6 +427,7 @@ pub fn run(
                 last_frame = start;
                 *meter.borrow_mut() = Default::default();
                 gov = Default::default();
+                gov.low_res = opt.generation.model == model::Checkpoint::FsfgBase;
                 cap.sync_counters();
                 prev_received = received;
                 prev_throttled = cap.throttled;
@@ -536,7 +543,7 @@ pub fn run(
                 && count > 0
                 && (generated > previous_generated || gov.shed)
             {
-                (pair + mid * ((generated - previous_generated) as f64 / count as f64).max(1.))
+                (pair + meter.borrow().phase_cost(mid, (generated - previous_generated) as f64 / count as f64))
                     * src
                     / 1000.
             } else {
@@ -574,6 +581,7 @@ pub fn run(
 "gpu_copy_ms":gpu_copy,"scene_wait_ms":scene_ms,"scene_missed":misses,"overload":overload,
                 "received_fps":(intake as f64/elapsed).round(),"generated_fps":((generated-previous_generated) as f64/elapsed).round(),
                 "interval_ms":interval,"low_fps":low,"gpu_pair_ms":(pair>0.).then_some(pair),"gpu_mid_ms":(mid>0.).then_some(mid),
+                "gpu_extra_ms":(mid>0.).then(|| meter.borrow().phase_cost(mid, 2.) - mid),
                 "memory_mib":memory.map(|m|m[0]),"budget_mib":memory.map(|m|m[1]),"monitor_hz":hz,"target_fps":target,
                 "cuts":scheduler.as_ref().map_or(cuts,|p|p.cuts),"adjustments":reconfigs,"shed":gov.shed,"regions":if fx {0}else{opt.generation.regions.len()},
                 "generation":stream.as_ref().map(model::stats).or_else(||frayxel.as_ref().map(frayxel::Frayxel::stats)),
@@ -673,14 +681,19 @@ pub fn run(
             scene_samples = 0;
             complexity = 0.;
             if fg && opt.generation.smart {
+                let pressure = if gov.low_res && count >= 10 && overload >= count / 2 && load > 0.82 {
+                    load.max(1.5)
+                } else {
+                    load
+                };
                 if let Some(size) = gov.step(
                     h,
                     opt.generation.internal,
                     usage.adjust(
-                        if quiet && load > 0. {
-                            load.max(0.4)
+                        if quiet && pressure > 0. {
+                            pressure.max(0.4)
                         } else {
-                            load
+                            pressure
                         },
                         overload > 0 || intake > count * 2,
                     ),
@@ -937,7 +950,12 @@ pub fn run(
             let n = if adaptive {
                 budget.choose(dt, target)
             } else {
-                factor as usize
+                let requested = factor as usize;
+                if gov.low_res && responsive && !hdr && !opt.warp {
+                    passthrough.recovery_limit(requested)
+                } else {
+                    requested
+                }
             };
             meter.borrow_mut().poll();
             if did_reset {
@@ -1019,7 +1037,11 @@ pub fn run(
                 cuts += 1;
             }
             let bypass = n == 1 || cut;
-            let sample_gpu = frames % 5 == 1 && meter.borrow().sample();
+            // Sampling by capture index can miss every pair during repeated drains.
+            let sample_gpu = !bypass && pair_samples % 5 == 0 && meter.borrow().sample();
+            if !bypass {
+                pair_samples = pair_samples.wrapping_add(1);
+            }
             let prior = reasons.deadline;
             if bypass {
                 if cut {
@@ -1053,7 +1075,9 @@ pub fn run(
                     }
                     let phase = i as f32 / n as f32;
                     let due = interval.mul_f64(fraction * i as f64 / n as f64);
-                    if i > 1 && now.elapsed() > due {
+                    // Low-latency pacing shortens sleep, not the phase's useful lifetime.
+                    let deadline = interval.mul_f64(i as f64 / n as f64);
+                    if i > 1 && now.elapsed() > deadline {
                         continue;
                     }
                     if (protect || probe)
@@ -1066,9 +1090,9 @@ pub fn run(
                         }
                         break;
                     }
-                    let result = if sample_gpu && i == 1 {
+                    let result = if sample_gpu && (i == 1 || (i == 2 && s.tex_options().linear_t)) {
                         let (g, run) = s.generate_timed(gpu, phase, 0)?;
-                        meter.borrow_mut().add(1, run);
+                        meter.borrow_mut().add(i, run);
                         g
                     } else {
                         s.generate(gpu, phase, 0)?
@@ -1124,7 +1148,10 @@ pub fn run(
         let cost = now.elapsed().saturating_sub(slept).as_secs_f64() * 1000.;
         max_work_ms = max_work_ms.max(cost);
         if generated > before {
-            if cost > 55. || frame_max_surface.get() > 45. {
+            let stalled = cost > 55. || frame_max_surface.get() > 45.;
+            if gov.low_res && responsive && !paced && !hdr && !opt.warp {
+                passthrough.generated(stalled);
+            } else if stalled {
                 passthrough.stall();
             }
             let tolerance = if responsive { 1.0 } else { 1.4 };
@@ -1134,7 +1161,7 @@ pub fn run(
                 age / tolerance,
                 frame_max_surface.get() / tolerance,
                 if pair > 0. && mid > 0. {
-                    pair + mid * (generated - before) as f64
+                    pair + meter.borrow().phase_cost(mid, (generated - before) as f64)
                 } else {
                     0.
                 },

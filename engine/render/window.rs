@@ -124,8 +124,52 @@ pub(super) fn create(source: HWND, opt: &Config) -> Result<(Window, RECT, Option
     Ok((window, rect, hz))
 }
 impl Window {
+    fn forward_wheel(&self, msg: &MSG, geom: &pointer::Geometry, image: [f32; 2], full: bool) {
+        use windows::Win32::Graphics::Gdi::ScreenToClient;
+        unsafe {
+            let active = GetForegroundWindow();
+            if active != geom.source && (full || active != self.0) {
+                return;
+            }
+            let mut point = POINT {
+                x: msg.lParam.0 as i16 as i32,
+                y: (msg.lParam.0 >> 16) as i16 as i32,
+            };
+            if !full {
+                let mut rect = RECT::default();
+                if !ScreenToClient(self.0, &mut point).as_bool()
+                    || GetClientRect(self.0, &mut rect).is_err()
+                {
+                    return;
+                }
+                let Some(uv) = preview_uv(point, rect, image) else { return };
+                let Ok(src) = geom.clip() else { return };
+                point.x = src.left + (uv[0] * (src.right - src.left) as f32) as i32;
+                point.y = src.top + (uv[1] * (src.bottom - src.top) as f32) as i32;
+            }
+            // Wheel LPARAM uses signed desktop coordinates, even for child windows.
+            let coords = LPARAM(((point.x as u16 as u32) | ((point.y as u32) << 16)) as isize);
+            let mut target = geom.source;
+            loop {
+                let mut local = point;
+                if !ScreenToClient(target, &mut local).as_bool() {
+                    return;
+                }
+                let child = ChildWindowFromPointEx(target, local,
+                    CWP_SKIPINVISIBLE | CWP_SKIPDISABLED | CWP_SKIPTRANSPARENT);
+                if child.is_invalid() || child == target || !IsChild(geom.source, child).as_bool() {
+                    break;
+                }
+                target = child;
+            }
+            let _ = PostMessageW(Some(target), msg.message, msg.wParam, coords);
+        }
+    }
+
     pub(super) fn pump(
         &self,
+        geometry: &pointer::Geometry,
+        image: [f32; 2],
         full: bool,
         paused: bool,
         engine: &Engine,
@@ -140,6 +184,14 @@ impl Window {
                     if let (Some(m), Some(s)) = (motion, stream.as_mut()) {
                         m.input(&msg, engine, s)?;
                     }
+                }
+                // Only relay wheel packets actually addressed to the output. Fullscreen
+                // click-through normally delivers them directly to the source.
+                if msg.hwnd == self.0 && matches!(msg.message, WM_MOUSEWHEEL | WM_MOUSEHWHEEL) {
+                    if !paused && drag.is_none() {
+                        self.forward_wheel(&msg, geometry, image, full);
+                    }
+                    continue;
                 }
                 if msg.message == WM_CLOSE {
                     return Ok(false);
@@ -234,4 +286,24 @@ impl Drop for ClipGuard {
             }
         }
     }
+}
+
+// Invert the centred preview scale, ignoring the letterbox and title bar.
+fn preview_uv(p: POINT, rect: RECT, image: [f32; 2]) -> Option<[f32; 2]> {
+    let uv = [
+        0.5 + (p.x as f32 + 0.5 - rect.right as f32 * 0.5) / image[0],
+        0.5 + (p.y as f32 + 0.5 - rect.bottom as f32 * 0.5) / image[1],
+    ];
+    uv.iter().all(|v| (0.0..1.0).contains(v)).then_some(uv)
+}
+
+#[test]
+fn wheel_mapping_excludes_letterbox() {
+    let rect = RECT { right: 1001, bottom: 601, ..Default::default() };
+    let map = |x, y| preview_uv(POINT { x, y }, rect, [800., 600.]);
+    assert_eq!(map(500,300),Some([0.5,0.5]));
+    assert_eq!(map(100,0),Some([0.,0.]));
+    assert_eq!(map(99,300),None);
+    assert_eq!(map(900,300),None);
+    assert_eq!(map(500,-1),None);
 }

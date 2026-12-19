@@ -157,7 +157,7 @@ public sealed partial class MainWindow
         {
             Padding = new Thickness(18),
             RowSpacing = 12,
-            Background = (Brush)Application.Current.Resources["ApplicationPageBackgroundThemeBrush"],
+            Background = RootLayout.Background,
             RequestedTheme = RootLayout.RequestedTheme
         };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -586,9 +586,32 @@ public sealed partial class MainWindow
             window.Close();
         };
 
-        refreshCropTheme = () => root.RequestedTheme = RootLayout.RequestedTheme;
+        // Resolve the page brush in the main window's theme scope, including
+        // overrides where the application theme differs from the system theme.
+        void ApplyTheme()
+        {
+            root.RequestedTheme = RootLayout.RequestedTheme;
+            root.Background = RootLayout.Background;
+            if (!Microsoft.UI.Windowing.AppWindowTitleBar.IsCustomizationSupported()) return;
+            var bar = window.AppWindow.TitleBar;
+            var dark = RootLayout.ActualTheme == ElementTheme.Dark;
+            var ink = dark ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black;
+            var page = (RootLayout.Background as SolidColorBrush)?.Color;
+            bar.BackgroundColor = bar.InactiveBackgroundColor = page;
+            bar.ButtonBackgroundColor = bar.ButtonInactiveBackgroundColor = page;
+            bar.ForegroundColor = bar.ButtonForegroundColor = ink;
+            bar.InactiveForegroundColor = bar.ButtonInactiveForegroundColor = Color.FromArgb(150, ink.R, ink.G, ink.B);
+            bar.ButtonHoverForegroundColor = bar.ButtonPressedForegroundColor = ink;
+            bar.ButtonHoverBackgroundColor = Color.FromArgb(35, ink.R, ink.G, ink.B);
+            bar.ButtonPressedBackgroundColor = Color.FromArgb(55, ink.R, ink.G, ink.B);
+        }
+        void ThemeUpdated(FrameworkElement sender, object args) => ApplyTheme();
+        RootLayout.ActualThemeChanged += ThemeUpdated;
+        refreshCropTheme = ApplyTheme;
+        ApplyTheme();
         window.Closed += (_, _) =>
         {
+            RootLayout.ActualThemeChanged -= ThemeUpdated;
             cropWindow = null;
             refreshCropTheme = null;
             editing = false;

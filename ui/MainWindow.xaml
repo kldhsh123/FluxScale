@@ -56,8 +56,8 @@
      <Button x:Name="AllPage" Tag="all" Click="Navigate" Style="{StaticResource AccentButtonStyle}"/>
      <Button x:Name="AppPage" Tag="app" Click="Navigate"/>
     </StackPanel>
-   <ScrollViewer Grid.Row="1" x:Name="Options">
-   <StackPanel Spacing="12" Padding="0,0,14,4">
+   <ScrollViewer Grid.Row="1" x:Name="Options" Background="Transparent" Margin="-8,0,-8,0" Padding="8,0">
+   <StackPanel Background="Transparent" Spacing="12" Padding="0,0,14,4">
     <ContentControl x:Name="GameOptions" HorizontalContentAlignment="Stretch"><StackPanel Spacing="12">
     <StackPanel x:Name="Presets" Spacing="8" Margin="0,6,0,4">
      <TextBlock x:Name="PresetHeader" Style="{StaticResource SubtitleTextBlockStyle}"/>
@@ -122,6 +122,9 @@
        <TextBlock x:Name="FrayxelHint" TextWrapping="Wrap" Visibility="Collapsed" Style="{StaticResource CaptionTextBlockStyle}"/>
        <Grid x:Name="FxModeRow" Visibility="Collapsed" Background="Transparent" Loaded="HelpRowLoaded">
         <ComboBox x:Name="FxMode" HorizontalAlignment="Stretch"/>
+       </Grid>
+       <Grid x:Name="FluxModelRow" Visibility="Collapsed" Background="Transparent" Loaded="HelpRowLoaded">
+        <ComboBox x:Name="FluxModel" HorizontalAlignment="Stretch"/>
        </Grid>
        <Grid x:Name="FrameModelRow" Background="Transparent" Loaded="HelpRowLoaded">
         <ComboBox x:Name="FrameModel" HorizontalAlignment="Stretch" SelectionChanged="RefreshGeneration"/>
@@ -442,13 +445,15 @@
    </Grid>
   </Grid>
   <Grid Grid.Row="2" ColumnSpacing="16">
-   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-   <StackPanel Spacing="4">
+   <Grid.ColumnDefinitions><ColumnDefinition MinWidth="180"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <StackPanel Spacing="4" VerticalAlignment="Center">
     <TextBlock x:Name="Status"  TextWrapping="Wrap"/>
     <HyperlinkButton x:Name="ErrorLogs" Click="OpenLogs_Click" Visibility="Collapsed"/>
     <TextBlock x:Name="LogNotice" TextWrapping="Wrap"/>
    </StackPanel>
-   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+   <TextBlock x:Name="GpuPriorityLabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+   <ToggleSwitch x:Name="GpuPriority" MinWidth="0" Padding="0" Margin="0,0,4,0" IsOn="False" IsEnabled="False" VerticalAlignment="Center" Toggled="GpuPriority_Toggled"/>
    <Button x:Name="TrayButton" Click="HideToTray"><FontIcon Glyph="&#xE896;"/></Button>
    <Button x:Name="PauseButton"  Click="Pause_Click" IsEnabled="False"/>
    <Button x:Name="Action"  Style="{StaticResource AccentButtonStyle}" Width="140" IsEnabled="False" Click="Action_Click"/>

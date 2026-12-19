@@ -104,6 +104,12 @@ public sealed partial class MainWindow
         ErrorLogs.Content=OpenLogs.Content=T("openLogs");
         ClearLogs.Content=T("clearLogs");
         Login.Content=T("login");
+        GpuPriorityLabel.Text = T("gpuPriority");
+        GpuPriority.OnContent = GpuPriority.OffContent = string.Empty;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(GpuPriority,T("gpuPriority"));
+        ToolTipService.SetToolTip(GpuPriorityLabel,T("gpuPriorityHelp"));
+        ToolTipService.SetToolTip(GpuPriority,T("gpuPriorityHelp"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(GpuPriority,T("gpuPriorityHelp"));
         ToolTipService.SetToolTip(TrayButton,T("tray"));
         Targets.PlaceholderText = T("window");
         Refresh.Content = T("refresh");
