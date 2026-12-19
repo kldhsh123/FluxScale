@@ -7,28 +7,32 @@ pub(super) fn configure(
 ) -> Result<(wgpu::Surface<'static>, wgpu::SurfaceConfiguration)> {
     let hdr = opt.hdr;
     // The surface is dropped before the owning window on this thread.
+    let mut raw = Win32WindowHandle::new((window.0.0 as isize).try_into()?);
+    raw.hinstance = Some((unsafe { GetModuleHandleW(None)? }.0 as isize).try_into()?);
     let surface = unsafe {
         gpu.instance
             .create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
                 raw_display_handle: Some(WindowsDisplayHandle::new().into()),
-                raw_window_handle: Win32WindowHandle::new((window.0.0 as isize).try_into()?).into(),
+                raw_window_handle: raw.into(),
             })?
     };
     let mut config = surface
         .get_default_config(&gpu.adapter, rect.right as _, rect.bottom as _)
         .context("engine.dx")?;
+    let caps = surface.get_capabilities(&gpu.adapter);
     config.format = wgpu::TextureFormat::Bgra8Unorm;
     if hdr {
+        anyhow::ensure!(
+            caps.formats.contains(&wgpu::TextureFormat::Rgba16Float),
+            "engine.hdrUnsupported"
+        );
         config.format = wgpu::TextureFormat::Rgba16Float;
         config.color_space = wgpu::SurfaceColorSpace::ExtendedSrgbLinear;
     }
     config.desired_maximum_frame_latency = opt.latency;
     config.present_mode = if opt.vrr {
         anyhow::ensure!(
-            surface
-                .get_capabilities(&gpu.adapter)
-                .present_modes
-                .contains(&wgpu::PresentMode::Immediate),
+            caps.present_modes.contains(&wgpu::PresentMode::Immediate),
             "engine.noTearing"
         );
         wgpu::PresentMode::Immediate

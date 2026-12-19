@@ -26,13 +26,19 @@ pub(super) fn open(
     let (tx, arrived) = mpsc::sync_channel(1);
     // Drain WGC on its own thread even while Present is blocked.
     let latest = Arc::new(Mutex::new(Latest::default()));
+    let paused = Arc::new(AtomicBool::new(false));
     let inbox = latest.clone();
+    let paused_cb = paused.clone();
     let token = pool.FrameArrived(&TypedEventHandler::<
         Direct3D11CaptureFramePool,
         windows::core::IInspectable,
     >::new(move |sender, _| {
         if let Some(sender) = sender.as_ref() {
             if let Ok(frame) = sender.TryGetNextFrame() {
+                if paused_cb.load(Ordering::Acquire) {
+                    let _ = frame.Close();
+                    return Ok(());
+                }
                 let old = {
                     let mut slot = inbox.lock().unwrap();
                     let old = slot.frame.replace(frame);
@@ -66,6 +72,7 @@ pub(super) fn open(
             crop_box,
         )?,
         latest,
+        paused,
         token,
     })
 }
@@ -190,9 +197,12 @@ impl Worker {
                             continue;
                         };
                         let pts = frame.SystemRelativeTime()?.Duration as f64 / 10000.;
-                        if pts < f64::from_bits(earliest.load(Ordering::Relaxed)) {
+                        let min_pts = f64::from_bits(earliest.load(Ordering::Acquire));
+                        if pts < min_pts {
                             frame.Close()?;
-                            skipped.fetch_add(1, Ordering::Relaxed);
+                            if min_pts.is_finite() {
+                                skipped.fetch_add(1, Ordering::Relaxed);
+                            }
                             continue;
                         }
                         if frame.ContentSize()? != size {
@@ -281,10 +291,26 @@ impl Worker {
 impl Capture {
     pub fn pause_copy(&self, paused: bool) {
         if let Some(w) = &self.wgc {
-            w.worker.earliest.store(
-                if paused { f64::INFINITY } else { self.earliest }.to_bits(),
-                Ordering::Relaxed,
-            );
+            if paused {
+                w.paused.store(true, Ordering::Release);
+                w.worker
+                    .earliest
+                    .store(f64::INFINITY.to_bits(), Ordering::Release);
+                if let Some(old) = w.latest.lock().unwrap().frame.take() {
+                    let _ = old.Close();
+                }
+            } else {
+                w.worker
+                    .earliest
+                    .store(self.earliest.to_bits(), Ordering::Release);
+                w.paused.store(false, Ordering::Release);
+            }
+        }
+    }
+    pub fn sync_counters(&mut self) {
+        if let Some(w) = &self.wgc {
+            self.dropped = w.latest.lock().unwrap().replaced;
+            self.throttled = w.worker.skipped.load(Ordering::Relaxed) as usize;
         }
     }
     pub(super) fn next_wgc(

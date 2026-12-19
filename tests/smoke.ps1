@@ -1,6 +1,6 @@
 param([string]$BuildFolder='FluxScale-win-x64',[switch]$PipelineTest,[switch]$ModelTest,[ValidateRange(1,3)][int]$PipelineDepth=1,[ValidateSet("FlyHighFG","FlyHighFG2","FlyHighFG2s")][string]$Model="FlyHighFG",
     [ValidateRange(0,86400)][int]$SoakSeconds=0,[switch]$LongRun,[switch]$Features,[int]$Internal=0,[switch]$Middles,[switch]$NoPin,[ValidateSet("fh_v1","soft","decisive")][string]$Blend="fh_v1",
-    [ValidateSet("mouse","on","off")][string]$Contrail="mouse",[switch]$Pointer,[switch]$Hdr,[int]$Filter=0,[switch]$Pacer,[switch]$Dxgi,[switch]$Resize,[switch]$Compare,[switch]$Multipliers,[switch]$Adaptive,[switch]$HD,[switch]$Restore,[switch]$QueueTest)
+    [ValidateSet("mouse","on","off")][string]$Contrail="mouse",[ValidateSet("dx12","vulkan")][string]$Backend="dx12",[switch]$Autotune,[switch]$Pointer,[switch]$Hdr,[int]$Filter=0,[switch]$Pacer,[switch]$Dxgi,[switch]$Resize,[switch]$Compare,[switch]$Multipliers,[switch]$Adaptive,[switch]$HD,[switch]$Restore,[switch]$QueueTest)
 if($ModelTest){$PipelineTest=$true}
 if($SoakSeconds){$HD=$true}
 if($LongRun){$Features=$true;$HD=$true}
@@ -16,7 +16,8 @@ function Focus-TestWindow($window){
 }
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 Add-Type -AssemblyName System.Windows.Forms
-Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class TestDpi { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(System.Drawing.Point p); [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx); }'
+$drawingRefs=if($PSVersionTable.PSEdition -eq 'Core'){@('System.Drawing.Primitives')}else{@('System.Drawing')}
+Add-Type -ReferencedAssemblies $drawingRefs -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class TestDpi { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(System.Drawing.Point p); [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx); }'
 $null=[TestDpi]::SetThreadDpiAwarenessContext([IntPtr](-4))
 $form=New-Object Windows.Forms.Form
 $form.Text="FluxScale Test Pattern"
@@ -83,7 +84,16 @@ try{
         $samples=@()
         $factor=if(!$Multipliers){2}elseif($responsive){4}else{3}
         Focus-TestWindow $form
-        Invoke-Engine @{command='start';capture_only=(!$ModelTest -and $PipelineTest -and $round -eq 1);scene=($ModelTest -or !$PipelineTest -or $round -eq 4);model=$Model.ToLowerInvariant();internal=$Internal;pin=(!$NoPin);warp=$Middles.IsPresent;middles=$Middles.IsPresent;blend=$Blend;contrail=$Contrail;independent=$Pointer.IsPresent;cursor_scale=1.5;hdr=$Hdr.IsPresent;filter=$Filter;pacer=$Pacer.IsPresent;dxgi=$Dxgi.IsPresent;hwnd=$target.hwnd;pid=$PID;fg=$fg;sharp=($fg -and !$Multipliers);full=$full;fast=($full -or $HD);adaptive=($full -or $Adaptive);target=120;latency=$depth;queue=3;responsive=($responsive -and !$Multipliers);factor=$factor;nosync=($Multipliers -or $HD);nearest=$Multipliers.IsPresent}
+        Invoke-Engine @{command='start';backend=$Backend;autotune=$Autotune.IsPresent;capture_only=(!$ModelTest -and $PipelineTest -and $round -eq 1);scene=($ModelTest -or !$PipelineTest -or $round -eq 4);model=$Model.ToLowerInvariant();internal=$Internal;pin=(!$NoPin);warp=$Middles.IsPresent;middles=$Middles.IsPresent;blend=$Blend;contrail=$Contrail;independent=$Pointer.IsPresent;cursor_scale=1.5;hdr=$Hdr.IsPresent;filter=$Filter;pacer=$Pacer.IsPresent;dxgi=$Dxgi.IsPresent;hwnd=$target.hwnd;pid=$PID;fg=$fg;sharp=($fg -and !$Multipliers);full=$full;fast=($full -or $HD);adaptive=($full -or $Adaptive);target=120;latency=$depth;queue=3;responsive=($responsive -and !$Multipliers);factor=$factor;nosync=($Multipliers -or $HD);nearest=$Multipliers.IsPresent}
+        # Allow first-run GPU kernel autotuning to finish before measuring frames.
+        $boot=[Diagnostics.Stopwatch]::StartNew()
+        while($boot.Elapsed.TotalSeconds -lt 60){
+            $status=Invoke-Engine @{command='status'}
+            if($status.state -eq "error"){throw $status.message}
+            if($status.state -ne "starting"){break}
+            [Windows.Forms.Application]::DoEvents()
+            Start-Sleep -Milliseconds 100
+        }
         $clock=[Diagnostics.Stopwatch]::StartNew()
         $iterations=if($SoakSeconds){($SoakSeconds+15)*60}elseif($LongRun -or $PipelineTest){1600}else{700}
         for($i=0;$i -lt $iterations;$i++){

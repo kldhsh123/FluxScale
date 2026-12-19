@@ -44,6 +44,7 @@ struct Latest {
 
 struct Wgc {
     latest: Arc<Mutex<Latest>>,
+    paused: Arc<std::sync::atomic::AtomicBool>,
     token: i64,
 
     session: GraphicsCaptureSession,
@@ -131,7 +132,10 @@ impl Capture {
             adapter.clone()
         };
         let cross = unsafe { from.GetDesc1()?.AdapterLuid != adapter.GetDesc1()?.AdapterLuid };
-        let direct = cross && opt.transfer == 2;
+        let direct = cross
+            && opt.transfer == 2
+            && engine.gpu().adapter.get_info().backend == wgpu::Backend::Dx12;
+        ensure!(interop::d3d11_import_supported(engine), "engine.vkInterop");
         let mut fence: Option<ID3D11Fence> = None;
         unsafe {
             device.CreateFence(0, D3D11_FENCE_FLAG_NONE, &mut fence)?;
@@ -320,6 +324,12 @@ impl Capture {
     pub fn texture(&self) -> &wgpu::Texture {
         &self.slots[self.current].imported
     }
+    pub fn slot(&self) -> usize {
+        self.current
+    }
+    pub fn textures(&self) -> Vec<wgpu::Texture> {
+        self.slots.iter().map(|s| s.imported.clone()).collect()
+    }
     pub fn has_newer_frame(&self) -> bool {
         self.wgc
             .as_ref()
@@ -331,10 +341,13 @@ impl Capture {
             .free
             .store(true, std::sync::atomic::Ordering::Release);
     }
-    pub fn submitted(&self, queue: &wgpu::Queue) {
-        let free = self.slots[self.current].free.clone();
+    pub fn release_slot(&self, slot: usize, queue: &wgpu::Queue) {
+        let free = self.slots[slot].free.clone();
         queue
             .on_submitted_work_done(move || free.store(true, std::sync::atomic::Ordering::Release));
+    }
+    pub fn submitted(&self, queue: &wgpu::Queue) {
+        self.release_slot(self.current, queue);
     }
     pub fn next(
         &mut self,

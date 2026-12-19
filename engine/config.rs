@@ -56,6 +56,9 @@ pub fn resolve_crop(raw_w: u32, raw_h: u32, crop: Option<[u32; 4]>) -> Option<Cr
 pub struct Config {
     pub capture_only: bool,
     pub initial_start: bool,
+    pub backend: Option<wgpu::Backends>,
+    pub autotune: bool,
+    pub tune_cache: Option<std::path::PathBuf>,
     pub generation: crate::render::model::Options,
     pub full: bool,
     pub fg: bool,
@@ -109,6 +112,19 @@ impl Config {
                 && opt["full"] != true
                 && opt["dxgi"] != true,
             initial_start: true,
+            backend: match opt["backend"].as_str() {
+                Some("vulkan") => Some(wgpu::Backends::VULKAN),
+                _ => Some(wgpu::Backends::DX12),
+            },
+            autotune: opt["autotune"] == true,
+            tune_cache: opt["tune_cache"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .map(std::path::PathBuf::from)
+                .or_else(|| {
+                    std::env::var_os("LOCALAPPDATA")
+                        .map(|d| std::path::PathBuf::from(d).join("FluxScale").join("TuneCache"))
+                }),
             generation: crate::render::model::Options::parse(opt),
             full: opt["full"] == true,
             fg: opt["fg"] == true,
@@ -172,9 +188,11 @@ impl Config {
 fn legacy_defaults_and_limits() {
     let c = Config::parse(&serde_json::json!({"factor":12,"latency":0,"queue":9}));
     assert_eq!(
-        (c.factor, c.latency, c.queue, c.target, c.show, c.crop),
-        (4, 1, 3, 120., true, None)
+        (c.factor, c.latency, c.queue, c.target, c.show, c.crop, c.backend, c.autotune),
+        (4, 1, 3, 120., true, None, Some(wgpu::Backends::DX12), false)
     );
+    let vk = Config::parse(&serde_json::json!({"backend":"vulkan","autotune":true}));
+    assert_eq!((vk.backend, vk.autotune), (Some(wgpu::Backends::VULKAN), true));
 }
 #[test]
 fn crop_parsing_and_resolution() {

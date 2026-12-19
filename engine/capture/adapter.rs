@@ -44,18 +44,38 @@ pub fn identity(a: &IDXGIAdapter1) -> Option<(String, u64)> {
     ))
 }
 pub fn renderer(engine: &Engine) -> Result<IDXGIAdapter1> {
-    let luid = unsafe {
-        engine
-            .gpu()
-            .device
-            .as_hal::<wgpu::hal::api::Dx12>()
-            .context("engine.dx")?
-            .raw_device()
-            .GetAdapterLuid()
-    };
-    hardware()
-        .into_iter()
-        .find(|a| unsafe { a.GetDesc1().is_ok_and(|d| d.AdapterLuid == luid) })
+    let gpu = engine.gpu();
+    let devices = hardware();
+    if gpu.adapter.get_info().backend == wgpu::Backend::Dx12 {
+        let luid = unsafe {
+            gpu.device
+                .as_hal::<wgpu::hal::api::Dx12>()
+                .context("engine.dx")?
+                .raw_device()
+                .GetAdapterLuid()
+        };
+        return devices
+            .into_iter()
+            .find(|a| unsafe { a.GetDesc1().is_ok_and(|d| d.AdapterLuid == luid) })
+            .context("engine.adapter");
+    }
+    let info = gpu.adapter.get_info();
+    devices
+        .iter()
+        .find(|a| unsafe {
+            a.GetDesc1()
+                .is_ok_and(|d| d.VendorId == info.vendor && d.DeviceId == info.device)
+        })
+        .or_else(|| {
+            let lower = info.name.to_ascii_lowercase();
+            devices.iter().find(|a| {
+                let n = name(a);
+                !n.is_empty()
+                    && (n.eq_ignore_ascii_case(&info.name)
+                        || lower.contains(&n.to_ascii_lowercase()))
+            })
+        })
+        .cloned()
         .context("engine.adapter")
 }
 pub fn choices() -> Vec<serde_json::Value> {

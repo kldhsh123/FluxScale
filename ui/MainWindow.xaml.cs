@@ -53,10 +53,10 @@ public sealed partial class MainWindow : Window
         bool PauseEnabled = false, string PauseKey = "F9", int Filter = -1, int Strength = 85, int WarpStrength = 100,
         int Osd = 0,int Corner = 0,int Color = 0,int Font = 18,int Alpha = 75,bool Csv = false,
         bool OsdEnabled = false, string OsdKey = "F10", int Theme = 0, string? Screen=null,bool AutoStart=false,string? Executable=null,bool Dxgi=false,bool Hdr=false,bool Independent=false,int PointerScale=100,string? ProcessName=null,string? WindowKey=null,bool SuperResolutionEnabled=true,
-        int FrameModel=0, int MotionSize=0, int BlendMode=0, bool HudPin=true, int Trajectory=0, bool MiddleWarp=false,
+        int FrameModel=1, int MotionSize=0, int BlendMode=0, bool HudPin=true, int Trajectory=0, bool MiddleWarp=false,
         int RenderPath=0,int LinearTime=0,int MotionPasses=0,int RepairMode=0,
         bool Smart=false,bool FollowRefresh=false,bool SceneGuard=true,int Countdown=0,int[][]? Regions=null,int Schema=1,int[]? Rows=null,bool StaticHud=false,
-        string? GpuId=null,int CaptureCard=0,int Transfer=0,int TransferLimit=0,bool FallbackEnabled=true,int[]? Crop=null);
+        string? GpuId=null,int CaptureCard=0,int Transfer=0,int TransferLimit=0,bool FallbackEnabled=true,int[]? Crop=null,int Backend=0,bool Autotune=false);
 
     private static readonly string ProfileDir = Path.Combine(
         Packaged ? Windows.Storage.ApplicationData.Current.LocalFolder.Path :
@@ -137,7 +137,7 @@ public sealed partial class MainWindow : Window
         HudPin.IsChecked==true, Trajectory.SelectedIndex, MiddleWarp.IsChecked==true,
         RenderPath.SelectedIndex,LinearTime.SelectedIndex,MotionPasses.SelectedIndex,RepairMode.SelectedIndex,
         Smart.IsChecked==true,FollowRefresh.IsChecked==true,SceneGuard.IsChecked==true,Integer(Countdown,0),hudRegions,1,RowPickers.Select(x=>x.SelectedIndex-1).Where(i=>i>=0).Distinct().ToArray(),StaticHud.IsChecked==true,
-        SelectedGpu,CaptureGpu.SelectedIndex,TransferMode.SelectedIndex,TransferSize.SelectedIndex,GpuFallback.IsChecked==true,cropRect);
+        SelectedGpu,CaptureGpu.SelectedIndex,TransferMode.SelectedIndex,TransferSize.SelectedIndex,GpuFallback.IsChecked==true,cropRect,RenderBackend.SelectedIndex==1?1:0,Autotune.IsChecked==true);
 
     private void PointerChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -145,9 +145,9 @@ public sealed partial class MainWindow : Window
     }
     private void CaptureChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (CursorCapture == null || CaptureHelp == null) return;
+        if (CursorCapture == null || CaptureHelp == null || RenderBackend == null) return;
         CursorCapture.IsEnabled = CaptureApi.SelectedIndex != 1;
-        HdrOutput.IsEnabled=CursorCapture.IsEnabled;
+        HdrOutput.IsEnabled = CursorCapture.IsEnabled && RenderBackend.SelectedIndex != 1;
         UpdateTransfer();
         PointerChanged(sender,e);
         CaptureHelp.Visibility = CursorCapture.IsEnabled ? Visibility.Collapsed : Visibility.Visible;
@@ -197,6 +197,7 @@ public sealed partial class MainWindow : Window
         Generation.IsOn = s.Generate;
         SelectScreen(s.Screen);
         CaptureApi.SelectedIndex=s.Dxgi?1:0;
+        RenderBackend.SelectedIndex=Math.Clamp(s.Backend,0,1);
         HdrOutput.IsChecked=s.Hdr;
         windowKey=s.WindowKey;
         executable=s.Executable;
@@ -255,6 +256,7 @@ public sealed partial class MainWindow : Window
         MotionPasses.SelectedIndex=Math.Clamp(s.MotionPasses,0,4);
         RepairMode.SelectedIndex=Math.Clamp(s.RepairMode,0,3);
         SceneGuard.IsChecked=s.SceneGuard;
+        Autotune.IsChecked=s.Autotune;
         Smart.IsChecked=s.Smart;
         FollowRefresh.IsChecked=s.FollowRefresh;
         Countdown.Value=Math.Clamp(s.Countdown,0,15);
@@ -500,7 +502,7 @@ public sealed partial class MainWindow : Window
             SetForegroundWindow(nint.Parse(target.Value.GetProperty("hwnd").GetString()!));
         var request = JsonSerializer.Serialize(new {
             id, command, preview = new[]{T("previewTitle"),T("input"),T("output")}, hwnd = target?.GetProperty("hwnd").GetString(), pid = target?.GetProperty("pid").GetInt32(),
-            hdr=cfg.Hdr && !cfg.Dxgi,dxgi=cfg.Dxgi,screen=cfg.Screen,osd=cfg.Osd,osd_rows=cfg.Rows,static_hud=cfg.StaticHud,corner=cfg.Corner,color=cfg.Color,font=cfg.Font,opacity=cfg.Alpha,
+            hdr=cfg.Hdr && !cfg.Dxgi && cfg.Backend != 1,dxgi=cfg.Dxgi,screen=cfg.Screen,osd=cfg.Osd,osd_rows=cfg.Rows,static_hud=cfg.StaticHud,corner=cfg.Corner,color=cfg.Color,font=cfg.Font,opacity=cfg.Alpha,
             strength=cfg.Strength/100.0,filter=cfg.Filter,warp_strength=cfg.WarpStrength/100.0,
             responsive = cfg.Responsive, nearest = cfg.Nearest, factor = cfg.Mode switch { 2 => 3, 3 => 4, _ => 2 },
             warp = cfg.Warp, fov = cfg.Fov, pacer = cfg.Mode == 4, fg = cfg.Generate, sharp = cfg.Sharp, full = cfg.Full, adaptive = cfg.Mode == 1,
@@ -514,7 +516,7 @@ public sealed partial class MainWindow : Window
             contrail = new[]{"mouse","on","off"}[cfg.Trajectory],
             target = cfg.Target, fast = cfg.Fast, ratio = new double[]{0,1,1.5,2,-1}[cfg.Ratio],
             vrr = cfg.Sync == 2, nosync = cfg.Sync == 1, latency = cfg.Latency, queue = cfg.Depth,
-            gpu=Selector(cfg),capture_gpu=cfg.Dxgi?1:cfg.CaptureCard,
+            gpu=Selector(cfg),backend=cfg.Backend==1?"vulkan":"dx12",autotune=cfg.Autotune,tune_cache=Path.Combine(Path.GetDirectoryName(ProfileDir)!,"TuneCache"),capture_gpu=cfg.Dxgi?1:cfg.CaptureCard,
             transfer=cfg.Transfer,transfer_size=cfg.TransferLimit,gpu_fallback=cfg.FallbackEnabled,
             independent=cfg.Independent && !cfg.Dxgi,cursor_scale=cfg.PointerScale/100.0,clip = cfg.Clip, cursor = cfg.Cursor, show = cfg.Show
         });
@@ -523,7 +525,7 @@ public sealed partial class MainWindow : Window
             samples.Clear();lastSample=-1;loggedFrame=-1;
             LogNotice.Text = "";
             var options = System.Text.Json.Nodes.JsonNode.Parse(request)!.AsObject();
-            foreach (var key in new[] { "hwnd", "pid", "preview" }) options.Remove(key);
+            foreach (var key in new[] { "hwnd", "pid", "preview", "tune_cache" }) options.Remove(key);
             LogEngine($"capture={(cfg.Dxgi ? "DXGI" : "WGC")} {options.ToJsonString()}");
         }
         await p.StandardInput.WriteLineAsync(request);
@@ -634,6 +636,8 @@ public sealed partial class MainWindow : Window
             sessionInfo=Status.Text;
             Status.Text=T("debugRunning");
             sessionInfo+="  ·  "+data.GetProperty("capture_api").GetString();
+            if(data.TryGetProperty("backend",out var bk) && bk.GetString() is {Length:>0} bkName)
+                sessionInfo+="  ·  "+bkName+(data.TryGetProperty("coop",out var coop)&&coop.ValueKind==JsonValueKind.True?" (Tensor Core)":"");
             if(data.GetProperty("hdr").GetBoolean()) sessionInfo+="  ·  scRGB";
             if(data.TryGetProperty("gpu_fallback",out var retry)&&retry.ValueKind==JsonValueKind.True) sessionInfo+="  ·  "+T("gpuRetried");
             if(data.GetProperty("cross_gpu").GetBoolean()) sessionInfo+="  ·  "+T("crossGpu");

@@ -35,7 +35,10 @@ fn reconstruct(uv:vec2f, pixel:vec2f, base:vec3f)->vec3f {
     let x=vec2f(stepSize.x,0);
     let y=vec2f(0,stepSize.y);
     let base=sampleAt(v.uv);
-    let c=select(base,reconstruct(v.uv,stepSize,base),abs(dpdx(v.uv.x))<stepSize.x);
+    let upscale=abs(dpdx(v.uv.x))<stepSize.x;
+    var c=base;
+    if(upscale){c=reconstruct(v.uv,stepSize,base);}
+    if(strength<=0.0){return vec4f(c,1);}
     let l=sampleAt(v.uv-x);
     let r=sampleAt(v.uv+x);
     let u=sampleAt(v.uv-y);
@@ -55,19 +58,28 @@ fn reconstruct(uv:vec2f, pixel:vec2f, base:vec3f)->vec3f {
 @fragment fn overlay(v:Vertex)->@location(0) vec4f {
     return textureSampleLevel(src,linearSampler,v.uv,0);
 }
+fn lanczosWeights(f:f32)->vec4f{
+    let d=vec4f(1.0+f,f,1.0-f,2.0-f);
+    let a=max(d*3.14159265,vec4f(0.0001));
+    return 2.0*sin(a)*sin(a*0.5)/(a*a);
+}
 @fragment fn lanczos(v:Vertex)->@location(0) vec4f {
     let size=vec2f(textureDimensions(src));
+    let invSize=1.0/size;
     let p=v.uv*size-0.5;
+    let base=floor(p);
+    let f=p-base;
+    let wx=lanczosWeights(f.x);
+    let wy=lanczosWeights(f.y);
+    let norm=dot(wx,vec4f(1.0))*dot(wy,vec4f(1.0));
     var total=vec3f(0);
-    var norm=0.0;
-    for(var j=-1;j<=2;j++){
-        for(var i=-1;i<=2;i++){
-            let q=floor(p)+vec2f(f32(i),f32(j));
-            let a=max(abs(q-p)*3.14159265,vec2f(0.0001));
-            let k=2.0*sin(a)*sin(a*0.5)/(a*a);
-            total+=sampleAt((q+0.5)/size)*k.x*k.y;
-            norm+=k.x*k.y;
+    for(var j=0;j<4;j++){
+        let y=(base.y+f32(j)-0.5)*invSize.y;
+        var row=vec3f(0);
+        for(var i=0;i<4;i++){
+            row+=sampleAt(vec2f((base.x+f32(i)-0.5)*invSize.x,y))*wx[i];
         }
+        total+=row*wy[j];
     }
     return vec4f(clamp(total/norm,vec3f(0),vec3f(1)),1);
 }
@@ -98,18 +110,24 @@ fn cubicWeights(t:f32)->vec4f{
 }
 @fragment fn bicubic(v:Vertex)->@location(0) vec4f{
     let size=vec2f(textureDimensions(src));
+    let invSize=1.0/size;
     let p=v.uv*size-0.5;
-    let wx=cubicWeights(fract(p.x));
-    let wy=cubicWeights(fract(p.y));
+    let base=floor(p)-0.5;
+    let f=p-floor(p);
+    let wx=cubicWeights(f.x);
+    let wy=cubicWeights(f.y);
     var sum=vec3f(0);
     var lo=vec3f(1);
     var hi=vec3f(0);
     for(var j=0;j<4;j++){
+        let y=(base.y+f32(j))*invSize.y;
+        var row=vec3f(0);
         for(var i=0;i<4;i++){
-            let c=sampleAt((floor(p)+vec2f(f32(i),f32(j))-0.5)/size);
-            sum+=wx[i]*wy[j]*c;
+            let c=sampleAt(vec2f((base.x+f32(i))*invSize.x,y));
+            row+=wx[i]*c;
             if(i>0 && i<3 && j>0 && j<3){lo=min(lo,c);hi=max(hi,c);}
         }
+        sum+=wy[j]*row;
     }
     return vec4f(clamp(sum,lo,hi),1);
 }

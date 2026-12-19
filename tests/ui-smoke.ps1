@@ -76,7 +76,7 @@ try{
         $pattern.Collapse()
         Wait-Pattern 12
     }
-    Check-Choices "FrameModel" @($english.classicModel,$english.fullModel,$english.lightModel)
+    Check-Choices "FrameModel" @($english.fullModel,$english.classicModel,$english.lightModel)
     Check-Choices "Mode" @($english.fixed2,$english.adaptive,$english.fixed3,$english.fixed4,$english.pacer)
     Check-Choices "Pacing" @($english.uniform,$english.responsive)
     Check-Choices "Full" @($english.fullscreen,$english.preview)
@@ -103,7 +103,7 @@ try{
     Wait-Pattern 8
     Select-Language $chinese "zh-CN"
     if((Find-Control Fast).Current.HelpText -ne $chinese.helpFast){throw "Help translation failed"}
-    Check-Choices "FrameModel" @($chinese.classicModel,$chinese.fullModel,$chinese.lightModel)
+    Check-Choices "FrameModel" @($chinese.fullModel,$chinese.classicModel,$chinese.lightModel)
     Check-Choices "Mode" @($chinese.fixed2,$chinese.adaptive,$chinese.fixed3,$chinese.fixed4,$chinese.pacer)
     Check-Choices "Pacing" @($chinese.uniform,$chinese.responsive)
     Check-Choices "Full" @($chinese.fullscreen,$chinese.preview)
@@ -245,7 +245,7 @@ try{
         $saved=Get-Content -Raw $file|ConvertFrom-Json
         if(!$saved.Full -or (Find-Control ShowFps).Current.IsEnabled){throw "Fullscreen preset failed: $preset"}
         $generation="$($saved.FrameModel),$($saved.MotionSize),$($saved.Trajectory),$($saved.HudPin),$($saved.Strength)"
-        $profile=@{Competitive="2,2,0,True,0";Balanced="2,3,0,True,85";Casual="1,1,0,True,60";Video="1,1,1,False,0"}[$preset]
+        $profile=@{Competitive="1,2,0,True,0";Balanced="1,3,0,True,85";Casual="1,1,0,True,60";Video="1,1,1,False,0"}[$preset]
         if($generation -ne $profile -or $saved.MiddleWarp -or $saved.BlendMode -ne 0){throw "Generation mismatch $preset $generation"}
         $actual="$($saved.Mode),$($saved.Filter),$($saved.Latency),$($saved.Responsive)"
         $expected=@{Competitive="0,1,1,True";Casual="1,4,2,False";Video="0,3,3,False";Balanced="0,0,1,False"}[$preset]

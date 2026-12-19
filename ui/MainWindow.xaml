@@ -142,6 +142,7 @@
          <Grid Background="Transparent" Loaded="HelpRowLoaded"><ComboBox x:Name="MotionPasses" HorizontalAlignment="Stretch" SelectionChanged="RefreshGeneration"/></Grid>
          <Grid Background="Transparent" Loaded="HelpRowLoaded"><ComboBox x:Name="RepairMode" HorizontalAlignment="Stretch" SelectionChanged="RefreshGeneration"/></Grid>
          <Grid Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="SceneGuard" Checked="RefreshGeneration" Unchecked="RefreshGeneration"/></Grid>
+         <Grid Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="Autotune"/></Grid>
          <Button x:Name="EditHud" Click="EditRegions"/>
          <TextBlock x:Name="GenerationHint" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"/>
         </StackPanel>
@@ -211,6 +212,9 @@
         <ComboBox x:Name="CaptureApi" HorizontalAlignment="Stretch" SelectionChanged="CaptureChanged"/>
        </Grid>
        <TextBlock x:Name="CaptureHelp" TextWrapping="Wrap" Opacity="0.75"/>
+       <Grid Background="Transparent" Loaded="HelpRowLoaded">
+        <ComboBox x:Name="RenderBackend" HorizontalAlignment="Stretch" SelectionChanged="CaptureChanged"/>
+       </Grid>
        <Grid Background="Transparent" Loaded="HelpRowLoaded">
         <CheckBox x:Name="HdrOutput"/>
        </Grid>

@@ -131,9 +131,11 @@ impl Scaling {
             ratio,
             ..
         } = self;
+        let gpu = engine.gpu();
+        let mut enc = gpu.device.create_command_encoder(&Default::default());
         let pointer_layer = pointer.as_ref().filter(|_| hdr_output.is_none());
         let source = if let Some((tmp, pack)) = hdr_input {
-            pack.draw(engine, source, tmp, 1., None, None);
+            pack.encode(&mut enc, engine, source, tmp, 1., None, None);
             tmp
         } else {
             source
@@ -144,13 +146,14 @@ impl Scaling {
             (dst_out, osd)
         };
         if let Some((tmp, rcas)) = fsr {
-            scale.draw(engine, source, tmp, 0., None, None);
-            rcas.draw(engine, tmp, dst, 1., pointer_layer, layer);
+            scale.encode(&mut enc, engine, source, tmp, 0., None, None);
+            rcas.encode(&mut enc, engine, tmp, dst, 1., pointer_layer, layer);
         } else {
-            scale.draw(engine, source, dst, *ratio, pointer_layer, layer);
+            scale.encode(&mut enc, engine, source, dst, *ratio, pointer_layer, layer);
         }
         if let Some((tmp, unpack)) = hdr_output {
-            unpack.draw(engine, tmp, dst_out, 1., pointer.as_ref(), osd);
+            unpack.encode(&mut enc, engine, tmp, dst_out, 1., pointer.as_ref(), osd);
         }
+        gpu.queue.submit([enc.finish()]);
     }
 }
