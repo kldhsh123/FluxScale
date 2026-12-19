@@ -1,6 +1,19 @@
 param([switch]$Demo,[switch]$Test,[switch]$EngineOnly,[switch]$UIOnly,[switch]$StoreBuild)
 $ErrorActionPreference="Stop"
 Set-Location $PSScriptRoot
+$sdkHashes=@{
+    'frayxel_d3d12.dll'='0ca7e556166f7e0b500b6316b82f7bff6ffa2bb5d8a6478734b4c43a1ee7bce2'
+    'frayxel_gpu.dll'='f38d329a5ad2a0aaff5183079931bf5bb2d1baecc37ea485b6fe0e63d84b7ac9'
+    'frayxel_vk.dll'='bd5d61ee73376021d35f8028f0dd7781510f5f74b142f515e58a9c20dd3d2535'
+}
+if((Get-FileHash vendor/frayxel/motion.json -Algorithm SHA256).Hash -ne '4ce11857b4ad32590dd545b908399bb71d8d4afac4078461c24f98286959ca50'){
+    throw 'Frayxel motion model checksum mismatch'
+}
+$frayxel=foreach($name in $sdkHashes.Keys){
+    $path="vendor/frayxel/$name"
+    if((Get-FileHash $path -Algorithm SHA256).Hash -ne $sdkHashes[$name]){throw "Frayxel SDK checksum mismatch for $name"}
+    $path
+}
 if(!$EngineOnly -or $Demo){ & "$PSScriptRoot\packaging\dxc.ps1" }
 if(Test-Path .tools/cargo/bin/cargo.exe){
     $env:CARGO_HOME="$pwd\.tools\cargo"
@@ -55,4 +68,15 @@ if(!$EngineOnly){
     Copy-Item target/debug/dxcompiler.dll, target/debug/dxil.dll, target/debug/LICENSE-dxcompiler.txt, target/debug/LICENSE-dxil.txt $outputDir
     Copy-Item vendor/flyhigh/models $outputDir -Recurse -Force
     Copy-Item vendor/flyhigh/NOTICE, vendor/flyhigh/LICENSE $outputDir
+}
+function Copy-FrayxelRuntime([string]$Destination) {
+    $models=Join-Path $Destination 'models/frayxel'
+    New-Item -ItemType Directory -Path $models -Force | Out-Null
+    Copy-Item vendor/frayxel/motion.json $models -Force
+    Copy-Item $frayxel $Destination -Force
+    Copy-Item vendor/frayxel/LICENSE-Frayxel.txt, vendor/frayxel/NOTICE-Frayxel.txt $Destination -Force
+}
+if(!$UIOnly){ Copy-FrayxelRuntime target/release }
+if(Test-Path $outputDir){
+    Copy-FrayxelRuntime $outputDir
 }

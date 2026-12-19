@@ -108,6 +108,9 @@ pub struct EngineOptions {
         c = "backend (0 automatic, 1 Vulkan, 2 DX12, 3 Metal, 4 OpenGL)"
     )]
     pub backend: Option<wgpu::Backends>,
+    /// Enable unformatted storage image writes for external Vulkan compute passes.
+    #[option(values = "on, off", c = "Rust only")]
+    pub vulkan_unformatted_writes: bool,
     /// Use the cooperative-matrix kernels on the GPUs they are known to run on: NVIDIA over Vulkan. A GPU of another
     /// vendor gets the portable kernels even when its driver exposes cooperative matrices. Off = the portable
     /// kernels everywhere, the same ones the browser runs.
@@ -166,6 +169,7 @@ impl Default for EngineOptions {
     fn default() -> Self {
         EngineOptions {
             backend: None,
+            vulkan_unformatted_writes: false,
             tensor_cores: true,
             autotune: true,
             adapter: None,

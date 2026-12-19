@@ -7,7 +7,7 @@ if($version -notmatch '^\d+\.\d+\.\d+(-[a-zA-Z0-9.-]+)?$' -or ($Tag -and $Tag -n
 }
 if(!(Select-String -Path Cargo.toml -SimpleMatch "version = `"$version`"")){throw 'Rust and UI versions differ'}
 $dir=Resolve-Path 'artifacts/FluxScale-win-x64'
-foreach($file in @('FluxScale.exe','fluxscale-engine.exe','Assets/FluxScale.ico','Languages/en-US.json','Languages/zh-CN.json','dxcompiler.dll','dxil.dll','NOTICE','LICENSE','LICENSE-FluxScale.txt','LICENSE-Scaling.txt','LICENSE-dxil.txt','LICENSE-dxcompiler.txt','models/WEIGHTS_LICENSE.md','models/flyhighfg.json','models/graph.json','models/models.json')){
+foreach($file in @('FluxScale.exe','fluxscale-engine.exe','Assets/FluxScale.ico','Languages/en-US.json','Languages/zh-CN.json','frayxel_d3d12.dll','frayxel_gpu.dll','frayxel_vk.dll','LICENSE-Frayxel.txt','NOTICE-Frayxel.txt','dxcompiler.dll','dxil.dll','NOTICE','LICENSE','LICENSE-FluxScale.txt','LICENSE-Scaling.txt','LICENSE-dxil.txt','LICENSE-dxcompiler.txt','models/WEIGHTS_LICENSE.md','models/flyhighfg.json','models/graph.json','models/models.json')){
     if(!(Test-Path "$dir/$file")){throw "Missing release file $file"}
 }
 & "$PSScriptRoot/models.ps1" -Root "$dir/models"

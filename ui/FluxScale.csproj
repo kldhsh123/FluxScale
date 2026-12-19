@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>0.2.5</Version>
+    <Version>0.2.6</Version>
     <ApplicationIcon>Assets\FluxScale.ico</ApplicationIcon>
     <Authors>kldhsh123</Authors>
     <Copyright>Copyright © 2026 kldhsh123</Copyright>
@@ -29,6 +29,25 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="2.7.2" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" />
   </ItemGroup>
+  <!-- WinUI ships native MUI files as None items, outside SatelliteResourceLanguages. -->
+  <Target Name="FilterWinUILanguages" AfterTargets="AddMicrosoftWindowsAppSDKPayloadFilesFromComponents">
+    <ItemGroup>
+      <_UnusedWinUIResource Include="@(MicrosoftWindowsAppSDKFiles)"
+          Condition="'%(MicrosoftWindowsAppSDKFiles.Extension)' == '.mui'
+            and ('%(MicrosoftWindowsAppSDKFiles.Filename)' == 'Microsoft.ui.xaml.dll'
+              or '%(MicrosoftWindowsAppSDKFiles.Filename)' == 'Microsoft.UI.Xaml.Phone.dll')
+            and '%(MicrosoftWindowsAppSDKFiles.RecursiveDir)' != 'en-US\'
+            and '%(MicrosoftWindowsAppSDKFiles.RecursiveDir)' != 'zh-CN\'" />
+      <None Remove="@(_UnusedWinUIResource)" />
+      <_UnusedWinUIDir Include="@(_UnusedWinUIResource->'$(TargetDir)%(RecursiveDir)'->Distinct())" />
+    </ItemGroup>
+    <!-- Remove leftovers from builds made before filtering. Keep nonempty directories. -->
+    <Delete Files="@(_UnusedWinUIResource->'$(TargetDir)%(RecursiveDir)%(Filename)%(Extension)')" />
+    <RemoveDir Directories="%(_UnusedWinUIDir.Identity)"
+        Condition="'%(_UnusedWinUIDir.Identity)' != '' and Exists('%(_UnusedWinUIDir.Identity)')
+          and $([System.IO.Directory]::GetFiles('%(_UnusedWinUIDir.Identity)').Length) == 0
+          and $([System.IO.Directory]::GetDirectories('%(_UnusedWinUIDir.Identity)').Length) == 0" />
+  </Target>
   <Target Name="CopyEngine" AfterTargets="Build">
     <Copy SourceFiles="$(MSBuildProjectDirectory)\..\target\$(Configuration)\fluxscale-engine.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(MSBuildProjectDirectory)\..\target\$(Configuration)\fluxscale-engine.exe')" />
   </Target>

@@ -1,6 +1,7 @@
 param([Parameter(Mandatory)][string]$Root)
 $ErrorActionPreference='Stop'
 $expected = @{
+    'frayxel/motion.json' = '4ce11857b4ad32590dd545b908399bb71d8d4afac4078461c24f98286959ca50'
     'flyhighfg.bin' = '7580818cad626fb862fbb16f883fd20f9fc1abaa36b866d182f2e70085738de6'
     'flyhighfg.json' = '7da90ce718cbb33a0046f9a9f08449d7a007a3c9fd20caf6dea1f13bf6d2b078'
     'graph.json' = '5d367b59abf2a086c8529b3c8b7ba3990e11189a4b2150b362c4597c75d87d12'
@@ -18,5 +19,5 @@ foreach($file in $expected.Keys){
         $stream=[IO.MemoryStream]::new($bytes)
         try { $hash=(Get-FileHash -InputStream $stream).Hash } finally { $stream.Dispose() }
     }else{ $hash=(Get-FileHash -LiteralPath $path).Hash }
-    if($hash -ne $expected[$file]){ throw "FlyHigh checksum mismatch for $file" }
+    if($hash -ne $expected[$file]){ throw "Model checksum mismatch for $file" }
 }

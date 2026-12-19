@@ -7,6 +7,18 @@ public sealed partial class MainWindow
 {
     private void TranslateGeneration()
     {
+        FrameEngine.Header = T("frameEngine");
+        Choices(FrameEngine,"flyhighEngine","frayxelEngine");
+        FxVersion.Header = T("frameModel");
+        Choices(FxVersion,"frayxelStandard","frayxelPerformance","frayxelAi");
+        FxBackend.Header = T("fxBackend");
+        Choices(FxBackend,"backendDx12","fxDx11","backendVulkan");
+        FxWide.Content=T("fxWide");
+        FxPixel.Content=T("fxPixel");
+        FxAiHint.Text=T("fxAiHint");
+        FxMode.Header = T("mode");
+        Choices(FxMode,"fixed2","fixed3","fixed4");
+        FrayxelHint.Text = T("frayxelHint");
         FrameModel.Header = T("frameModel");
         Choices(FrameModel,"classicModel","fullModel","lightModel");
         AdvancedFrames.Header = T("advancedFrames");
@@ -41,6 +53,20 @@ public sealed partial class MainWindow
     private void UpdateGeneration()
     {
         if (MiddleWarp == null || RenderPath==null || applying) return;
+        if (Fov == null || Autotune == null) return;
+        bool fx = Generation.IsOn && FrameEngine.SelectedIndex > 0;
+        Generation.OnContent = fx ? "Frayxel" : "FlyHigh";
+        FrameEngine.IsEnabled = Generation.IsOn;
+        bool ai = fx && FxVersion.SelectedIndex == 2;
+        FxSettings.Visibility = FrayxelHint.Visibility = fx ? Visibility.Visible : Visibility.Collapsed;
+        FxBackendRow.Visibility = FxModeRow.Visibility = fx && !ai ? Visibility.Visible : Visibility.Collapsed;
+        FxFlowTools.Visibility = fx && !ai && FxBackend.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+        FxAiHint.Visibility = ai ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var row in new[]{FrameModelRow,ModeRow,TargetRow,FastRow,SmartRow,FollowRefreshRow})
+            row.Visibility = fx ? Visibility.Collapsed : Visibility.Visible;
+        AdvancedFrames.Visibility = fx ? Visibility.Collapsed : Visibility.Visible;
+        Warp.IsEnabled = WarpStrength.IsEnabled = Fov.IsEnabled = RenderBackend.IsEnabled = Autotune.IsEnabled = !fx;
+        HdrOutput.IsEnabled = !fx && CaptureApi.SelectedIndex != 1 && RenderBackend.SelectedIndex != 1;
         FrameModel.IsEnabled = AdvancedFrames.IsEnabled = Generation.IsOn;
         Trajectory.IsEnabled = FrameModel.SelectedIndex > 0;
         bool quick=OverrideFlag(RenderPath.SelectedIndex)??Fast.IsChecked==true;
@@ -55,7 +81,7 @@ public sealed partial class MainWindow
         MotionSize.IsEnabled=Smart.IsChecked!=true;
         FollowRefresh.IsEnabled=Mode.SelectedIndex is 1 or 4;
         Target.IsEnabled=FollowRefresh.IsEnabled && FollowRefresh.IsChecked!=true;
-        MiddleWarp.IsEnabled = Generation.IsOn && quick && Warp.IsChecked == true;
+        MiddleWarp.IsEnabled = !fx && Generation.IsOn && quick && Warp.IsChecked == true;
     }
 
     private string PacerSummary(JsonElement p)

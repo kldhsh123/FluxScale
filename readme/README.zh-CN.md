@@ -5,9 +5,11 @@
 <p align="center">
   <a href="https://github.com/kldhsh123/FluxScale/releases"><img src="https://img.shields.io/github/v/release/kldhsh123/FluxScale?style=flat-square&labelColor=57606a&color=0d9488&label=release" alt="Release"></a>
   <a href="https://github.com/kldhsh123/FluxScale/releases"><img src="https://img.shields.io/github/downloads/kldhsh123/FluxScale/total?style=flat-square&labelColor=57606a&color=0d9488&label=downloads" alt="总下载量"></a>
-  <a href="https://github.com/getflyhigh/flyhigh-engine"><img src="https://img.shields.io/badge/uses-FlyHigh-1c1c1f?style=flat-square&labelColor=57606a&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMi40MiAtNC41Nikgc2NhbGUoMS4wNjk4KSIgZmlsbD0iI0ZGRkZGRiI%2BPHBhdGggZD0iTTkxLjM2IDcuNTFMNi4wMCA4NC4wMEw0OC4wMSA2MS40OFoiLz48cGF0aCBmaWxsLW9wYWNpdHk9Ii40NSIgZD0iTTkyLjY0IDguNDlMNTEuOTkgNjQuNTJMNzAuMDAgOTQuMDBaIi8%2BPC9nPjwvc3ZnPg%3D%3D" alt="Uses FlyHigh"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078d4?style=flat-square&labelColor=57606a" alt="平台：Windows 10/11 x64">
-  <img src="https://img.shields.io/badge/GPU-DirectX%2012-1c1c1f?style=flat-square&labelColor=57606a" alt="GPU：DirectX 12">
+  <br>
+  <a href="https://github.com/shiquc/Frayxel-Frame-Generation"><img src="https://img.shields.io/badge/uses-Frayxel-1c1c1f?style=flat-square&labelColor=57606a" alt="Frayxel"></a>
+  <a href="https://github.com/getflyhigh/flyhigh-engine"><img src="https://img.shields.io/badge/uses-FlyHigh-1c1c1f?style=flat-square&labelColor=57606a&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMi40MiAtNC41Nikgc2NhbGUoMS4wNjk4KSIgZmlsbD0iI0ZGRkZGRiI%2BPHBhdGggZD0iTTkxLjM2IDcuNTFMNi4wMCA4NC4wMEw0OC4wMSA2MS40OFoiLz48cGF0aCBmaWxsLW9wYWNpdHk9Ii40NSIgZD0iTTkyLjY0IDguNDlMNTEuOTkgNjQuNTJMNzAuMDAgOTQuMDBaIi8%2BPC9nPjwvc3ZnPg%3D%3D" alt="Uses FlyHigh"></a>
+  <img src="https://img.shields.io/badge/GPU-DX12%20%2F%20Vulkan-1c1c1f?style=flat-square&labelColor=57606a" alt="GPU：DX12 / Vulkan">
   <a href="../LICENSE"><img src="https://img.shields.io/badge/license-GPL%20v3-1c1c1f?style=flat-square&labelColor=57606a" alt="许可证：GPL v3"></a>
 </p>
 
@@ -27,7 +29,7 @@ FluxScale 为 Windows 上任意窗口化游戏、视频和应用提供实时 GPU
 
 ## 快速开始
 
-需要 Windows 10 2004 或更高版本的 x64 系统、支持 DirectX 12 的显卡和较新的驱动。
+需要 Windows 10 2004 或更高版本的 x64 系统和较新的显卡驱动。FluxScale 支持 DirectX 12（默认）和 Vulkan 渲染。Frayxel 的 DirectX 11 模式通过 D3D11On12 运行，仍需支持 DirectX 12 的显卡。
 
 1. 在 [Releases](https://github.com/kldhsh123/FluxScale/releases) 下载 **Setup.exe** 安装到当前用户，或将 **Portable.zip** 完整解压后运行 **FluxScale.exe**。请保留同目录的引擎、模型和运行库。
 2. 以窗口化或无边框模式启动游戏，刷新窗口列表并选择游戏。
@@ -70,5 +72,7 @@ FluxScale 为 Windows 上任意窗口化游戏、视频和应用提供实时 GPU
 [贡献指南](../CONTRIBUTING.md) 介绍编译、测试和发布。提交 [问题反馈](https://github.com/kldhsh123/FluxScale/issues) 时请附显卡、系统版本、捕获方式和复现步骤，也欢迎加入 [Discord](https://discord.gg/CKrvgCyK4y) 或 [QQ 群（330316577）](https://qm.qq.com/cgi-bin/qm/qr?k=7rvmrvR100Is9aAp0ZsjmfiG7e0Cv6ZB&jump_from=webapi&authKey=mEN/epjvPHcT+Sb61/XO0Mi5egs2xJBhZm9Wm5MmgEWrpNa0ZOY3fzUf+pvqfijD) 交流。
 
 FluxScale 由 [kldhsh123](https://github.com/kldhsh123) 开发，按 [GPL v3](../LICENSE) 发布。感谢 getflyhigh 的 [FlyHigh Engine](https://github.com/getflyhigh/flyhigh-engine) 提供插帧与帧调度能力。[引擎代码](../vendor/flyhigh/LICENSE) 使用 Apache 2.0。**随附的 FlyHighFG、FlyHighFG2 和 FlyHighFG2s 权重单独采用 [CC BY-NC 4.0](../vendor/flyhigh/models/WEIGHTS_LICENSE.md)，商业使用需要另行授权。** 详见[上游声明](../vendor/flyhigh/NOTICE)。
+
+感谢 [shiquc](https://github.com/shiquc) 提供 [Frayxel Frame Generation](https://github.com/shiquc/Frayxel-Frame-Generation)。随附的 DirectX 11、DirectX 12、Vulkan SDK 和 AI 运动融合模型采用 [MPL 2.0](../vendor/frayxel/LICENSE-Frayxel.txt) 许可。对应源码和模型的获取方式见 [Frayxel 分发声明](../vendor/frayxel/NOTICE-Frayxel.txt)。
 
 感谢 [AMD FidelityFX FSR](https://github.com/GPUOpen-Effects/FidelityFX-FSR)、[NVIDIA Image Scaling](https://github.com/NVIDIAGameWorks/NVIDIAImageScaling) 和 [Microsoft DirectX Shader Compiler](https://github.com/microsoft/DirectXShaderCompiler)。相关声明见[缩放算法许可](../LICENSE-Scaling.txt)及程序目录内的许可文件。

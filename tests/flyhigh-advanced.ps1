@@ -1,4 +1,4 @@
-param([string]$BuildFolder='FluxScale-win-x64',[string]$Baseline,[switch]$SkipHdr,[ValidateSet('dx12','vulkan')][string]$Backend='dx12')
+param([string]$BuildFolder='FluxScale-win-x64',[string]$Baseline,[switch]$Frayxel,[switch]$FxDx11,[switch]$SkipHdr,[ValidateSet('dx12','vulkan')][string]$Backend='dx12')
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
@@ -58,6 +58,11 @@ function Test-Stream($folder,$label,$opts,$count=2){
         if($job.pacer){Write-Host ($s.pacer|ConvertTo-Json -Compress)}
         if($s.generated -le 0){throw "$label did not interpolate"}
         if($label -like 'HDR Pacer*' -and $samples[-1].generated -le ($samples[2].generated+1)){throw 'Interpolation stopped'}
+        if($Frayxel -and ($g.engine -ne 'frayxel' -or $g.model -ne $label -or $s.generated -le $samples[0].generated)){throw 'Frayxel stream mismatch or stalled'}
+        if($Frayxel){
+            $api=if($FxDx11){'dx11'}else{$Backend}
+            if($g.api -ne $api -or $g.factor -ne $opts.factor -or $g.wide -ne [bool]$opts.fx_wide -or $g.pixel -ne [bool]$opts.fx_pixel){throw "Wrong Frayxel settings"}
+        }
         if($opts.anchor -and $g.anchor -ne $opts.anchor){throw 'Anchor mode mismatch'}
         if($label -eq 'budget' -and !$g.warmup_pair_ms){throw 'Missing warm-up timing'}
         if($opts.crosswind -and (!$g.crosswind -or !$g.vernier)){throw 'Motion correction inactive'}
@@ -75,6 +80,21 @@ function Test-Stream($folder,$label,$opts,$count=2){
     }
 }
 try {
+    if($Frayxel){
+        if($FxDx11){
+            Test-Stream $BuildFolder 'Frayxel AI' @{fg_engine='frayxel';fx_dx11=$true;fx_ai=$true;factor=2}
+            Test-Stream $BuildFolder 'Frayxel Standard' @{fg_engine='frayxel';fx_dx11=$true;fx_wide=$true;factor=2}
+            Test-Stream $BuildFolder 'Frayxel Standard' @{fg_engine='frayxel';fx_dx11=$true;fx_pixel=$true;factor=2}
+        }
+        foreach($performance in $false,$true){
+            $label=if($performance){'Frayxel Performance'}else{'Frayxel Standard'}
+            foreach($factor in 2,3,4){
+                Write-Host "Testing ${factor}x"
+                Test-Stream $BuildFolder $label @{fg_engine='frayxel';fx_dx11=[bool]$FxDx11;fx_performance=$performance;factor=$factor}
+            }
+        }
+        return
+    }
     if($Baseline){
         Test-Stream $Baseline 'baseline' @{} 7
         Test-Stream $BuildFolder 'current' @{} 7
