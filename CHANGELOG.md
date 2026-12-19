@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.2.5
+
+### Added
+
+- Added a selectable **Vulkan** render backend alongside the default **DirectX 12** backend. On supported NVIDIA GPUs, Vulkan unlocks Tensor Core cooperative matrix acceleration for lower GPU load and faster frame generation. HDR output remains on DirectX 12 where scRGB surface support is available.
+- Added an optional **Autotune GPU kernels** toggle under Advanced frame generation settings with a persistent `TuneCache`.
+
+### Changed
+
+- Registered captured SDR shared textures directly into the frame-generation stream to eliminate the per-frame BGRA-to-RGBA conversion pass.
+- Optimized the Enhance, Lanczos and Bicubic scaling shaders, merged multi-pass scaling (including FSR and HDR) into a single GPU command submission, and skipped redundant full-screen clears.
+- Standardized the default frame generation model and all four quick presets (Competitive, Balanced, Casual and Video) on **FlyHighFG2**, and refreshed the English and Chinese README screenshots and preset documentation.
+
+### Fixed
+
+- Fixed inflated WGC skipped-frame counts, callback FPS and input bandwidth readings immediately after pausing and resuming capture. Paused WGC frames are now drained directly in the `FrameArrived` callback without waking the copy worker, and intake/drop baselines are synchronized on resume and on the first active frame.
+
+## 0.2.4
+
+### Added
+
+- Added capture-stage border cropping for both WGC and DXGI capture, including automatic cursor coordinate mapping for the cropped region and per-profile persistence.
+- Added a dedicated **Border crop** card and a resizable interactive crop editor window with a one-shot WGC snapshot preview, draggable edges and corners, pixel trim inputs, recapture and restore controls.
+
+### Changed
+
+- Integrated the global motion matching optimization from FlyHigh Engine ([0ced994](https://github.com/getflyhigh/flyhigh-engine/commit/0ced994)), reusing key coordinates per tile and overlapping independent dot products per lane to reduce GPU work in FlyHighFG2 while preserving the original softmax update order.
+- Switched the **Competitive** preset default to fixed 2× frame generation and marked **FlyHigh Pacer** as experimental.
+- Placed the **Global hotkeys** and **Performance monitor** cards side-by-side with responsive control widths.
+
+## 0.2.3
+
+### Added
+
+- Added Microsoft Store update checks via `StoreContext` in Store builds to check and install updates or open the Microsoft Store updates page, while keeping Store and standalone GitHub updaters isolated. Updated Store packaging, localizations and `PRIVACY.md`.
+- Added a **Community & feedback** card in Settings with links to Discord, the QQ group (with one-click copy of the QQ group ID) and GitHub Issues.
+- Added `packaging/version.py` to update version numbers consistently across project files.
+
+### Fixed
+
+- Fixed overlapping HUD settings controls and separated their hover tooltips.
+
 ## 0.2.2
 
 ### Changed
