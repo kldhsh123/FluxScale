@@ -210,6 +210,7 @@ public sealed partial class MainWindow
         ReportIssue.Content=T("reportIssue");
         ThanksTitle.Text=T("thanks");
         AuthorLine.Text=T("author");
+        Sponsor.Content=T("sponsor");
         Rights.Text=T("rights");
         PresetHeader.Text=T("quick");
         PresetHint.Text=T("presetHint");

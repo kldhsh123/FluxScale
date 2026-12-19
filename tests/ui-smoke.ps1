@@ -76,6 +76,7 @@ try{
         $pattern.Collapse()
         Wait-Pattern 12
     }
+    Check-Choices "FrameEngine" @($english.flyhighEngine,$english.frayxelEngine)
     Check-Choices "FrameModel" @($english.fullModel,$english.classicModel,$english.lightModel)
     Check-Choices "Mode" @($english.fixed2,$english.adaptive,$english.fixed3,$english.fixed4,$english.pacer)
     Check-Choices "Pacing" @($english.uniform,$english.responsive)
@@ -103,6 +104,7 @@ try{
     Wait-Pattern 8
     Select-Language $chinese "zh-CN"
     if((Find-Control Fast).Current.HelpText -ne $chinese.helpFast){throw "Help translation failed"}
+    Check-Choices "FrameEngine" @($chinese.flyhighEngine,$chinese.frayxelEngine)
     Check-Choices "FrameModel" @($chinese.fullModel,$chinese.classicModel,$chinese.lightModel)
     Check-Choices "Mode" @($chinese.fixed2,$chinese.adaptive,$chinese.fixed3,$chinese.fixed4,$chinese.pacer)
     Check-Choices "Pacing" @($chinese.uniform,$chinese.responsive)
@@ -134,6 +136,17 @@ try{
     $about.Expand()
     Wait-Pattern 12
     if((Find-Control LicenseText).Current.Name -notmatch 'GNU GENERAL PUBLIC LICENSE'){throw "License missing"}
+    if((Find-Control Credits).Current.Name -notmatch 'shiquc.*Frayxel'){throw "Frayxel credits missing"}
+    $licenses=(Find-Control LicensePicker).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+    foreach($entry in @{"Frayxel $([char]183) NOTICE"='Frayxel Frame Generation';"Frayxel $([char]183) MPL 2.0"='Mozilla Public License Version 2.0'}.GetEnumerator()){
+        $licenses.Expand()
+        Wait-Pattern 10
+        $item=$root.FindFirst([Windows.Automation.TreeScope]::Descendants,(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$entry.Key)))
+        $item.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        $licenses.Collapse()
+        Wait-Pattern 10
+        if((Find-Control LicenseText).Current.Name -notmatch $entry.Value){throw "Missing $($entry.Key)"}
+    }
     $about.Collapse()
     $window=$root.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern)
     foreach($state in @("Maximized","Normal")){
@@ -164,9 +177,18 @@ try{
     Wait-Pattern 8
     function Select-TestWindow {
     $combo=Find-Control Targets
-    $combo.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
-    Wait-Pattern 12
-    $item=$root.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)|Where-Object {$_.Current.Name -like "FluxScale UI Test $PID*"}|Select-Object -First 1
+    $popup=$combo.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+    for($attempt=0;$attempt -lt 3;$attempt++){
+        if($attempt){
+            $popup.Collapse()
+            (Find-Control Refresh).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Wait-Pattern 20
+        }
+        $popup.Expand()
+        Wait-Pattern 12
+        $item=$root.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)|Where-Object {$_.Current.Name -like "FluxScale UI Test $PID*"}|Select-Object -First 1
+        if($item){break}
+    }
     if(!$item){(Find-Control Status).Current.Name; throw "test window missing"}
     $item.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
     $combo.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
@@ -233,6 +255,25 @@ try{
         Wait-Pattern 8
         if($id -eq "Full" -and !(Find-Control ShowFps).Current.IsEnabled){throw "Preview controls disabled"}
     }
+    Select-Preview FrameEngine frayxelEngine
+    Select-Preview FxVersion frayxelPerformance
+    Check-Choices "FxMode" @($english.fixed2,$english.fixed3,$english.fixed4)
+    Select-Preview FxMode fixed4
+    Select-Preview FxBackend fxDx11
+    foreach($name in 'FxWide','FxPixel'){
+        (Find-Control $name).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+    }
+    Select-Preview FxVersion frayxelAi
+    if((Find-Control FxMode) -or (Find-Control FxWide)){throw 'Invalid AI settings visible'}
+    Select-Preview FxVersion frayxelPerformance
+    Check-Choices "FxMode" @($english.fixed4,$english.fixed3,$english.fixed2)
+    if((Find-Control RenderBackend).Current.IsEnabled -or (Find-Control Warp).Current.IsEnabled){throw 'Frayxel constraints inactive'}
+    (Find-Control SaveProfile).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Wait-Pattern 10
+    $fxSettings=Get-Content -Raw $file|ConvertFrom-Json
+    if(!$fxSettings.FxWide -or !$fxSettings.FxPixel -or $fxSettings.FxBackend -ne 1 -or $fxSettings.FrameEngine -ne 1 -or $fxSettings.FxVersion -ne 1 -or $fxSettings.FxMode -ne 2){throw "Frayxel settings not saved"}
+    Select-Preview FrameEngine flyhighEngine
+    if(!(Find-Control RenderBackend).Current.IsEnabled){throw 'Backend still locked'}
     Select-Preview FrameModel lightModel
     foreach($preset in @("Competitive","Casual","Video","Balanced")){
         $before=Get-Content -Raw $file
@@ -354,6 +395,18 @@ try{
     Invoke-WhenReady Action
     Wait-Pattern 30
     if(!(Find-Control Refresh).Current.IsEnabled){throw "stop failed"}
+    # The saved FlyHigh session uses HDR and warp. Frayxel must override both for this run only.
+    Select-Preview FrameEngine frayxelEngine
+    Select-Preview FxVersion frayxelAi
+    Invoke-WhenReady Action
+    for($i=0;$i -lt 25;$i++){
+        Wait-Pattern 20
+        if((Find-Control ResolutionInfo).Current.Name -match 'Frayxel AI.*DX11.*2'){break}
+    }
+    if($i -ge 25){throw "Frayxel preview failed"}
+    Invoke-WhenReady Action
+    Wait-Pattern 30
+    Select-Preview FrameEngine flyhighEngine
     $debugRoot.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()
     Wait-Pattern 12
     if($toggle.Current.ToggleState -ne "Off"){throw "Debug toggle failed to reset"}
@@ -376,7 +429,13 @@ try{
     if($fast.Current.ToggleState -ne 'On'){$fast.Toggle()}
     Wait-Pattern 8
     foreach($id in 'Crosswind','Vernier','Warmup','Ladder'){
-        (Find-Control $id).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+        for($retry=0;$retry -lt 15;$retry++){
+            $setting=Find-Control $id
+            if($setting -and $setting.Current.IsEnabled){break}
+            Wait-Pattern 4
+        }
+        if(!$setting -or !$setting.Current.IsEnabled){throw "Advanced setting unavailable: $id"}
+        $setting.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
         Wait-Pattern 4
     }
     if((Find-Control MotionPasses).Current.IsEnabled){throw "Ladder should choose passes"}

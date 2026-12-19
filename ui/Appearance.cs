@@ -9,7 +9,18 @@ namespace FluxScale;
 public sealed partial class MainWindow
 {
     private static string AppearancePath=>Path.Combine(ProfileDir,"theme.txt");
-    private static readonly string[] Notices={"LICENSE-FluxScale.txt","NOTICE","LICENSE","models/WEIGHTS_LICENSE.md","LICENSE-Scaling.txt","LICENSE-dxcompiler.txt","LICENSE-dxil.txt"};
+    private static readonly (string Title, string File)[] Notices =
+    [
+        ("FluxScale · GPL v3", "LICENSE-FluxScale.txt"),
+        ("FlyHigh Engine · NOTICE", "NOTICE"),
+        ("FlyHigh Engine · Apache 2.0", "LICENSE"),
+        ("FlyHighFG · CC BY-NC 4.0", "models/WEIGHTS_LICENSE.md"),
+        ("Frayxel · NOTICE", "NOTICE-Frayxel.txt"),
+        ("Frayxel · MPL 2.0", "LICENSE-Frayxel.txt"),
+        ("AMD FSR 1 / NVIDIA NIS · MIT", "LICENSE-Scaling.txt"),
+        ("DirectX Shader Compiler", "LICENSE-dxcompiler.txt"),
+        ("DXIL", "LICENSE-dxil.txt")
+    ];
     private void InitAppearance()
     {
         var version=typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
@@ -25,7 +36,7 @@ public sealed partial class MainWindow
             RootLayout.Loaded+=(_,_)=>TintTitleBar();
         }
         else FluxTitleBar.Visibility=Visibility.Collapsed;
-        LicensePicker.ItemsSource=new[]{"FluxScale · GPL v3","FlyHigh Engine · NOTICE","FlyHigh Engine · Apache 2.0","FlyHighFG · CC BY-NC 4.0","AMD FSR 1 / NVIDIA NIS · MIT","DirectX Shader Compiler","DXIL"};
+        LicensePicker.ItemsSource=Notices.Select(n=>n.Title).ToArray();
         LicensePicker.SelectedIndex=0;
         try
         {
@@ -69,7 +80,7 @@ public sealed partial class MainWindow
     {
         int index=LicensePicker.SelectedIndex;
         if(index<0)return;
-        try{LicenseText.Text=File.ReadAllText(Path.Combine(AppContext.BaseDirectory,Notices[index]));}
+        try{LicenseText.Text=File.ReadAllText(Path.Combine(AppContext.BaseDirectory,Notices[index].File));}
         catch(Exception ex){LicenseText.Text=ex.Message;}
     }
 
@@ -77,7 +88,7 @@ public sealed partial class MainWindow
     {
         var settings = ReadSettings() with
         {
-            Cursor=false, Independent=true,
+            Cursor=false, Independent=true, FrameEngine=0,
             Full=true, SuperResolutionEnabled=true, Generate=true, Nearest=false, Sharp=false,
             RenderPath=0, LinearTime=0, MotionPasses=0, RepairMode=0, Smart=false, FollowRefresh=false, SceneGuard=true,
             AnchorMode=0,Crosswind=false,Vernier=false,NativeHdr=false,Ladder=false,Warmup=false,SlicePair=false,EvenSource=false,HalfFast=false,AutoSpread=false,Arrival=false,

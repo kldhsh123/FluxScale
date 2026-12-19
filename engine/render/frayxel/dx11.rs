@@ -1,0 +1,286 @@
+// D3D11On12 consumes the same resources and DIRECT queue as wgpu. Flush
+// after release so the next wgpu submission sees COPY_SOURCE again.
+use super::*;
+use abi::{Caps, Config, Output, Ptr, Timing};
+use wgpu::hal::api::Dx12;
+use windows::{
+    Win32::Graphics::{
+        Direct3D11::*, Direct3D11on12::*, Direct3D12::*, Dxgi::Common::DXGI_FORMAT_R8G8B8A8_UNORM,
+    },
+    core::{Interface, s},
+};
+
+#[repr(C)]
+#[derive(Default)]
+struct Input {
+    size: u32,
+    reset: u32,
+    factor: u32,
+    mask: u32,
+    serial: u64,
+    timestamp: u64,
+    current: Ptr,
+    outputs: [Ptr; 3],
+}
+#[repr(C)]
+#[derive(Default)]
+struct Api {
+    size: u32,
+    version: u32,
+    caps: Option<unsafe extern "C" fn(Ptr, *mut Caps) -> i32>,
+    create: Option<unsafe extern "C" fn(Ptr, *const Config, *mut Ptr) -> i32>,
+    format: Option<unsafe extern "C" fn(Ptr, u32, *mut u32) -> i32>,
+    submit: Option<unsafe extern "C" fn(Ptr, *const Input, *mut Output) -> i32>,
+    reset: Option<unsafe extern "C" fn(Ptr)>,
+    destroy: Option<unsafe extern "C" fn(Ptr)>,
+    error: abi::LastError,
+    timing: Option<unsafe extern "C" fn(Ptr, *mut Timing) -> i32>,
+}
+const _: () = assert!(size_of::<Input>() == 64 && size_of::<Api>() == 72);
+pub(super) struct Stream11 {
+    api: Api,
+    stream: Ptr,
+    serial: u64,
+    bridge: ID3D11On12Device,
+    ctx: ID3D11DeviceContext,
+    resources: Vec<Option<ID3D11Resource>>,
+    input: ID3D11ShaderResourceView,
+    outputs: Vec<ID3D11UnorderedAccessView>,
+    _lib: abi::Library,
+}
+fn weights() -> Result<Vec<f32>> {
+    #[cfg(test)]
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("vendor/frayxel/motion.json");
+    #[cfg(not(test))]
+    let path = std::env::current_exe()?
+        .with_file_name("models")
+        .join("frayxel/motion.json");
+    let model: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)?;
+    ensure!(
+        model["schema"] == "frayxel-dis-midpoint-v1",
+        "Frayxel model schema"
+    );
+    let w = &model["weights"];
+    let rows: [[f32; 12]; 8] = serde_json::from_value(w["w"].clone())?;
+    let mut data: Vec<_> = rows.into_iter().flatten().collect();
+    for key in ["b", "out"] {
+        data.extend(serde_json::from_value::<[f32; 12]>(w[key].clone())?);
+    }
+    data.extend(serde_json::from_value::<[f32; 1]>(w["bias"].clone())?);
+    ensure!(
+        data.len() == 121 && data.iter().all(|v| v.is_finite()),
+        "Frayxel model weights"
+    );
+    Ok(data)
+}
+impl Stream11 {
+    pub fn new(
+        engine: &Engine,
+        input: &wgpu::Texture,
+        outputs: &[wgpu::Texture],
+        o: Options,
+    ) -> Result<Self> {
+        let (lib, addr) = abi::load("frayxel_gpu.dll", s!("fxGetRealtimeApiD3D11"))
+            .context("engine.frayxelLoad")?;
+        let mut api = Api {
+            size: size_of::<Api>() as u32,
+            ..Default::default()
+        };
+        unsafe {
+            let get: unsafe extern "C" fn(u32, *mut Api) -> i32 = std::mem::transmute(addr);
+            ensure!(
+                get(abi::VERSION, &mut api) == 0
+                    && api.version == abi::VERSION
+                    && api.size >= size_of::<Api>() as u32
+                    && api.caps.is_some()
+                    && api.create.is_some()
+                    && api.format.is_some()
+                    && api.submit.is_some()
+                    && api.destroy.is_some(),
+                "Frayxel DX11 ABI mismatch"
+            );
+            let gpu = engine.gpu();
+            let device = gpu
+                .device
+                .as_hal::<Dx12>()
+                .context("engine.dx")?
+                .raw_device()
+                .clone();
+            let queue = gpu
+                .queue
+                .as_hal::<Dx12>()
+                .context("engine.dx")?
+                .as_raw()
+                .clone();
+            let (mut dev, mut ctx) = (None, None);
+            D3D11On12CreateDevice(
+                &device,
+                0,
+                None,
+                Some(&[Some(queue.cast()?)]),
+                0,
+                Some(&mut dev),
+                Some(&mut ctx),
+                None,
+            )?;
+            let dev = dev.context("engine.dx")?;
+            let ctx = ctx.context("engine.dx")?;
+            let bridge: ID3D11On12Device = dev.cast()?;
+            let mut caps = Caps {
+                size: size_of::<Caps>() as u32,
+                ..Default::default()
+            };
+            abi::check(api.caps.unwrap()(dev.as_raw(), &mut caps), api.error)?;
+            ensure!(
+                if o.ai {
+                    caps.flags & 2 != 0 && caps.max_model >= 2
+                } else {
+                    caps.flags & 1 != 0 && caps.max_flow > outputs.len() as u32
+                },
+                "engine.frayxelMode"
+            );
+            let mut resources = Vec::new();
+            for (i, t) in std::iter::once(input).chain(outputs).enumerate() {
+                let flags = D3D11_RESOURCE_FLAGS {
+                    BindFlags: if i == 0 {
+                        D3D11_BIND_SHADER_RESOURCE.0 as u32
+                    } else {
+                        D3D11_BIND_UNORDERED_ACCESS.0 as u32
+                    },
+                    ..Default::default()
+                };
+                let mut wrapped: Option<ID3D11Resource> = None;
+                bridge.CreateWrappedResource(
+                    t.as_hal::<Dx12>().context("engine.dx")?.raw_resource(),
+                    &flags,
+                    D3D12_RESOURCE_STATE_COPY_SOURCE,
+                    D3D12_RESOURCE_STATE_COPY_SOURCE,
+                    &mut wrapped,
+                )?;
+                resources.push(Some(wrapped.context("engine.dx")?));
+            }
+            let mut view = None;
+            let fmt = DXGI_FORMAT_R8G8B8A8_UNORM;
+            let srv = D3D11_SHADER_RESOURCE_VIEW_DESC {
+                Format: fmt,
+                ViewDimension: windows::Win32::Graphics::Direct3D::D3D_SRV_DIMENSION_TEXTURE2D,
+                Anonymous: D3D11_SHADER_RESOURCE_VIEW_DESC_0 {
+                    Texture2D: D3D11_TEX2D_SRV {
+                        MostDetailedMip: 0,
+                        MipLevels: 1,
+                    },
+                },
+            };
+            dev.CreateShaderResourceView(
+                resources[0].as_ref().unwrap(),
+                Some(&srv),
+                Some(&mut view),
+            )?;
+            let input = view.context("engine.dx")?;
+            let mut outputs = Vec::new();
+            for r in &resources[1..] {
+                let mut out = None;
+                let uav = D3D11_UNORDERED_ACCESS_VIEW_DESC {
+                    Format: fmt,
+                    ViewDimension: D3D11_UAV_DIMENSION_TEXTURE2D,
+                    ..Default::default()
+                };
+                dev.CreateUnorderedAccessView(r.as_ref().unwrap(), Some(&uav), Some(&mut out))?;
+                outputs.push(out.context("engine.dx")?);
+            }
+            let weights = if o.ai {
+                Some(weights().context("engine.frayxelModel")?)
+            } else {
+                None
+            };
+            let config = Config {
+                size: size_of::<Config>() as u32,
+                algorithm: o.ai as u32,
+                variant: o.performance as u32,
+                options: o.performance as u32
+                    | (o.wide as u32) << 1
+                    | (o.pixel as u32) << 2
+                    | (caps.flags & 8),
+                weights: weights.as_ref().map_or(std::ptr::null(), |w| w.as_ptr()),
+                weight_count: if o.ai { 121 } else { 0 },
+                luma: 0,
+            };
+            let mut stream = std::ptr::null_mut();
+            abi::check(
+                api.create.unwrap()(dev.as_raw(), &config, &mut stream),
+                api.error,
+            )?;
+            ensure!(!stream.is_null(), "Frayxel DX11 stream");
+            let this = Self {
+                api,
+                stream,
+                serial: 0,
+                bridge,
+                ctx,
+                resources,
+                input,
+                outputs,
+                _lib: lib,
+            };
+            let mut flags = 0;
+            abi::check(
+                this.api.format.unwrap()(stream, fmt.0 as u32, &mut flags),
+                this.api.error,
+            )?;
+            ensure!(flags & 3 == 3, "Frayxel DX11 RGBA8");
+            Ok(this)
+        }
+    }
+    pub fn record(&mut self, pts: f64, reset: bool, ms: &mut [f64; 2]) -> Result<u32> {
+        self.serial += 1;
+        let mut frame = Input {
+            size: size_of::<Input>() as u32,
+            reset: reset as u32,
+            factor: self.outputs.len() as u32 + 1,
+            mask: (1 << self.outputs.len()) - 1,
+            serial: self.serial,
+            timestamp: (pts * 1e6) as u64,
+            current: self.input.as_raw(),
+            ..Default::default()
+        };
+        for (dst, v) in frame.outputs.iter_mut().zip(&self.outputs) {
+            *dst = v.as_raw();
+        }
+        let mut out = Output {
+            size: size_of::<Output>() as u32,
+            ..Default::default()
+        };
+        unsafe {
+            self.bridge.AcquireWrappedResources(&self.resources);
+            let status = self.api.submit.unwrap()(self.stream, &frame, &mut out);
+            self.bridge.ReleaseWrappedResources(&self.resources);
+            self.ctx.Flush();
+            if !(0..=2).contains(&status) {
+                abi::check(status, self.api.error)?;
+            }
+            if let Some(poll) = self.api.timing {
+                loop {
+                    let mut timing = Timing {
+                        size: size_of::<Timing>() as u32,
+                        ..Default::default()
+                    };
+                    if poll(self.stream, &mut timing) != 0 {
+                        break;
+                    }
+                    if timing.mask != 0 {
+                        *ms = [timing.flow, timing.fusion / timing.mask.count_ones() as f64];
+                    }
+                }
+            }
+        }
+        Ok(out.mask & frame.mask)
+    }
+}
+impl Drop for Stream11 {
+    fn drop(&mut self) {
+        unsafe {
+            self.api.destroy.unwrap()(self.stream);
+            self.ctx.Flush();
+        }
+    }
+}

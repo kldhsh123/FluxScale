@@ -1,5 +1,6 @@
 mod adaptive;
 mod diagnostics;
+pub(crate) mod frayxel;
 pub(crate) mod guard;
 mod meter;
 pub(crate) mod model;
@@ -57,6 +58,17 @@ pub fn run(
     let _apt = Apartment;
     let full = opt.full;
     let fg = opt.fg;
+    let fx = fg && opt.frayxel.is_some();
+    if fx {
+        ensure!(
+            !opt.hdr && !opt.pacer && !opt.adaptive,
+            "engine.frayxelMode"
+        );
+        opt.frayxel.unwrap().validate(opt.backend == Some(wgpu::Backends::VULKAN), opt.factor as u32)?;
+        opt.warp = false;
+        opt.autotune = false;
+        opt.generation.smart = false;
+    }
 
     let mut guard = guard::Guard::default();
     let mut passthrough = guard::PassThrough::default();
@@ -80,6 +92,7 @@ pub fn run(
     let source = HWND(handle as _);
     let engine = Engine::new(&EngineOptions {
         backend: opt.backend,
+        vulkan_unformatted_writes: fx && opt.backend == Some(wgpu::Backends::VULKAN),
         adapter: opt.gpu.clone(),
         autotune: opt.autotune,
         tune_cache: opt.autotune.then(|| opt.tune_cache.clone()).flatten(),
@@ -106,7 +119,7 @@ pub fn run(
         "engine.hdrDx12"
     );
     let independent = (full || !dxgi) && opt.independent;
-    let zero_copy = fg && !hdr && !paced;
+    let zero_copy = fg && !fx && !hdr && !paced;
     let cap_slots = if zero_copy { depth.max(2) + 2 } else { depth };
     let mut cap = Capture::new(
         &engine,
@@ -137,7 +150,7 @@ pub fn run(
         opt.generation.internal = if h >= 480 { 480 } else { 360 };
     }
     let mut models = Vec::new();
-    if fg {
+    if fg && !fx {
         models.push(opt.generation.model.load()?);
         if opt.generation.use_ladder() {
             models.push(model::Checkpoint::Light.load()?);
@@ -151,19 +164,34 @@ pub fn run(
         opt.target
     };
     let external_inputs = zero_copy.then(|| cap.textures());
-    if fg && opt.generation.needs_warmup() {
+    if fg && !fx && opt.generation.needs_warmup() {
         *state.lock().unwrap() = json!({"state":"starting","warming":true});
     }
-    let mut stream = session::open(
-        &engine,
-        (w, h),
-        target,
-        opt,
-        &models,
-        stop,
-        external_inputs.as_deref(),
-    )
-    .context("engine.streamInit")?;
+    let mut frayxel = if fx {
+        Some(frayxel::Frayxel::new(
+            &engine,
+            w,
+            h,
+            factor as u32,
+            opt.frayxel.unwrap(),
+        )?)
+    } else {
+        None
+    };
+    let mut stream = if fx {
+        None
+    } else {
+        session::open(
+            &engine,
+            (w, h),
+            target,
+            opt,
+            &models,
+            stop,
+            external_inputs.as_deref(),
+        )
+        .context("engine.streamInit")?
+    };
     if stop.load(Ordering::Acquire) {
         return Ok(());
     }
@@ -547,14 +575,14 @@ pub fn run(
                 "received_fps":(intake as f64/elapsed).round(),"generated_fps":((generated-previous_generated) as f64/elapsed).round(),
                 "interval_ms":interval,"low_fps":low,"gpu_pair_ms":(pair>0.).then_some(pair),"gpu_mid_ms":(mid>0.).then_some(mid),
                 "memory_mib":memory.map(|m|m[0]),"budget_mib":memory.map(|m|m[1]),"monitor_hz":hz,"target_fps":target,
-                "cuts":scheduler.as_ref().map_or(cuts,|p|p.cuts),"adjustments":reconfigs,"shed":gov.shed,"regions":opt.generation.regions.len(),
-                "generation":stream.as_ref().map(model::stats),
+                "cuts":scheduler.as_ref().map_or(cuts,|p|p.cuts),"adjustments":reconfigs,"shed":gov.shed,"regions":if fx {0}else{opt.generation.regions.len()},
+                "generation":stream.as_ref().map(model::stats).or_else(||frayxel.as_ref().map(frayxel::Frayxel::stats)),
                 "output_scale":output_scale,
                 "cursor_draws":mapped.as_ref().map(|p|p.draws).or_else(||pointer.as_ref().map(|p|p.borrow().draws)),
                 "cursor_mapped":mapped.as_ref().is_some_and(|p|p.active()),
                 "hdr":hdr,
                 "backend":backend_name,
-                "coop":gpu.coop,
+                "coop":!fx && gpu.coop,
                 "zero_copy":zero_copy,
                 "filter":filter,
                 "pacer":scheduler.as_ref().map(|p|p.stats()),
@@ -804,6 +832,7 @@ pub fn run(
         // SDR without camera warp can present the capture texture directly.
         // Skip even the conversion pass while a stalled swapchain drains.
         let direct = fg
+            && !fx
             && responsive
             && !paced
             && !hdr
@@ -824,6 +853,47 @@ pub fn run(
             reasons.drain += 1;
             present(cap.texture(), None, &mut motion)?;
             cap.submitted(&gpu.queue);
+        } else if let Some(f) = frayxel.as_mut() {
+            scaling
+                .convert
+                .draw(&engine, cap.texture(), &f.input, 1., None, None);
+            cap.submitted(&gpu.queue);
+            did_reset = !has_prev || !(1.0..=150.).contains(&dt);
+            if has_prev && did_reset {
+                resets += 1;
+            }
+            let mask = f.record(&engine, pts, did_reset)?;
+            meter.borrow_mut().ms = f.ms;
+            let fraction = if responsive { 0.55 } else { 1.0 };
+            let interval = dt.clamp(0., 40.) * fraction / factor as f64;
+            for (i, texture) in f.outputs.iter().enumerate() {
+                if stop.load(Ordering::Acquire) {
+                    break;
+                }
+                let due = Duration::from_secs_f64(interval * (i + 1) as f64 / 1000.);
+                if mask & (1 << i) == 0 || (i > 0 && now.elapsed() > due) {
+                    continue;
+                }
+                present(texture, None, &mut motion)?;
+                generated += 1;
+                if responsive && cap.has_newer_frame() {
+                    break;
+                }
+                let credit = if responsive { age.max(0.) } else { 0. };
+                let wait =
+                    due.saturating_sub(now.elapsed() + Duration::from_secs_f64(credit / 1000.));
+                if !wait.is_zero() {
+                    let t = Instant::now();
+                    std::thread::sleep(wait);
+                    slept += t.elapsed();
+                }
+            }
+            if generated > before {
+                reasons.success += 1;
+            } else {
+                reasons.no_pair += 1;
+            }
+            present(&f.input, None, &mut motion)?;
         } else if let Some(s) = stream.as_mut() {
             let (resuming, retry) = passthrough.resume();
             let slot = if zero_copy {

@@ -57,7 +57,8 @@ public sealed partial class MainWindow : Window
         int RenderPath=0,int LinearTime=0,int MotionPasses=0,int RepairMode=0,
         bool Smart=false,bool FollowRefresh=false,bool SceneGuard=true,int Countdown=0,int[][]? Regions=null,int Schema=1,int[]? Rows=null,bool StaticHud=false,
         string? GpuId=null,int CaptureCard=0,int Transfer=0,int TransferLimit=0,bool FallbackEnabled=true,int[]? Crop=null,int Backend=0,bool Autotune=false,
-        int AnchorMode=0,bool Crosswind=false,bool Vernier=false,bool NativeHdr=false,bool Ladder=false,bool Warmup=false,bool SlicePair=false,bool EvenSource=false,bool HalfFast=false,bool AutoSpread=false,bool Arrival=false);
+        int AnchorMode=0,bool Crosswind=false,bool Vernier=false,bool NativeHdr=false,bool Ladder=false,bool Warmup=false,bool SlicePair=false,bool EvenSource=false,bool HalfFast=false,bool AutoSpread=false,bool Arrival=false,int FrameEngine=0,int FxMode=0,
+        int FxVersion=0,int FxBackend=0,bool FxWide=false,bool FxPixel=false);
 
     private static readonly string ProfileDir = Path.Combine(
         Packaged ? Windows.Storage.ApplicationData.Current.LocalFolder.Path :
@@ -139,7 +140,8 @@ public sealed partial class MainWindow : Window
         RenderPath.SelectedIndex,LinearTime.SelectedIndex,MotionPasses.SelectedIndex,RepairMode.SelectedIndex,
         Smart.IsChecked==true,FollowRefresh.IsChecked==true,SceneGuard.IsChecked==true,Integer(Countdown,0),hudRegions,1,RowPickers.Select(x=>x.SelectedIndex-1).Where(i=>i>=0).Distinct().ToArray(),StaticHud.IsChecked==true,
         SelectedGpu,CaptureGpu.SelectedIndex,TransferMode.SelectedIndex,TransferSize.SelectedIndex,GpuFallback.IsChecked==true,cropRect,RenderBackend.SelectedIndex==1?1:0,Autotune.IsChecked==true,
-        AnchorMode.SelectedIndex,Crosswind.IsChecked==true,Vernier.IsChecked==true,NativeHdr.IsChecked==true,Ladder.IsChecked==true,Warmup.IsChecked==true,SlicePair.IsChecked==true,EvenSource.IsChecked==true,HalfFast.IsChecked==true,AutoSpread.IsChecked==true,Arrival.IsChecked==true);
+        AnchorMode.SelectedIndex,Crosswind.IsChecked==true,Vernier.IsChecked==true,NativeHdr.IsChecked==true,Ladder.IsChecked==true,Warmup.IsChecked==true,SlicePair.IsChecked==true,EvenSource.IsChecked==true,HalfFast.IsChecked==true,AutoSpread.IsChecked==true,Arrival.IsChecked==true,FrameEngine.SelectedIndex,FxMode.SelectedIndex,
+        FxVersion.SelectedIndex,FxBackend.SelectedIndex,FxWide.IsChecked==true,FxPixel.IsChecked==true);
 
     private void PointerChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -252,6 +254,13 @@ public sealed partial class MainWindow : Window
         ToggleKey.Text = s.ToggleKey ?? "F8";
         PauseEnabled.IsChecked = s.PauseEnabled;
         PauseKey.Text = s.PauseKey ?? "F9";
+        // Early Frayxel profiles stored Performance as engine index 2.
+        FrameEngine.SelectedIndex = Math.Clamp(s.FrameEngine,0,1);
+        FxVersion.SelectedIndex = s.FrameEngine==2 ? 1 : Math.Clamp(s.FxVersion,0,2);
+        FxBackend.SelectedIndex = Math.Clamp(s.FxBackend,0,2);
+        FxWide.IsChecked=s.FxWide;
+        FxPixel.IsChecked=s.FxPixel;
+        FxMode.SelectedIndex = Math.Clamp(s.FxMode,0,2);
         FrameModel.SelectedIndex = Math.Clamp(s.FrameModel,0,2);
         MotionSize.SelectedIndex = Math.Clamp(s.MotionSize,0,6);
         BlendMode.SelectedIndex = Math.Clamp(s.BlendMode,0,2);
@@ -512,6 +521,12 @@ public sealed partial class MainWindow : Window
         var id = ++sequence;
         var target = (Targets.SelectedItem as ComboBoxItem)?.Tag as JsonElement?;
         var cfg = settings??ReadSettings();
+        // Apply session constraints without replacing saved FlyHigh or display settings.
+        bool fx = cfg.Generate && cfg.FrameEngine > 0;
+        bool ai = fx && cfg.FxVersion==2;
+        bool dx11 = fx && (ai || cfg.FxBackend==1);
+        if (fx) cfg = cfg with { Backend=!ai && cfg.FxBackend==2 ? 1 : 0, Hdr=false, Warp=false, Autotune=false, Smart=false,
+            Mode=ai ? 0 : cfg.FxMode switch { 1 => 2, 2 => 3, _ => 0 }, FollowRefresh=false };
         if (!cfg.SuperResolutionEnabled) cfg = cfg with { Filter=1, Sharp=false, Nearest=false, Strength=0 };
         if(command=="start" && cfg.Countdown>0 && !await WaitToStart(cfg.Countdown))
             return JsonSerializer.SerializeToElement(new {state="idle"});
@@ -524,6 +539,8 @@ public sealed partial class MainWindow : Window
             strength=cfg.Strength/100.0,filter=cfg.Filter,warp_strength=cfg.WarpStrength/100.0,
             responsive = cfg.Responsive, nearest = cfg.Nearest, factor = cfg.Mode switch { 2 => 3, 3 => 4, _ => 2 },
             warp = cfg.Warp, fov = cfg.Fov, pacer = cfg.Mode == 4, fg = cfg.Generate, sharp = cfg.Sharp, full = cfg.Full, adaptive = cfg.Mode == 1,
+            fg_engine = fx ? "frayxel" : "flyhigh", fx_performance = fx && (cfg.FrameEngine==2 || cfg.FxVersion==1),
+            fx_dx11=dx11, fx_ai=ai, fx_wide=dx11 && !ai && cfg.FxWide, fx_pixel=dx11 && !ai && cfg.FxPixel,
             model = new[]{"flyhighfg","flyhighfg2","flyhighfg2s"}[cfg.FrameModel],
             @internal = new[]{0,2,360,480,600,800,1}[cfg.MotionSize],
             blend = new[]{"fh_v1","soft","decisive"}[cfg.BlendMode],
@@ -663,7 +680,10 @@ public sealed partial class MainWindow : Window
                 metrics += "\n"+PacerSummary(pacer);
             if(data.TryGetProperty("generation",out var g) && g.ValueKind==JsonValueKind.Object)
             {
-                resolutionInfo += " · "+T("motionStats",g.GetProperty("model"),g.GetProperty("width"),g.GetProperty("height"));
+                if(g.TryGetProperty("engine",out var fgEngine) && fgEngine.GetString()=="frayxel")
+                    resolutionInfo += " · "+g.GetProperty("model")+" · "+g.GetProperty("api").GetString()?.ToUpperInvariant()+" ×"+g.GetProperty("factor");
+                else
+                    resolutionInfo += " · "+T("motionStats",g.GetProperty("model"),g.GetProperty("width"),g.GetProperty("height"));
                 if(g.TryGetProperty("memory_mib",out var mib))
                     resolutionInfo+="\n"+T("streamMemory",mib)+" · "+T("sliceCount",g.GetProperty("pairs_sliced"));
                 foreach(var (key,label) in new[]{("crosswind","Crosswind"),("vernier","Vernier"),("native_hdr","HDR FP16")})

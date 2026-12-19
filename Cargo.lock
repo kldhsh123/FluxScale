@@ -168,6 +168,7 @@ name = "fluxscale-engine"
 version = "0.2.5"
 dependencies = [
  "anyhow",
+ "ash",
  "flyhigh-engine",
  "raw-window-handle",
  "serde_json",

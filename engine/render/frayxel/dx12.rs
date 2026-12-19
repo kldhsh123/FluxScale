@@ -1,0 +1,259 @@
+use super::*;
+use std::{mem::ManuallyDrop, ptr::null_mut};
+use wgpu::hal::api::Dx12;
+use windows::{
+    Win32::Graphics::{Direct3D12::*, Dxgi::Common::DXGI_FORMAT_R8G8B8A8_UNORM},
+    core::Interface,
+};
+
+struct Slot {
+    alloc: ID3D12CommandAllocator,
+    cmd: ID3D12GraphicsCommandList,
+    serial: u64,
+}
+pub(super) struct DxStream {
+    api: abi::Api,
+    stream: abi::Ptr,
+    queue: ID3D12CommandQueue,
+    fence: ID3D12Fence,
+    slots: Vec<Slot>,
+    serial: u64,
+
+    resources: Vec<ID3D12Resource>,
+    pub ms: [f64; 2],
+    _lib: abi::Library,
+}
+
+fn transition(
+    cmd: &ID3D12GraphicsCommandList,
+    resource: &ID3D12Resource,
+    from: D3D12_RESOURCE_STATES,
+    to: D3D12_RESOURCE_STATES,
+) {
+    let mut b = D3D12_RESOURCE_BARRIER {
+        Type: D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+        Anonymous: D3D12_RESOURCE_BARRIER_0 {
+            Transition: ManuallyDrop::new(D3D12_RESOURCE_TRANSITION_BARRIER {
+                pResource: ManuallyDrop::new(Some(resource.clone())),
+                Subresource: 0,
+                StateBefore: from,
+                StateAfter: to,
+            }),
+        },
+        ..Default::default()
+    };
+    unsafe {
+        cmd.ResourceBarrier(std::slice::from_ref(&b));
+        ManuallyDrop::drop(&mut (*b.Anonymous.Transition).pResource);
+    }
+}
+
+impl DxStream {
+    pub fn new(
+        engine: &Engine,
+        input: &wgpu::Texture,
+        outputs: &[wgpu::Texture],
+        factor: u32,
+        performance: bool,
+    ) -> Result<Self> {
+        let gpu = engine.gpu();
+        let (api, lib) = abi::Api::load().context("engine.frayxelLoad")?;
+        let device = unsafe {
+            gpu.device
+                .as_hal::<Dx12>()
+                .context("engine.dx")?
+                .raw_device()
+                .clone()
+        };
+        let queue = unsafe {
+            gpu.queue
+                .as_hal::<Dx12>()
+                .context("engine.dx")?
+                .as_raw()
+                .clone()
+        };
+        let mut caps = abi::Caps {
+            size: size_of::<abi::Caps>() as u32,
+            ..Default::default()
+        };
+        unsafe {
+            api.check(api.caps.unwrap()(queue.as_raw(), &mut caps))?;
+        }
+        ensure!(
+            caps.flags & 1 != 0 && caps.max_flow >= factor,
+            "Frayxel optical flow unavailable"
+        );
+        let config = abi::Config {
+            size: size_of::<abi::Config>() as u32,
+            variant: performance as u32,
+            options: performance as u32 | (caps.flags & 8),
+            ..Default::default()
+        };
+        let mut slots = Vec::new();
+        let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
+        for _ in 0..3 {
+            unsafe {
+                let alloc: ID3D12CommandAllocator = device.CreateCommandAllocator(kind)?;
+                let cmd: ID3D12GraphicsCommandList =
+                    device.CreateCommandList(0, kind, &alloc, None)?;
+                cmd.Close()?;
+                slots.push(Slot {
+                    alloc,
+                    cmd,
+                    serial: 0,
+                });
+            }
+        }
+        let fence = unsafe { device.CreateFence(0, D3D12_FENCE_FLAG_NONE)? };
+        let resources = std::iter::once(input)
+            .chain(outputs)
+            .map(|t| unsafe {
+                Ok(t.as_hal::<Dx12>()
+                    .context("engine.dx")?
+                    .raw_resource()
+                    .clone())
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut stream = null_mut();
+        unsafe {
+            api.check(api.create.unwrap()(queue.as_raw(), &config, 0, &mut stream))?;
+        }
+        ensure!(!stream.is_null(), "Frayxel stream missing");
+        let this = Self {
+            api,
+            stream,
+            queue,
+            fence,
+            slots,
+            serial: 0,
+
+            resources,
+            ms: [0.; 2],
+            _lib: lib,
+        };
+        let mut flags = 0;
+        unsafe {
+            this.api.check(this.api.format.unwrap()(
+                stream,
+                DXGI_FORMAT_R8G8B8A8_UNORM.0 as u32,
+                &mut flags,
+            ))?;
+        }
+        ensure!(flags & 3 == 3, "Frayxel RGBA8 unavailable");
+        Ok(this)
+    }
+
+    fn barriers(&self, cmd: &ID3D12GraphicsCommandList, restore: bool) {
+        for (i, r) in self.resources.iter().enumerate() {
+            let mut before = D3D12_RESOURCE_STATE_COPY_SOURCE;
+            let mut after = if i == 0 {
+                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE
+            } else {
+                D3D12_RESOURCE_STATE_UNORDERED_ACCESS
+            };
+            if restore {
+                std::mem::swap(&mut before, &mut after);
+            }
+            transition(cmd, r, before, after);
+        }
+    }
+
+    fn retire(&mut self, index: usize) -> Result<()> {
+        let slot = &mut self.slots[index];
+        if slot.serial == 0 {
+            return Ok(());
+        }
+        unsafe {
+            let done = self.fence.GetCompletedValue();
+            ensure!(done != u64::MAX, "engine.lost");
+            if done < slot.serial {
+                self.fence
+                    .SetEventOnCompletion(slot.serial, HANDLE::default())?;
+            }
+            self.api
+                .check(self.api.retire.unwrap()(self.stream, index as u32))?;
+            slot.serial = 0;
+            if let Some(poll) = self.api.timing {
+                let mut t = abi::Timing {
+                    size: size_of::<abi::Timing>() as u32,
+                    ..Default::default()
+                };
+                if poll(self.stream, &mut t) == 0 && t.mask != 0 {
+                    self.ms = [t.flow, t.fusion / t.mask.count_ones() as f64];
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn record(&mut self, pts: f64, reset: bool) -> Result<u32> {
+        let index = (self.serial % 3) as usize;
+        self.retire(index)?;
+        let slot = &self.slots[index];
+        let cmd = &slot.cmd;
+        let serial = self.serial + 1;
+        let mut frame = abi::Input {
+            size: size_of::<abi::Input>() as u32,
+            reset: reset as u32,
+            factor: (self.resources.len() - 1) as u32 + 1,
+            mask: (1 << (self.resources.len() - 1)) - 1,
+            frame: serial,
+            timestamp: (pts * 1e6) as u64,
+            slot: index as u32,
+            commands: cmd.as_raw(),
+            current: self.resources[0].as_raw(),
+            ..Default::default()
+        };
+        for (dst, r) in frame.outputs.iter_mut().zip(&self.resources[1..]) {
+            *dst = r.as_raw();
+        }
+        let mut result = abi::Output {
+            size: size_of::<abi::Output>() as u32,
+            ..Default::default()
+        };
+        unsafe {
+            let list: ID3D12CommandList = cmd.cast()?;
+            slot.alloc.Reset()?;
+            cmd.Reset(&slot.alloc, None)?;
+            self.barriers(cmd, false);
+            let status = self.api.record.unwrap()(self.stream, &frame, &mut result);
+            if !(0..=2).contains(&status) {
+                self.api.check(status)?;
+            }
+            self.barriers(cmd, true);
+            if let Err(e) = cmd.Close() {
+                (self.api.cancel.unwrap())(self.stream, index as u32);
+                return Err(e.into());
+            }
+            self.queue.ExecuteCommandLists(&[Some(list)]);
+            self.queue
+                .Signal(&self.fence, serial)
+                .context("engine.lost")?;
+            self.serial = serial;
+            self.slots[index].serial = serial;
+            self.api.check(self.api.submitted.unwrap()(
+                self.stream,
+                index as u32,
+                self.fence.as_raw(),
+                serial,
+            ))?;
+        }
+        Ok(result.mask & frame.mask)
+    }
+    pub fn bytes(&self) -> u64 {
+        self.api
+            .bytes
+            .map(|get| unsafe { get(self.stream) })
+            .unwrap_or(0)
+    }
+}
+impl Drop for DxStream {
+    fn drop(&mut self) {
+        for i in 0..self.slots.len() {
+            let _ = self.retire(i);
+        }
+        unsafe {
+            (self.api.destroy.unwrap())(self.stream);
+        }
+    }
+}

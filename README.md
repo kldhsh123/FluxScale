@@ -5,9 +5,11 @@
 <p align="center">
   <a href="https://github.com/kldhsh123/FluxScale/releases"><img src="https://img.shields.io/github/v/release/kldhsh123/FluxScale?style=flat-square&labelColor=57606a&color=0d9488&label=release" alt="Release"></a>
   <a href="https://github.com/kldhsh123/FluxScale/releases"><img src="https://img.shields.io/github/downloads/kldhsh123/FluxScale/total?style=flat-square&labelColor=57606a&color=0d9488&label=downloads" alt="Downloads"></a>
-  <a href="https://github.com/getflyhigh/flyhigh-engine"><img src="https://img.shields.io/badge/uses-FlyHigh-1c1c1f?style=flat-square&labelColor=57606a&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMi40MiAtNC41Nikgc2NhbGUoMS4wNjk4KSIgZmlsbD0iI0ZGRkZGRiI%2BPHBhdGggZD0iTTkxLjM2IDcuNTFMNi4wMCA4NC4wMEw0OC4wMSA2MS40OFoiLz48cGF0aCBmaWxsLW9wYWNpdHk9Ii40NSIgZD0iTTkyLjY0IDguNDlMNTEuOTkgNjQuNTJMNzAuMDAgOTQuMDBaIi8%2BPC9nPjwvc3ZnPg%3D%3D" alt="Uses FlyHigh"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078d4?style=flat-square&labelColor=57606a" alt="Platform: Windows 10/11 x64">
-  <img src="https://img.shields.io/badge/GPU-DirectX%2012-1c1c1f?style=flat-square&labelColor=57606a" alt="GPU: DirectX 12">
+  <br>
+  <a href="https://github.com/shiquc/Frayxel-Frame-Generation"><img src="https://img.shields.io/badge/uses-Frayxel-1c1c1f?style=flat-square&labelColor=57606a" alt="Frayxel"></a>
+  <a href="https://github.com/getflyhigh/flyhigh-engine"><img src="https://img.shields.io/badge/uses-FlyHigh-1c1c1f?style=flat-square&labelColor=57606a&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMi40MiAtNC41Nikgc2NhbGUoMS4wNjk4KSIgZmlsbD0iI0ZGRkZGRiI%2BPHBhdGggZD0iTTkxLjM2IDcuNTFMNi4wMCA4NC4wMEw0OC4wMSA2MS40OFoiLz48cGF0aCBmaWxsLW9wYWNpdHk9Ii40NSIgZD0iTTkyLjY0IDguNDlMNTEuOTkgNjQuNTJMNzAuMDAgOTQuMDBaIi8%2BPC9nPjwvc3ZnPg%3D%3D" alt="Uses FlyHigh"></a>
+  <img src="https://img.shields.io/badge/GPU-DX12%20%2F%20Vulkan-1c1c1f?style=flat-square&labelColor=57606a" alt="GPU: DX12 / Vulkan">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL%20v3-1c1c1f?style=flat-square&labelColor=57606a" alt="License: GPL v3"></a>
 </p>
 
@@ -27,7 +29,7 @@ FluxScale brings real-time GPU frame generation and spatial upscaling to any win
 
 ## Get started
 
-Use Windows 10 version 2004 or later on x64, a DirectX 12 GPU and an up-to-date graphics driver.
+Use Windows 10 version 2004 or later on x64 with an up-to-date graphics driver. FluxScale renders with DirectX 12 (default) or Vulkan. Frayxel’s DirectX 11 mode uses D3D11On12 and requires a DirectX 12 capable GPU.
 
 1. Open [Releases](https://github.com/kldhsh123/FluxScale/releases). Run the **Setup.exe** for a per-user installation, or extract the **Portable.zip** and run **FluxScale.exe** inside the folder. Keep the engine, models and runtime files together.
 2. Start a game in windowed or borderless mode. Refresh the window list and select the game.
@@ -70,5 +72,7 @@ Frame generation can add latency. Output FPS counts submissions to the swap chai
 See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, testing and release packaging. [Report an issue](https://github.com/kldhsh123/FluxScale/issues) with your GPU, Windows version, capture method and reproduction steps, or join the community on [Discord](https://discord.gg/CKrvgCyK4y) and [QQ Group (330316577)](https://qm.qq.com/cgi-bin/qm/qr?k=7rvmrvR100Is9aAp0ZsjmfiG7e0Cv6ZB&jump_from=webapi&authKey=mEN/epjvPHcT+Sb61/XO0Mi5egs2xJBhZm9Wm5MmgEWrpNa0ZOY3fzUf+pvqfijD).
 
 FluxScale by [kldhsh123](https://github.com/kldhsh123) is distributed under [GPL v3](LICENSE). Thanks to [FlyHigh Engine](https://github.com/getflyhigh/flyhigh-engine) by getflyhigh for frame generation and pacing. The [engine code](vendor/flyhigh/LICENSE) uses Apache 2.0. **The bundled FlyHighFG, FlyHighFG2 and FlyHighFG2s weights are licensed separately under [CC BY-NC 4.0](vendor/flyhigh/models/WEIGHTS_LICENSE.md). Commercial use of those weights requires separate permission.** See the [upstream notice](vendor/flyhigh/NOTICE).
+
+Thanks to [shiquc](https://github.com/shiquc) for [Frayxel Frame Generation](https://github.com/shiquc/Frayxel-Frame-Generation). The bundled DirectX 11, DirectX 12 and Vulkan SDKs and the AI motion fusion model use [MPL 2.0](vendor/frayxel/LICENSE-Frayxel.txt). See the [Frayxel notice](vendor/frayxel/NOTICE-Frayxel.txt) for corresponding source code and model links.
 
 Thanks to [AMD FidelityFX FSR](https://github.com/GPUOpen-Effects/FidelityFX-FSR), [NVIDIA Image Scaling](https://github.com/NVIDIAGameWorks/NVIDIAImageScaling) and [Microsoft DirectX Shader Compiler](https://github.com/microsoft/DirectXShaderCompiler). See [scaling notices](LICENSE-Scaling.txt) and the license files included with the Windows builds.

@@ -2,6 +2,8 @@
 * text=auto
 
 *.bin binary
+*.dll binary
+vendor/frayxel/motion.json text eol=lf
 *.gif binary
 *.ico binary
 *.png binary

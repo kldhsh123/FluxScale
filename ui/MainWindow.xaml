@@ -104,22 +104,42 @@
         <ToggleSwitch x:Name="Generation" IsOn="True" OnContent="FlyHigh" Toggled="RefreshGeneration"/>
        </Grid>
        <Grid Background="Transparent" Loaded="HelpRowLoaded">
+        <ComboBox x:Name="FrameEngine" HorizontalAlignment="Stretch" SelectionChanged="RefreshGeneration"/>
+       </Grid>
+       <StackPanel x:Name="FxSettings" Spacing="10" Visibility="Collapsed">
+        <Grid Background="Transparent" Loaded="HelpRowLoaded">
+         <ComboBox x:Name="FxVersion" HorizontalAlignment="Stretch" SelectionChanged="RefreshGeneration"/>
+        </Grid>
+        <Grid x:Name="FxBackendRow" Background="Transparent" Loaded="HelpRowLoaded">
+         <ComboBox x:Name="FxBackend" HorizontalAlignment="Stretch" SelectionChanged="RefreshGeneration"/>
+        </Grid>
+        <StackPanel x:Name="FxFlowTools" Spacing="6" Visibility="Collapsed">
+         <Grid Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="FxWide"/></Grid>
+         <Grid Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="FxPixel"/></Grid>
+        </StackPanel>
+        <TextBlock x:Name="FxAiHint" TextWrapping="Wrap" Visibility="Collapsed" Style="{StaticResource CaptionTextBlockStyle}"/>
+       </StackPanel>
+       <TextBlock x:Name="FrayxelHint" TextWrapping="Wrap" Visibility="Collapsed" Style="{StaticResource CaptionTextBlockStyle}"/>
+       <Grid x:Name="FxModeRow" Visibility="Collapsed" Background="Transparent" Loaded="HelpRowLoaded">
+        <ComboBox x:Name="FxMode" HorizontalAlignment="Stretch"/>
+       </Grid>
+       <Grid x:Name="FrameModelRow" Background="Transparent" Loaded="HelpRowLoaded">
         <ComboBox x:Name="FrameModel" HorizontalAlignment="Stretch" SelectionChanged="RefreshGeneration"/>
        </Grid>
-       <Grid Background="Transparent" Loaded="HelpRowLoaded">
+       <Grid x:Name="ModeRow" Background="Transparent" Loaded="HelpRowLoaded">
         <ComboBox x:Name="Mode"  HorizontalAlignment="Stretch" SelectionChanged="ModeChanged"/>
        </Grid>
-       <Grid Background="Transparent" Loaded="HelpRowLoaded">
+       <Grid x:Name="TargetRow" Background="Transparent" Loaded="HelpRowLoaded">
         <NumberBox x:Name="Target"  Minimum="24" Maximum="360" Value="120" IsEnabled="False" SpinButtonPlacementMode="Inline"/>
        </Grid>
        <Grid Background="Transparent" Loaded="HelpRowLoaded">
         <ComboBox x:Name="Pacing"  HorizontalAlignment="Stretch"/>
        </Grid>
-       <Grid Background="Transparent" Loaded="HelpRowLoaded">
+       <Grid x:Name="FastRow" Background="Transparent" Loaded="HelpRowLoaded">
         <CheckBox x:Name="Fast" Checked="RefreshGeneration" Unchecked="RefreshGeneration"/>
        </Grid>
-       <Grid Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="Smart" Checked="RefreshGeneration" Unchecked="RefreshGeneration"/></Grid>
-       <Grid Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="FollowRefresh" Checked="RefreshGeneration" Unchecked="RefreshGeneration"/></Grid>
+       <Grid x:Name="SmartRow" Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="Smart" Checked="RefreshGeneration" Unchecked="RefreshGeneration"/></Grid>
+       <Grid x:Name="FollowRefreshRow" Background="Transparent" Loaded="HelpRowLoaded"><CheckBox x:Name="FollowRefresh" Checked="RefreshGeneration" Unchecked="RefreshGeneration"/></Grid>
        <Expander x:Name="AdvancedFrames" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
         <StackPanel Spacing="8">
          <Grid Background="Transparent" Loaded="HelpRowLoaded">
@@ -402,10 +422,12 @@
         </StackPanel>
        </StackPanel>
        <HyperlinkButton x:Name="Repository" Padding="0,4" NavigateUri="https://github.com/kldhsh123/FluxScale" Content="https://github.com/kldhsh123/FluxScale"/>
+       <HyperlinkButton x:Name="Sponsor" Padding="0,4" NavigateUri="https://afdian.com/a/kldhsh123"/>
        <TextBlock x:Name="Rights" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
        <TextBlock x:Name="ThanksTitle" FontWeight="SemiBold" Margin="0,8,0,0"/>
        <TextBlock x:Name="Credits" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
        <HyperlinkButton Padding="0,4" NavigateUri="https://github.com/getflyhigh/flyhigh-engine" Content="FlyHigh Engine · GitHub"/>
+       <HyperlinkButton Padding="0,4" NavigateUri="https://github.com/shiquc/Frayxel-Frame-Generation" Content="Frayxel Frame Generation · GitHub"/>
        <Expander x:Name="About" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
         <StackPanel Spacing="10">
          <ComboBox x:Name="LicensePicker" HorizontalAlignment="Stretch" SelectionChanged="ReadLicense"/>
