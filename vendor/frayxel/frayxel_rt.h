@@ -1,8 +1,8 @@
 #pragma once
 #include "frayxel.h"
 
-// Windows x64. Preserve the original D3D11 V1 struct tags and layout.
-#define FXRT_ABI_V1 0x00010000u
+// Windows x64. V2 requires five output slots. Rebuild hosts with these headers.
+#define FXRT_ABI_V2 0x00020000u
 enum {
     FXRT_OK = 0, FXRT_WARMUP = 1, FXRT_HISTORY_ONLY = 2, FXRT_NOT_READY = 3,
     FXRT_INVALID = -1, FXRT_UNSUPPORTED = -2, FXRT_DEVICE_LOST = -3,
@@ -11,8 +11,13 @@ enum {
 enum { FXRT_FLOW = 0, FXRT_MODEL_2X = 1 };
 enum { FXRT_STANDARD = 0, FXRT_PERFORMANCE = 1 };
 enum { FXRT_RESET_BEFORE = 1u };
-enum { FXRT_CAP_FLOW = 1u, FXRT_CAP_MODEL_2X = 2u, FXRT_CAP_SELECT = 4u, FXRT_CAP_TIMING = 8u };
-enum { FXRT_HALF_FLOW = 1u, FXRT_WIDE_MOTION = 2u, FXRT_PIXEL_ART = 4u, FXRT_TIMING = 8u };
+enum { FXRT_CAP_FLOW = 1u, FXRT_CAP_MODEL_2X = 2u, FXRT_CAP_SELECT = 4u, FXRT_CAP_TIMING = 8u,
+       FXRT_CAP_SCRGB = 16u, FXRT_CAP_HDR10_PQ = 32u };
+// WIDE_MOTION explicitly requests the long-range search even in performance
+// mode. Standard full-resolution flow selects it automatically at six levels.
+enum { FXRT_HALF_FLOW = 1u, FXRT_WIDE_MOTION = 2u, FXRT_PIXEL_ART = 4u, FXRT_TIMING = 8u,
+       // Select at most one. Recreate the stream on encoding changes.
+       FXRT_SCRGB = 16u, FXRT_HDR10_PQ = 32u };
 
 typedef struct FxRtConfig11 {
     uint32_t structSize, algorithm, shaderVariant, weightCount;

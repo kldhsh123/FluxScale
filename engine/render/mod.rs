@@ -63,11 +63,12 @@ pub fn run(
     let use_rife = fg && opt.rife.is_some();
     let custom = fx || use_rife;
     if fx {
-        ensure!(
-            !opt.hdr && !opt.pacer && !opt.adaptive,
-            "engine.frayxelMode"
-        );
-        opt.frayxel.unwrap().validate(opt.backend == Some(wgpu::Backends::VULKAN), opt.factor as u32)?;
+        ensure!(!opt.pacer && !opt.adaptive, "engine.frayxelMode");
+        opt.frayxel.unwrap().validate(
+            opt.backend == Some(wgpu::Backends::VULKAN),
+            opt.factor as u32,
+            opt.hdr,
+        )?;
         opt.warp = false;
         opt.autotune = false;
         opt.generation.smart = false;
@@ -104,7 +105,7 @@ pub fn run(
     let engine = Engine::new(&EngineOptions {
         backend: opt.backend,
         vulkan_unformatted_writes: fx && opt.backend == Some(wgpu::Backends::VULKAN),
-        adapter: opt.gpu.clone(),
+        adapter: opt.gpu.as_deref().map(crate::capture::adapter::resolve_selector),
         autotune: opt.autotune,
         tune_cache: opt.autotune.then(|| opt.tune_cache.clone()).flatten(),
         ..Default::default()
@@ -148,12 +149,13 @@ pub fn run(
     }
     let monitor = usage::Monitor::start(cap.counter_identity(), pid);
     use crate::capture::adapter;
-    let cards = adapter::hardware()
+    let hw_adapters = adapter::hardware();
+    let cards = hw_adapters
         .iter()
         .map(|a| {
             let id = adapter::identity(a);
             let counters = (id != cap.counter_identity()).then(|| usage::Monitor::start(id, pid));
-            (adapter::name(a), counters)
+            (adapter::label(a, &hw_adapters), counters)
         })
         .collect::<Vec<_>>();
     let (w, h) = (cap.texture().width(), cap.texture().height());
@@ -186,6 +188,7 @@ pub fn run(
             w,
             h,
             factor as u32,
+            hdr,
             opt.frayxel.unwrap(),
         )?)
     } else {
@@ -590,7 +593,9 @@ pub fn run(
             let memory = cap.memory();
             let usage = monitor.read();
             let (busy, full_memory) = usage.pressure();
-            let output_gpu = adapter::display(window.0).as_ref().map(adapter::name);
+            let output_gpu = adapter::display(window.0)
+                .as_ref()
+                .map(|a| adapter::label(a, &hw_adapters));
             let mut game = None;
             let mut peak = 0.;
             let adapters = cards
@@ -671,7 +676,7 @@ pub fn run(
                 "output_fps":output,
                 "delay_ms":delay_avg,
                 "skipped":skipped+cap.dropped+cap.throttled+cap.desktop_merged,
-                "gpu":gpu.adapter.get_info().name});
+                "gpu":if cap.render_name.is_empty() { gpu.adapter.get_info().name } else { cap.render_name.clone() }});
             if let Some(o) = &overlay {
                 let labels = labels.lock().unwrap();
                 let lines = [

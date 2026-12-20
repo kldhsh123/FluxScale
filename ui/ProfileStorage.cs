@@ -11,7 +11,7 @@ public sealed partial class MainWindow
         PauseEnabled=false,ToggleEnabled=false,OsdEnabled=false,Csv=false
     };
     private static Settings Validate(Settings? s){
-        if(s==null || s.Schema!=1 || s.FrameEngine is <0 or >4 || s.FluxModel<0 || s.FluxModel>=FluxModels.Length || s.RifeModel<0 || s.RifeModel>=RifeModels.Length || s.FxMode is <0 or >2 || s.FxVersion is <0 or >2 || s.FxBackend is <0 or >2 || s.Mode is <0 or >4 || s.FrameModel is <0 or >2 ||
+        if(s==null || s.Schema!=1 || s.FrameEngine is <0 or >4 || s.FluxModel<0 || s.FluxModel>=FluxModels.Length || s.RifeModel<0 || s.RifeModel>=RifeModels.Length || s.FxMode is <0 or >4 || s.FxVersion is <0 or >2 || s.FxBackend is <0 or >2 || s.Mode is <0 or >4 || s.FrameModel is <0 or >2 ||
             s.MotionSize is <0 or >9 || s.Filter is < -1 or >6 || s.Target is <24 or >360 ||
             s.Depth is <1 or >3 || s.Latency is <1 or >3 || s.Osd is <0 or >2 ||
             s.Font is <12 or >36 || s.Alpha is <0 or >100 || s.Fov is <10 or >170 ||
@@ -20,7 +20,7 @@ public sealed partial class MainWindow
             s.RenderPath is <0 or >2 || s.LinearTime is <0 or >2 || s.BlendMode is <0 or >2 ||
             s.Strength is <0 or >100 || s.WarpStrength is <0 or >100 || s.PointerScale is <50 or >300 ||
             s.CaptureCard is <0 or >2 || s.Transfer is <0 or >2 || s.TransferLimit is <0 or >2 || s.Backend is <0 or >1 ||
-            s.GpuId!=null && !System.Text.RegularExpressions.Regex.IsMatch(s.GpuId,@"\A[0-9a-f]{4,8}:[0-9a-f]{4,8}\z") ||
+            s.GpuId!=null && !System.Text.RegularExpressions.Regex.IsMatch(s.GpuId,@"\A(?:[0-9a-f]{4,8}:[0-9a-f]{4,8}(?:#[1-9][0-9]*)?|luid:[0-9a-f]{16})\z") ||
             s.Gpu is <0 or >2 || s.Corner is <0 or >3 || s.Color is <0 or >2 ||
             s.Rows is {Length:>4} || s.Rows?.Any(x=>x<0||x>7)==true ||
             s.Regions is {Length:>16} || s.Regions?.Any(r=>r is not {Length:4} || r[0]<0||r[1]<0||r[2]>10000||r[3]>10000||r[0]>=r[2]||r[1]>=r[3])==true ||

@@ -1,4 +1,4 @@
-//! Frayxel dev13. All backends use the renderer's queue and GPU textures.
+//! Frayxel 0.7.4 V2. All backends use the renderer's queue and GPU textures.
 mod abi;
 mod dx11;
 mod dx12;
@@ -13,12 +13,13 @@ pub(crate) struct Options {
     pub pixel: bool,
 }
 impl Options {
-    pub fn validate(self, vk: bool, factor: u32) -> Result<()> {
+    pub fn validate(self, vk: bool, factor: u32, hdr: bool) -> Result<()> {
         ensure!(
-            (2..=4).contains(&factor)
+            (2..=6).contains(&factor)
                 && !(self.dx11 && vk)
-                && (self.dx11 || !(self.ai || self.wide || self.pixel))
-                && (!self.ai || (factor == 2 && !self.performance && !self.wide && !self.pixel)),
+                && (self.dx11 || !(self.ai || self.pixel))
+                && (!self.ai || (factor == 2 && !self.performance && !self.wide && !self.pixel && !hdr))
+                && !(hdr && self.pixel),
             "engine.frayxelMode"
         );
         Ok(())
@@ -34,6 +35,7 @@ pub(super) struct Frayxel {
     pub input: wgpu::Texture,
     pub outputs: Vec<wgpu::Texture>,
     options: Options,
+    hdr: bool,
     pub ms: [f64; 2],
 }
 impl Frayxel {
@@ -42,15 +44,16 @@ impl Frayxel {
         width: u32,
         height: u32,
         factor: u32,
+        hdr: bool,
         options: Options,
     ) -> Result<Self> {
         let gpu = engine.gpu();
         let vk = gpu.adapter.get_info().backend == wgpu::Backend::Vulkan;
-        options.validate(vk, factor)?;
+        options.validate(vk, factor, hdr)?;
         ensure!(width >= 32 && height >= 32, "Frayxel size");
         let texture = |output: bool| {
             gpu.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("Frayxel SDR"),
+                label: Some(if hdr { "Frayxel scRGB" } else { "Frayxel SDR" }),
                 size: wgpu::Extent3d {
                     width,
                     height,
@@ -59,7 +62,11 @@ impl Frayxel {
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
+                format: if hdr {
+                    wgpu::TextureFormat::Rgba16Float
+                } else {
+                    wgpu::TextureFormat::Rgba8Unorm
+                },
                 usage: wgpu::TextureUsages::COPY_DST
                     | wgpu::TextureUsages::TEXTURE_BINDING
                     | wgpu::TextureUsages::COPY_SRC
@@ -95,16 +102,17 @@ impl Frayxel {
         gpu.queue.submit([enc.finish()]);
 
         let backend = if vk {
-            Backend::Vk(vulkan::StreamVk::new(engine, &input, &outputs, options)?)
+            Backend::Vk(vulkan::StreamVk::new(engine, &input, &outputs, hdr, options)?)
         } else if options.dx11 {
-            Backend::Dx11(dx11::Stream11::new(engine, &input, &outputs, options)?)
+            Backend::Dx11(dx11::Stream11::new(engine, &input, &outputs, hdr, options)?)
         } else {
             Backend::Dx12(dx12::DxStream::new(
                 engine,
                 &input,
                 &outputs,
                 factor,
-                options.performance,
+                hdr,
+                options,
             )?)
         };
         Ok(Self {
@@ -112,6 +120,7 @@ impl Frayxel {
             input,
             outputs,
             options,
+            hdr,
             ms: [0.; 2],
         })
     }
@@ -157,7 +166,7 @@ impl Frayxel {
         };
         json!({"model":if o.ai{"Frayxel AI"}else if o.performance{"Frayxel Performance"}else{"Frayxel Standard"},
             "width":self.input.width(),"height":self.input.height(),"image_bytes":bytes,"engine":"frayxel",
-            "api":api,"wide":o.wide,"pixel":o.pixel,"factor":self.outputs.len()+1})
+            "api":api,"wide":o.wide,"pixel":o.pixel,"native_hdr":self.hdr,"factor":self.outputs.len()+1})
     }
 }
 #[test]
@@ -167,20 +176,21 @@ fn validate_modes() {
         dx11: true,
         ..Default::default()
     };
-    assert!(ai.validate(false, 2).is_ok());
-    assert!(ai.validate(false, 3).is_err());
-    assert!(ai.validate(true, 2).is_err());
-    assert!(Options { wide: true, ..ai }.validate(false, 2).is_err());
-    assert!(Options { pixel: true, ..ai }.validate(false, 2).is_err());
+    assert!(ai.validate(false, 2, false).is_ok());
+    assert!(ai.validate(false, 2, true).is_err());
+    assert!(ai.validate(false, 3, false).is_err());
+    assert!(ai.validate(true, 2, false).is_err());
+    assert!(Options { wide: true, ..ai }.validate(false, 2, false).is_err());
+    assert!(Options { pixel: true, ..ai }.validate(false, 2, false).is_err());
     assert!(
         Options {
             performance: true,
             ..ai
         }
-        .validate(false, 2)
+        .validate(false, 2, false)
         .is_err()
     );
-    assert!(Options { dx11: false, ..ai }.validate(false, 2).is_err());
+    assert!(Options { dx11: false, ..ai }.validate(false, 2, false).is_err());
     assert!(
         Options {
             ai: false,
@@ -188,9 +198,27 @@ fn validate_modes() {
             pixel: true,
             ..ai
         }
-        .validate(false, 4)
+        .validate(false, 6, false)
         .is_ok()
     );
+    assert!(
+        Options {
+            ai: false,
+            wide: true,
+            pixel: true,
+            ..ai
+        }
+        .validate(false, 4, true)
+        .is_err()
+    );
+    let flow = Options {
+        wide: true,
+        ..Default::default()
+    };
+    assert!(flow.validate(false, 5, true).is_ok());
+    assert!(flow.validate(false, 6, true).is_ok());
+    assert!(flow.validate(true, 6, true).is_ok());
+    assert!(flow.validate(false, 7, false).is_err());
 }
 
 #[test]
@@ -233,7 +261,8 @@ fn frayxel_phases_and_reset() -> Result<()> {
                 &engine,
                 256,
                 128,
-                if ai { 2 } else { 4 },
+                if ai { 2 } else { 6 },
+                false,
                 Options {
                     performance,
                     dx11,
@@ -260,7 +289,7 @@ fn frayxel_phases_and_reset() -> Result<()> {
                     assert_eq!(mask, 0);
                     continue;
                 }
-                assert_eq!(mask, if ai { 1 } else { 7 });
+                assert_eq!(mask, if ai { 1 } else { 31 });
                 let mut prev = 0.;
                 for output in &f.outputs {
                     let mut enc = gpu.device.create_command_encoder(&Default::default());

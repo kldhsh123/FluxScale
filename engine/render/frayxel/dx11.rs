@@ -5,7 +5,10 @@ use abi::{Caps, Config, Output, Ptr, Timing};
 use wgpu::hal::api::Dx12;
 use windows::{
     Win32::Graphics::{
-        Direct3D11::*, Direct3D11on12::*, Direct3D12::*, Dxgi::Common::DXGI_FORMAT_R8G8B8A8_UNORM,
+        Direct3D11::*,
+        Direct3D11on12::*,
+        Direct3D12::*,
+        Dxgi::Common::{DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT},
     },
     core::{Interface, s},
 };
@@ -20,7 +23,7 @@ struct Input {
     serial: u64,
     timestamp: u64,
     current: Ptr,
-    outputs: [Ptr; 3],
+    outputs: [Ptr; abi::MAX_OUTPUTS],
 }
 #[repr(C)]
 #[derive(Default)]
@@ -36,7 +39,7 @@ struct Api {
     error: abi::LastError,
     timing: Option<unsafe extern "C" fn(Ptr, *mut Timing) -> i32>,
 }
-const _: () = assert!(size_of::<Input>() == 64 && size_of::<Api>() == 72);
+const _: () = assert!(size_of::<Input>() == 80 && size_of::<Api>() == 72);
 pub(super) struct Stream11 {
     api: Api,
     stream: Ptr,
@@ -78,6 +81,7 @@ impl Stream11 {
         engine: &Engine,
         input: &wgpu::Texture,
         outputs: &[wgpu::Texture],
+        hdr: bool,
         o: Options,
     ) -> Result<Self> {
         let (lib, addr) = abi::load("frayxel_gpu.dll", s!("fxGetRealtimeApiD3D11"))
@@ -133,12 +137,15 @@ impl Stream11 {
             abi::check(api.caps.unwrap()(dev.as_raw(), &mut caps), api.error)?;
             ensure!(
                 if o.ai {
-                    caps.flags & 2 != 0 && caps.max_model >= 2
+                    caps.flags & abi::CAP_MODEL_2X != 0 && caps.max_model >= 2
                 } else {
-                    caps.flags & 1 != 0 && caps.max_flow > outputs.len() as u32
+                    caps.flags & abi::CAP_FLOW != 0 && caps.max_flow > outputs.len() as u32
                 },
                 "engine.frayxelMode"
             );
+            if hdr {
+                ensure!(caps.flags & abi::CAP_SCRGB != 0, "engine.hdrUnsupported");
+            }
             let mut resources = Vec::new();
             for (i, t) in std::iter::once(input).chain(outputs).enumerate() {
                 let flags = D3D11_RESOURCE_FLAGS {
@@ -160,7 +167,11 @@ impl Stream11 {
                 resources.push(Some(wrapped.context("engine.dx")?));
             }
             let mut view = None;
-            let fmt = DXGI_FORMAT_R8G8B8A8_UNORM;
+            let fmt = if hdr {
+                DXGI_FORMAT_R16G16B16A16_FLOAT
+            } else {
+                DXGI_FORMAT_R8G8B8A8_UNORM
+            };
             let srv = D3D11_SHADER_RESOURCE_VIEW_DESC {
                 Format: fmt,
                 ViewDimension: windows::Win32::Graphics::Direct3D::D3D_SRV_DIMENSION_TEXTURE2D,
@@ -197,10 +208,11 @@ impl Stream11 {
                 size: size_of::<Config>() as u32,
                 algorithm: o.ai as u32,
                 variant: o.performance as u32,
-                options: o.performance as u32
-                    | (o.wide as u32) << 1
-                    | (o.pixel as u32) << 2
-                    | (caps.flags & 8),
+                options: if o.performance { abi::OPT_HALF_FLOW } else { 0 }
+                    | if o.wide { abi::OPT_WIDE_MOTION } else { 0 }
+                    | if o.pixel { abi::OPT_PIXEL_ART } else { 0 }
+                    | (caps.flags & abi::CAP_TIMING)
+                    | if hdr { abi::OPT_SCRGB } else { 0 },
                 weights: weights.as_ref().map_or(std::ptr::null(), |w| w.as_ptr()),
                 weight_count: if o.ai { 121 } else { 0 },
                 luma: 0,
@@ -227,7 +239,14 @@ impl Stream11 {
                 this.api.format.unwrap()(stream, fmt.0 as u32, &mut flags),
                 this.api.error,
             )?;
-            ensure!(flags & 3 == 3, "Frayxel DX11 RGBA8");
+            ensure!(
+                flags & 3 == 3,
+                if hdr {
+                    "engine.hdrUnsupported"
+                } else {
+                    "Frayxel DX11 RGBA8"
+                }
+            );
             Ok(this)
         }
     }

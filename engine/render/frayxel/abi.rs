@@ -1,4 +1,4 @@
-// Frayxel dev13 V1, Windows x64. See vendor/frayxel/frayxel_rt{,_d3d12}.h.
+// Frayxel 0.7.4 V2, Windows x64. See vendor/frayxel/frayxel_rt{,_d3d12}.h.
 use anyhow::{Context, Result, ensure};
 use std::ffi::{CStr, c_char, c_void};
 use windows::{
@@ -9,7 +9,16 @@ use windows::{
     core::{HSTRING, s},
 };
 pub type Ptr = *mut c_void;
-pub const VERSION: u32 = 0x10000;
+pub const VERSION: u32 = 0x20000;
+pub const MAX_OUTPUTS: usize = 5;
+pub const CAP_FLOW: u32 = 1;
+pub const CAP_MODEL_2X: u32 = 2;
+pub const CAP_TIMING: u32 = 8;
+pub const CAP_SCRGB: u32 = 16;
+pub const OPT_HALF_FLOW: u32 = 1;
+pub const OPT_WIDE_MOTION: u32 = 2;
+pub const OPT_PIXEL_ART: u32 = 4;
+pub const OPT_SCRGB: u32 = 16;
 
 #[repr(C)]
 #[derive(Default)]
@@ -42,7 +51,7 @@ pub struct Input {
     pub slot: u32,
     pub commands: Ptr,
     pub current: Ptr,
-    pub outputs: [Ptr; 3],
+    pub outputs: [Ptr; MAX_OUTPUTS],
 }
 #[repr(C)]
 #[derive(Default)]
@@ -81,7 +90,7 @@ pub struct Api {
     pub bytes: Option<unsafe extern "C" fn(Ptr) -> u64>,
 }
 const _: () =
-    assert!(size_of::<Api>() == 104 && size_of::<Input>() == 80 && size_of::<Config>() == 32);
+    assert!(size_of::<Api>() == 104 && size_of::<Input>() == 96 && size_of::<Config>() == 32);
 pub struct Library(HMODULE);
 impl Drop for Library {
     fn drop(&mut self) {

@@ -208,7 +208,7 @@ impl Host {
                                 {
                                     let id = capture::adapter::id(&a);
                                     if !id.is_empty()
-                                        && options.gpu.as_ref() != Some(&id)
+                                        && !capture::adapter::same_selector(&a, options.gpu.as_deref())
                                         && (options.gpu.is_some()
                                             || capture::adapter::hardware().len() > 1)
                                     {

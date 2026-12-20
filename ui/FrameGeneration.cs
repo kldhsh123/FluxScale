@@ -17,7 +17,7 @@ public sealed partial class MainWindow
         FxPixel.Content=T("fxPixel");
         FxAiHint.Text=T("fxAiHint");
         FxMode.Header = T("mode");
-        Choices(FxMode,"fixed2","fixed3","fixed4");
+        Choices(FxMode,"fixed2","fixed3","fixed4","fixed5","fixed6");
         FrayxelHint.Text = T("frayxelHint");
         FrameModel.Header = T("frameModel");
         Choices(FrameModel,"classicModel","fullModel","lightModel");
@@ -84,9 +84,12 @@ public sealed partial class MainWindow
         GenerationHint.Text = T(rife ? "rifeHint" : fsfg ? "fsfgHint" : "generationHint");
         FrameEngine.IsEnabled = Generation.IsOn;
         bool ai = fx && FxVersion.SelectedIndex == 2;
+        bool fxDx11 = fx && !ai && FxBackend.SelectedIndex == 1;
+        bool fxHdrAllowed = fx && !ai && FxBackend.SelectedIndex != 2;
         FxSettings.Visibility = FrayxelHint.Visibility = fx ? Visibility.Visible : Visibility.Collapsed;
         FxBackendRow.Visibility = FxModeRow.Visibility = fx && !ai ? Visibility.Visible : Visibility.Collapsed;
-        FxFlowTools.Visibility = fx && !ai && FxBackend.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+        FxFlowTools.Visibility = fx && !ai ? Visibility.Visible : Visibility.Collapsed;
+        FxPixel.Visibility = fxDx11 ? Visibility.Visible : Visibility.Collapsed;
         FxAiHint.Visibility = ai ? Visibility.Visible : Visibility.Collapsed;
         FrameModelRow.Visibility = fx || fsfg || rife ? Visibility.Collapsed : Visibility.Visible;
         FluxModelRow.Visibility = fsfg ? Visibility.Visible : Visibility.Collapsed;
@@ -97,7 +100,8 @@ public sealed partial class MainWindow
         AdvancedFrames.Visibility = fx ? Visibility.Collapsed : Visibility.Visible;
         Warp.IsEnabled = WarpStrength.IsEnabled = Fov.IsEnabled = Autotune.IsEnabled = !fx && !rife;
         RenderBackend.IsEnabled = !fx;
-        HdrOutput.IsEnabled = !fx && !rife && CaptureApi.SelectedIndex != 1 && RenderBackend.SelectedIndex != 1;
+        HdrOutput.IsEnabled = !rife && CaptureApi.SelectedIndex != 1 && (fx ? fxHdrAllowed : RenderBackend.SelectedIndex != 1);
+        FxPixel.IsEnabled = fxDx11 && !(HdrOutput.IsEnabled && HdrOutput.IsChecked == true);
         RifeModel.IsEnabled = FluxModel.IsEnabled = FrameModel.IsEnabled = AdvancedFrames.IsEnabled = Generation.IsOn;
         Trajectory.IsEnabled = !fsfg && !rife && FrameModel.SelectedIndex is 1 or 2;
         RenderPath.IsEnabled = RepairMode.IsEnabled = BlendMode.IsEnabled = !fsfg && !rife;

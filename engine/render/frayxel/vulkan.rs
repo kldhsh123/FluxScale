@@ -19,7 +19,7 @@ struct Input {
     format: vk::Format,
     commands: vk::CommandBuffer,
     current: vk::Image,
-    outputs: [vk::Image; 3],
+    outputs: [vk::Image; abi::MAX_OUTPUTS],
 }
 #[repr(C)]
 #[derive(Default)]
@@ -48,7 +48,7 @@ struct Api {
     timing: Option<unsafe extern "C" fn(Ptr, *mut Timing) -> i32>,
     bytes: Option<unsafe extern "C" fn(Ptr) -> u64>,
 }
-const _: () = assert!(size_of::<Input>() == 88 && size_of::<Api>() == 104);
+const _: () = assert!(size_of::<Input>() == 104 && size_of::<Api>() == 104);
 struct Slot {
     cmd: vk::CommandBuffer,
     fence: vk::Fence,
@@ -69,6 +69,7 @@ impl StreamVk {
         engine: &Engine,
         input: &wgpu::Texture,
         outputs: &[wgpu::Texture],
+        hdr: bool,
         o: Options,
     ) -> Result<Self> {
         let (lib, addr) = abi::load("frayxel_vk.dll", s!("fxGetRealtimeApiVulkan"))
@@ -112,13 +113,19 @@ impl StreamVk {
                 api.error,
             )?;
             ensure!(
-                caps.flags & 1 != 0 && caps.max_flow > outputs.len() as u32,
+                caps.flags & abi::CAP_FLOW != 0 && caps.max_flow > outputs.len() as u32,
                 "engine.frayxelMode"
             );
+            if hdr {
+                ensure!(caps.flags & abi::CAP_SCRGB != 0, "engine.hdrUnsupported");
+            }
             let config = Config {
                 size: size_of::<Config>() as u32,
                 variant: o.performance as u32,
-                options: o.performance as u32 | (caps.flags & 8),
+                options: if o.performance { abi::OPT_HALF_FLOW } else { 0 }
+                    | if o.wide { abi::OPT_WIDE_MOTION } else { 0 }
+                    | (caps.flags & abi::CAP_TIMING)
+                    | if hdr { abi::OPT_SCRGB } else { 0 },
                 ..Default::default()
             };
             let image = |t: &wgpu::Texture| -> Result<_> {
@@ -128,7 +135,11 @@ impl StreamVk {
                 size: size_of::<Input>() as u32,
                 width: input.width(),
                 height: input.height(),
-                format: vk::Format::R8G8B8A8_UNORM,
+                format: if hdr {
+                    vk::Format::R16G16B16A16_SFLOAT
+                } else {
+                    vk::Format::R8G8B8A8_UNORM
+                },
                 current: image(input)?,
                 factor: outputs.len() as u32 + 1,
                 mask: (1 << outputs.len()) - 1,
@@ -158,7 +169,14 @@ impl StreamVk {
                 this.api.format.unwrap()(stream, this.frame.format.as_raw() as u32, &mut flags),
                 this.api.error,
             )?;
-            ensure!(flags & 3 == 3, "Frayxel Vulkan RGBA8");
+            ensure!(
+                flags & 3 == 3,
+                if hdr {
+                    "engine.hdrUnsupported"
+                } else {
+                    "Frayxel Vulkan RGBA8"
+                }
+            );
             this.pool = this.device.create_command_pool(
                 &vk::CommandPoolCreateInfo::default()
                     .queue_family_index(family)

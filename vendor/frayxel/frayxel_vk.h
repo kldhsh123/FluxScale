@@ -1,4 +1,5 @@
 #pragma once
+#include "frayxel.h"
 #include <vulkan/vulkan.h>
 #ifdef FXVK_BUILD
 #define FXVK_API __declspec(dllexport)
@@ -16,7 +17,7 @@ typedef struct FxVulkan FxVulkan;
 // Both inputs sampled. Outputs storage, distinct and disjoint from inputs.
 // RGBA8, A2B10G10R10_PACK32, RGBA16 UNORM or RGBA16_SFLOAT. BGRA8 input
 // requires RGBA8 output. The host guarantees the declared image metadata.
-// Two to four times. Supply multiplier-1 outputs. Optional 121 weights for 2x.
+// Two to six times. Supply multiplier-1 outputs. Optional 121 weights for 2x.
 // The device must outlive the context. Keep images alive while bound.
 // Creates views for the initial binding in slot 0.
 FXVK_API FxVulkan* fxCreateVulkan(VkPhysicalDevice physical, VkDevice device,
@@ -31,6 +32,11 @@ FXVK_API FxVulkan* fxCreateBudgetedVulkan(VkPhysicalDevice physical, VkDevice de
                                  unsigned width, unsigned height, VkFormat inputFormat,
                                  VkImage a, VkImage b, unsigned multiplier, const VkImage* outputs,
                                  unsigned outputCount, const float* weights, uint64_t limitBytes);
+// Explicit FX_COLOR_* encoding. HDR requires null weights and matching textures.
+FXVK_API FxVulkan* fxCreateVulkanEx(VkPhysicalDevice physical, VkDevice device,
+                                 unsigned width, unsigned height, VkFormat inputFormat,
+                                 VkImage a, VkImage b, unsigned multiplier, const VkImage* outputs,
+                                 unsigned outputCount, const float* weights, uint64_t limitBytes, unsigned color);
 FXVK_API int fxSetScratchLimitVulkan(FxVulkan* context, uint64_t limitBytes);
 // Current scratch bytes, or zero for a null context.
 FXVK_API uint64_t fxScratchBytesVulkan(const FxVulkan* context);

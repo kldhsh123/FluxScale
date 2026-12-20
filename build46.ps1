@@ -2,9 +2,9 @@ param([switch]$Optimized,[switch]$Demo,[switch]$FluxDemo,[switch]$Test,[switch]$
 $ErrorActionPreference="Stop"
 Set-Location $PSScriptRoot
 $sdkHashes=@{
-    'frayxel_d3d12.dll'='0ca7e556166f7e0b500b6316b82f7bff6ffa2bb5d8a6478734b4c43a1ee7bce2'
-    'frayxel_gpu.dll'='f38d329a5ad2a0aaff5183079931bf5bb2d1baecc37ea485b6fe0e63d84b7ac9'
-    'frayxel_vk.dll'='bd5d61ee73376021d35f8028f0dd7781510f5f74b142f515e58a9c20dd3d2535'
+    'frayxel_d3d12.dll'='683bc9277f1dca7e02bb9cf9c5a4ec5e4a30a491d2cdae98320398ba0af7e75b'
+    'frayxel_gpu.dll'='a3648ab1aa0b46fbf4a562b1f3a8b537333bc919a0ec5a42316f0088eba2f605'
+    'frayxel_vk.dll'='998e432569b58d79c5f0ee64377ca027dfaa218eca52d9074c18a5b15af1fe1d'
 }
 if((Get-FileHash vendor/frayxel/motion.json -Algorithm SHA256).Hash -ne '4ce11857b4ad32590dd545b908399bb71d8d4afac4078461c24f98286959ca50'){
     throw 'Frayxel motion model checksum mismatch'

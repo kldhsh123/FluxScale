@@ -108,10 +108,22 @@ pub struct Config {
 }
 impl Config {
     pub fn native_hdr(&self) -> bool {
-        self.generation.native_hdr && self.fg && self.hdr && !self.warp
-            && self.generation.render.unwrap_or(self.fast)
+        self.fg
+            && self.hdr
+            && (self.frayxel.is_some()
+                || (self.generation.native_hdr
+                    && !self.warp
+                    && self.generation.render.unwrap_or(self.fast)))
     }
     pub fn parse(opt: &serde_json::Value) -> Self {
+        let frayxel = (opt["fg_engine"] == "frayxel").then(|| crate::render::frayxel::Options {
+            performance: opt["fx_performance"] == true,
+            dx11: opt["fx_dx11"] == true,
+            ai: opt["fx_ai"] == true,
+            wide: opt["fx_wide"] == true,
+            pixel: opt["fx_pixel"] == true,
+        });
+        let max_factor = if frayxel.is_some() { 6 } else { 4 };
         Self {
             capture_only: opt["capture_only"] == true
                 && opt["fg"] != true
@@ -134,13 +146,7 @@ impl Config {
             generation: crate::render::model::Options::parse(opt),
             full: opt["full"] == true,
             fg: opt["fg"] == true,
-            frayxel: (opt["fg_engine"] == "frayxel").then(|| crate::render::frayxel::Options {
-                performance: opt["fx_performance"] == true,
-                dx11: opt["fx_dx11"] == true,
-                ai: opt["fx_ai"] == true,
-                wide: opt["fx_wide"] == true,
-                pixel: opt["fx_pixel"] == true,
-            }),
+            frayxel,
             rife: (opt["fg_engine"] == "rife")
                 .then(|| crate::render::rife::Variant::parse(opt["model"].as_str())),
             sharp: opt["sharp"] == true,
@@ -159,7 +165,7 @@ impl Config {
             clip: opt["clip"] == true,
             follow_refresh: opt["follow_refresh"] == true,
             target: opt["target"].as_f64().unwrap_or(120.).clamp(24., 360.),
-            factor: opt["factor"].as_u64().unwrap_or(2).clamp(2, 4),
+            factor: opt["factor"].as_u64().unwrap_or(2).clamp(2, max_factor),
             queue: opt["queue"].as_u64().unwrap_or(3).clamp(1, 3) as usize,
             latency: opt["latency"].as_u64().unwrap_or(2).clamp(1, 3) as u32,
             filter: opt["filter"].as_i64().unwrap_or(0).clamp(0, 6),
@@ -208,6 +214,8 @@ fn legacy_defaults_and_limits() {
     );
     let vk = Config::parse(&serde_json::json!({"backend":"vulkan","autotune":true}));
     assert_eq!((vk.backend, vk.autotune), (Some(wgpu::Backends::VULKAN), true));
+    let fx = Config::parse(&serde_json::json!({"fg":true,"fg_engine":"frayxel","factor":12,"hdr":true}));
+    assert_eq!((fx.factor, fx.native_hdr()), (6, true));
 }
 #[test]
 fn crop_parsing_and_resolution() {

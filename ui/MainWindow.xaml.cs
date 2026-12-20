@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
@@ -27,7 +28,7 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(LogoPath);
         InitAppearance();
         _ = UpdateStartup();
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1160, 900));
+        ResizeForDpi(this, 1160, 900);
         keys = new Hotkeys(WinRT.Interop.WindowNative.GetWindowHandle(this),
             pause => DispatcherQueue.TryEnqueue(() => Shortcut(pause)));
         Closed += (_, _) => { closed = true; diagnostics?.Close(); cropWindow?.Close(); countdownCancel?.Cancel(); loadCounter?.Dispose(); RemoveTray();watcher.Stop();timer.Stop(); keys.Dispose(); Disconnect(); };
@@ -43,6 +44,26 @@ public sealed partial class MainWindow : Window
         catch (IOException ex) { Status.Text = ex.Message; }
         Profiles.SelectedIndex = 0;
         _ = Execute(LoadWindows);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint hwnd);
+
+    private static void ResizeForDpi(Window window, int dipWidth, int dipHeight)
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        uint dpi = hwnd != 0 ? GetDpiForWindow(hwnd) : 96;
+        if (dpi == 0) dpi = 96;
+        int width = (int)Math.Round(dipWidth * dpi / 96.0);
+        int height = (int)Math.Round(dipHeight * dpi / 96.0);
+        var work = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(
+            window.AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
+        if (work.Width > 0 && work.Height > 0)
+        {
+            width = Math.Min(width, Math.Max(320, work.Width - 24));
+            height = Math.Min(height, Math.Max(240, work.Height - 24));
+        }
+        window.AppWindow.Resize(new Windows.Graphics.SizeInt32(width, height));
     }
 
     private sealed record Settings(bool Generate = true, bool Sharp = true, bool Full = true,
@@ -267,7 +288,7 @@ public sealed partial class MainWindow : Window
         FxBackend.SelectedIndex = Math.Clamp(s.FxBackend,0,2);
         FxWide.IsChecked=s.FxWide;
         FxPixel.IsChecked=s.FxPixel;
-        FxMode.SelectedIndex = Math.Clamp(s.FxMode,0,2);
+        FxMode.SelectedIndex = Math.Clamp(s.FxMode,0,4);
         FrameModel.SelectedIndex = Math.Clamp(s.FrameModel,0,2);
         MotionSize.SelectedIndex = Math.Clamp(s.MotionSize,0,9);
         BlendMode.SelectedIndex = Math.Clamp(s.BlendMode,0,2);
@@ -544,8 +565,9 @@ public sealed partial class MainWindow : Window
         bool rife = cfg.Generate && cfg.FrameEngine==4;
         bool ai = fx && cfg.FxVersion==2;
         bool dx11 = fx && (ai || cfg.FxBackend==1);
-        if (fx) cfg = cfg with { Backend=!ai && cfg.FxBackend==2 ? 1 : 0, Hdr=false, Warp=false, Autotune=false, Smart=false,
-            Mode=ai ? 0 : cfg.FxMode switch { 1 => 2, 2 => 3, _ => 0 }, FollowRefresh=false };
+        bool fxHdr = fx && cfg.Hdr && !cfg.Dxgi && !ai && cfg.FxBackend != 2;
+        if (fx) cfg = cfg with { Backend=!ai && cfg.FxBackend==2 ? 1 : 0, Hdr=fxHdr, Warp=false, Autotune=false, Smart=false,
+            Mode=0, FollowRefresh=false };
         if (rife) cfg = cfg with { Hdr=false, Warp=false, Autotune=false, Smart=false, Mode=cfg.Mode==4 ? 1 : cfg.Mode };
         if (!cfg.SuperResolutionEnabled) cfg = cfg with { Filter=1, Sharp=false, Nearest=false, Strength=0 };
         if(command=="start" && cfg.Countdown>0 && !await WaitToStart(cfg.Countdown))
@@ -557,10 +579,10 @@ public sealed partial class MainWindow : Window
             id, command, preview = new[]{T("previewTitle"),T("input"),T("output")}, hwnd = target?.GetProperty("hwnd").GetString(), pid = target?.GetProperty("pid").GetInt32(),
             hdr=cfg.Hdr && !cfg.Dxgi && cfg.Backend != 1,dxgi=cfg.Dxgi,screen=cfg.Screen,osd=cfg.Osd,osd_rows=cfg.Rows,static_hud=cfg.StaticHud,corner=cfg.Corner,color=cfg.Color,font=cfg.Font,opacity=cfg.Alpha,
             strength=cfg.Strength/100.0,filter=cfg.Filter,warp_strength=cfg.WarpStrength/100.0,
-            responsive = cfg.Responsive, nearest = cfg.Nearest, factor = cfg.Mode switch { 2 => 3, 3 => 4, _ => 2 },
+            responsive = cfg.Responsive, nearest = cfg.Nearest, factor = fx ? (ai ? 2 : Math.Clamp(cfg.FxMode, 0, 4) + 2) : cfg.Mode switch { 2 => 3, 3 => 4, _ => 2 },
             warp = cfg.Warp, fov = cfg.Fov, pacer = cfg.Mode == 4, fg = cfg.Generate, sharp = cfg.Sharp, full = cfg.Full, adaptive = cfg.Mode == 1,
             fg_engine = fx ? "frayxel" : rife ? "rife" : flux ? "fluxscale" : "flyhigh", fx_performance = fx && (cfg.FrameEngine==2 || cfg.FxVersion==1),
-            fx_dx11=dx11, fx_ai=ai, fx_wide=dx11 && !ai && cfg.FxWide, fx_pixel=dx11 && !ai && cfg.FxPixel,
+            fx_dx11=dx11, fx_ai=ai, fx_wide=fx && !ai && cfg.FxWide, fx_pixel=dx11 && !ai && !fxHdr && cfg.FxPixel,
             model = rife ? RifeModels[cfg.RifeModel] : flux ? FluxModels[cfg.FluxModel] : new[]{"flyhighfg","flyhighfg2","flyhighfg2s"}[cfg.FrameModel],
             @internal = new[]{0,2,360,480,600,800,1,288,240,192}[cfg.MotionSize],
             blend = new[]{"fh_v1","soft","decisive"}[cfg.BlendMode],

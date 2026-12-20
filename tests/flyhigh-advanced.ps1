@@ -61,7 +61,7 @@ function Test-Stream($folder,$label,$opts,$count=2){
         if($Frayxel -and ($g.engine -ne 'frayxel' -or $g.model -ne $label -or $s.generated -le $samples[0].generated)){throw 'Frayxel stream mismatch or stalled'}
         if($Frayxel){
             $api=if($FxDx11){'dx11'}else{$Backend}
-            if($g.api -ne $api -or $g.factor -ne $opts.factor -or $g.wide -ne [bool]$opts.fx_wide -or $g.pixel -ne [bool]$opts.fx_pixel){throw "Wrong Frayxel settings"}
+            if($g.api -ne $api -or $g.factor -ne $opts.factor -or $g.wide -ne [bool]$opts.fx_wide -or $g.pixel -ne [bool]$opts.fx_pixel -or $g.native_hdr -ne [bool]$opts.hdr -or $s.hdr -ne [bool]$opts.hdr){throw "Wrong Frayxel settings"}
         }
         if($opts.anchor -and $g.anchor -ne $opts.anchor){throw 'Anchor mode mismatch'}
         if($label -eq 'budget' -and !$g.warmup_pair_ms){throw 'Missing warm-up timing'}
@@ -81,17 +81,23 @@ function Test-Stream($folder,$label,$opts,$count=2){
 }
 try {
     if($Frayxel){
+        Test-Stream $BuildFolder 'Frayxel Standard' @{fg_engine='frayxel';fx_dx11=[bool]$FxDx11;fx_wide=$true;factor=2}
         if($FxDx11){
             Test-Stream $BuildFolder 'Frayxel AI' @{fg_engine='frayxel';fx_dx11=$true;fx_ai=$true;factor=2}
-            Test-Stream $BuildFolder 'Frayxel Standard' @{fg_engine='frayxel';fx_dx11=$true;fx_wide=$true;factor=2}
             Test-Stream $BuildFolder 'Frayxel Standard' @{fg_engine='frayxel';fx_dx11=$true;fx_pixel=$true;factor=2}
         }
         foreach($performance in $false,$true){
             $label=if($performance){'Frayxel Performance'}else{'Frayxel Standard'}
-            foreach($factor in 2,3,4){
+            foreach($factor in 2,3,4,5,6){
                 Write-Host "Testing ${factor}x"
                 Test-Stream $BuildFolder $label @{fg_engine='frayxel';fx_dx11=[bool]$FxDx11;fx_performance=$performance;factor=$factor}
             }
+        }
+        if(!$SkipHdr -and $Backend -eq 'dx12'){
+            Write-Host 'Testing Frayxel HDR scRGB 2x/5x/6x'
+            Test-Stream $BuildFolder 'Frayxel Standard' @{fg_engine='frayxel';fx_dx11=[bool]$FxDx11;hdr=$true;factor=2}
+            Test-Stream $BuildFolder 'Frayxel Performance' @{fg_engine='frayxel';fx_dx11=[bool]$FxDx11;fx_performance=$true;hdr=$true;factor=5}
+            Test-Stream $BuildFolder 'Frayxel Standard' @{fg_engine='frayxel';fx_dx11=[bool]$FxDx11;hdr=$true;factor=6}
         }
         return
     }

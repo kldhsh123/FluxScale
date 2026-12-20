@@ -19,7 +19,7 @@ public sealed partial class MainWindow
         var window = new Window();
         diagnostics = window;
         window.AppWindow.SetIcon(LogoPath);
-        window.AppWindow.Resize(new Windows.Graphics.SizeInt32(840, 680));
+        ResizeForDpi(window, 840, 680);
         var stack = new StackPanel { Padding=new Thickness(22), Spacing=12 };
         var scroll = new ScrollViewer { Content=stack };
         window.Content=scroll;
