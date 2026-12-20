@@ -1,4 +1,5 @@
 #pragma once
+#include "frayxel.h"
 #include <d3d12.h>
 #ifdef FX12_BUILD
 #define FX12_API __declspec(dllexport)
@@ -11,7 +12,7 @@ extern "C" {
 #endif
 enum { FX12_SLOT_COUNT = 3 };
 typedef struct FxD3D12 FxD3D12;
-// Initial bindings for slot 0, 2..4x. Two single-mip SDR textures of equal size and format.
+// Initial bindings for slot 0, 2..6x. Two single-mip SDR textures of equal size and format.
 // RGBA8, RGB10A2, RGBA16 UNORM or RGBA16F. BGRA8 input uses RGBA8 output.
 // Supply exactly multiplier-1 distinct matching UAV textures. Optional 121
 // finite weights for 2x only, copied on creation. Context retains resources.
@@ -25,6 +26,10 @@ FX12_API FxD3D12* fxCreateD3D12(ID3D12Device* device, ID3D12Resource* a, ID3D12R
 FX12_API FxD3D12* fxCreateBudgetedD3D12(ID3D12Device* device, ID3D12Resource* a, ID3D12Resource* b,
                                unsigned multiplier, ID3D12Resource* const* outputs,
                                unsigned outputCount, const float* weights, UINT64 limitBytes);
+// Explicit FX_COLOR_* encoding. HDR requires null weights and matching textures.
+FX12_API FxD3D12* fxCreateD3D12Ex(ID3D12Device* device, ID3D12Resource* a, ID3D12Resource* b,
+                               unsigned multiplier, ID3D12Resource* const* outputs,
+                               unsigned outputCount, const float* weights, UINT64 limitBytes, unsigned color);
 FX12_API int fxSetScratchLimitD3D12(FxD3D12* context, UINT64 limitBytes);
 // Current scratch bytes, or zero for a null context.
 FX12_API UINT64 fxScratchBytesD3D12(const FxD3D12* context);

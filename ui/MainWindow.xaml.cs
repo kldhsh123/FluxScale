@@ -285,7 +285,7 @@ public sealed partial class MainWindow : Window
         FxBackend.SelectedIndex = Math.Clamp(s.FxBackend,0,2);
         FxWide.IsChecked=s.FxWide;
         FxPixel.IsChecked=s.FxPixel;
-        FxMode.SelectedIndex = Math.Clamp(s.FxMode,0,2);
+        FxMode.SelectedIndex = Math.Clamp(s.FxMode,0,4);
         FrameModel.SelectedIndex = Math.Clamp(s.FrameModel,0,2);
         MotionSize.SelectedIndex = Math.Clamp(s.MotionSize,0,9);
         BlendMode.SelectedIndex = Math.Clamp(s.BlendMode,0,2);
@@ -555,8 +555,9 @@ public sealed partial class MainWindow : Window
         bool flux = cfg.FrameEngine==3;
         bool ai = fx && cfg.FxVersion==2;
         bool dx11 = fx && (ai || cfg.FxBackend==1);
-        if (fx) cfg = cfg with { Backend=!ai && cfg.FxBackend==2 ? 1 : 0, Hdr=false, Warp=false, Autotune=false, Smart=false,
-            Mode=ai ? 0 : cfg.FxMode switch { 1 => 2, 2 => 3, _ => 0 }, FollowRefresh=false };
+        bool fxHdr = fx && cfg.Hdr && !cfg.Dxgi && !ai && cfg.FxBackend != 2;
+        if (fx) cfg = cfg with { Backend=!ai && cfg.FxBackend==2 ? 1 : 0, Hdr=fxHdr, Warp=false, Autotune=false, Smart=false,
+            Mode=0, FollowRefresh=false };
         if (!cfg.SuperResolutionEnabled) cfg = cfg with { Filter=1, Sharp=false, Nearest=false, Strength=0 };
         if(command=="start" && cfg.Countdown>0 && !await WaitToStart(cfg.Countdown))
             return JsonSerializer.SerializeToElement(new {state="idle"});
@@ -567,10 +568,10 @@ public sealed partial class MainWindow : Window
             id, command, preview = new[]{T("previewTitle"),T("input"),T("output")}, hwnd = target?.GetProperty("hwnd").GetString(), pid = target?.GetProperty("pid").GetInt32(),
             hdr=cfg.Hdr && !cfg.Dxgi && cfg.Backend != 1,dxgi=cfg.Dxgi,screen=cfg.Screen,osd=cfg.Osd,osd_rows=cfg.Rows,static_hud=cfg.StaticHud,corner=cfg.Corner,color=cfg.Color,font=cfg.Font,opacity=cfg.Alpha,
             strength=cfg.Strength/100.0,filter=cfg.Filter,warp_strength=cfg.WarpStrength/100.0,
-            responsive = cfg.Responsive, nearest = cfg.Nearest, factor = cfg.Mode switch { 2 => 3, 3 => 4, _ => 2 },
+            responsive = cfg.Responsive, nearest = cfg.Nearest, factor = fx ? (ai ? 2 : Math.Clamp(cfg.FxMode, 0, 4) + 2) : cfg.Mode switch { 2 => 3, 3 => 4, _ => 2 },
             warp = cfg.Warp, fov = cfg.Fov, pacer = cfg.Mode == 4, fg = cfg.Generate, sharp = cfg.Sharp, full = cfg.Full, adaptive = cfg.Mode == 1,
             fg_engine = fx ? "frayxel" : flux ? "fluxscale" : "flyhigh", fx_performance = fx && (cfg.FrameEngine==2 || cfg.FxVersion==1),
-            fx_dx11=dx11, fx_ai=ai, fx_wide=dx11 && !ai && cfg.FxWide, fx_pixel=dx11 && !ai && cfg.FxPixel,
+            fx_dx11=dx11, fx_ai=ai, fx_wide=fx && !ai && cfg.FxWide, fx_pixel=dx11 && !ai && !fxHdr && cfg.FxPixel,
             model = flux ? FluxModels[cfg.FluxModel] : new[]{"flyhighfg","flyhighfg2","flyhighfg2s"}[cfg.FrameModel],
             @internal = new[]{0,2,360,480,600,800,1,288,240,192}[cfg.MotionSize],
             blend = new[]{"fh_v1","soft","decisive"}[cfg.BlendMode],

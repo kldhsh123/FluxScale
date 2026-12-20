@@ -2,7 +2,10 @@ use super::*;
 use std::{mem::ManuallyDrop, ptr::null_mut};
 use wgpu::hal::api::Dx12;
 use windows::{
-    Win32::Graphics::{Direct3D12::*, Dxgi::Common::DXGI_FORMAT_R8G8B8A8_UNORM},
+    Win32::Graphics::{
+        Direct3D12::*,
+        Dxgi::Common::{DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT},
+    },
     core::Interface,
 };
 
@@ -54,7 +57,8 @@ impl DxStream {
         input: &wgpu::Texture,
         outputs: &[wgpu::Texture],
         factor: u32,
-        performance: bool,
+        hdr: bool,
+        o: Options,
     ) -> Result<Self> {
         let gpu = engine.gpu();
         let (api, lib) = abi::Api::load().context("engine.frayxelLoad")?;
@@ -80,13 +84,19 @@ impl DxStream {
             api.check(api.caps.unwrap()(queue.as_raw(), &mut caps))?;
         }
         ensure!(
-            caps.flags & 1 != 0 && caps.max_flow >= factor,
+            caps.flags & abi::CAP_FLOW != 0 && caps.max_flow >= factor,
             "Frayxel optical flow unavailable"
         );
+        if hdr {
+            ensure!(caps.flags & abi::CAP_SCRGB != 0, "engine.hdrUnsupported");
+        }
         let config = abi::Config {
             size: size_of::<abi::Config>() as u32,
-            variant: performance as u32,
-            options: performance as u32 | (caps.flags & 8),
+            variant: o.performance as u32,
+            options: if o.performance { abi::OPT_HALF_FLOW } else { 0 }
+                | if o.wide { abi::OPT_WIDE_MOTION } else { 0 }
+                | (caps.flags & abi::CAP_TIMING)
+                | if hdr { abi::OPT_SCRGB } else { 0 },
             ..Default::default()
         };
         let mut slots = Vec::new();
@@ -132,14 +142,26 @@ impl DxStream {
             _lib: lib,
         };
         let mut flags = 0;
+        let fmt = if hdr {
+            DXGI_FORMAT_R16G16B16A16_FLOAT
+        } else {
+            DXGI_FORMAT_R8G8B8A8_UNORM
+        };
         unsafe {
             this.api.check(this.api.format.unwrap()(
                 stream,
-                DXGI_FORMAT_R8G8B8A8_UNORM.0 as u32,
+                fmt.0 as u32,
                 &mut flags,
             ))?;
         }
-        ensure!(flags & 3 == 3, "Frayxel RGBA8 unavailable");
+        ensure!(
+            flags & 3 == 3,
+            if hdr {
+                "engine.hdrUnsupported"
+            } else {
+                "Frayxel RGBA8 unavailable"
+            }
+        );
         Ok(this)
     }
 

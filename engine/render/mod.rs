@@ -60,11 +60,12 @@ pub fn run(
     let fg = opt.fg;
     let fx = fg && opt.frayxel.is_some();
     if fx {
-        ensure!(
-            !opt.hdr && !opt.pacer && !opt.adaptive,
-            "engine.frayxelMode"
-        );
-        opt.frayxel.unwrap().validate(opt.backend == Some(wgpu::Backends::VULKAN), opt.factor as u32)?;
+        ensure!(!opt.pacer && !opt.adaptive, "engine.frayxelMode");
+        opt.frayxel.unwrap().validate(
+            opt.backend == Some(wgpu::Backends::VULKAN),
+            opt.factor as u32,
+            opt.hdr,
+        )?;
         opt.warp = false;
         opt.autotune = false;
         opt.generation.smart = false;
@@ -177,6 +178,7 @@ pub fn run(
             w,
             h,
             factor as u32,
+            hdr,
             opt.frayxel.unwrap(),
         )?)
     } else {
