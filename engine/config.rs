@@ -63,6 +63,7 @@ pub struct Config {
     pub full: bool,
     pub fg: bool,
     pub frayxel: Option<crate::render::frayxel::Options>,
+    pub rife: Option<crate::render::rife::Variant>,
     pub sharp: bool,
     pub responsive: bool,
     pub pacer: bool,
@@ -140,6 +141,8 @@ impl Config {
                 wide: opt["fx_wide"] == true,
                 pixel: opt["fx_pixel"] == true,
             }),
+            rife: (opt["fg_engine"] == "rife")
+                .then(|| crate::render::rife::Variant::parse(opt["model"].as_str())),
             sharp: opt["sharp"] == true,
             responsive: opt["responsive"] == true,
             pacer: opt["pacer"] == true,

@@ -1,6 +1,10 @@
 param([Parameter(Mandatory)][string]$Root)
 $ErrorActionPreference='Stop'
 $expected = @{
+    'rife-v4.26/weights.bin' = 'ab32e5855388c3cfde0259c58f8b37476fc7b267c27358247235e3b8d6c66b1d'
+    'rife-v4.26/manifest.json' = '1a94634a53bcf4402d16894ccbccdf06a6ab6a24880e36904910779dd5601ac4'
+    'rife-v4.22-lite/weights.bin' = '2c23315e5cfacb7a59bf6bec9ed1788733d6b8c518c97da0c4f226ad649e0ceb'
+    'rife-v4.22-lite/manifest.json' = '2c36a5b739b35a7f7437bbc9bd167b14fef8924ee994c39624ce4843f9069944'
     'fsfg-lite/graph.json' = 'db52a0bc7efd62fb97735815dd8d0e8609c81ee342a9bf2583fc1c07738f8e5f'
     'fsfg-lite/manifest.json' = 'd2b113f20f54d0b96834737f0b2ab612aabba320bdd14cc2aaefa5ea70467161'
     'fsfg-lite/motion.bin' = '50b8f939136218649d5fd876fbb2d656529aadc1aea6a6eb31dd86a35cdaa488'

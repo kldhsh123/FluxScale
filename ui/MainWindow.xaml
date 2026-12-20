@@ -129,6 +129,9 @@
        <Grid x:Name="FluxModelRow" Visibility="Collapsed" Background="Transparent" Loaded="HelpRowLoaded">
         <ComboBox x:Name="FluxModel" HorizontalAlignment="Stretch"/>
        </Grid>
+       <Grid x:Name="RifeModelRow" Visibility="Collapsed" Background="Transparent" Loaded="HelpRowLoaded">
+        <ComboBox x:Name="RifeModel" HorizontalAlignment="Stretch"/>
+       </Grid>
        <Grid x:Name="FrameModelRow" Background="Transparent" Loaded="HelpRowLoaded">
         <ComboBox x:Name="FrameModel" HorizontalAlignment="Stretch" SelectionChanged="RefreshGeneration"/>
        </Grid>
@@ -434,6 +437,7 @@
        <TextBlock x:Name="Credits" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
        <HyperlinkButton Padding="0,4" NavigateUri="https://github.com/getflyhigh/flyhigh-engine" Content="FlyHigh Engine · GitHub"/>
        <HyperlinkButton Padding="0,4" NavigateUri="https://github.com/shiquc/Frayxel-Frame-Generation" Content="Frayxel Frame Generation · GitHub"/>
+       <HyperlinkButton Padding="0,4" NavigateUri="https://github.com/hzwer/Practical-RIFE" Content="Practical-RIFE · GitHub"/>
        <Expander x:Name="About" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
         <StackPanel Spacing="10">
          <ComboBox x:Name="LicensePicker" HorizontalAlignment="Stretch" SelectionChanged="ReadLicense"/>

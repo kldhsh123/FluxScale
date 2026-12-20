@@ -6,6 +6,7 @@ mod meter;
 pub(crate) mod model;
 mod pipeline;
 mod pointer;
+pub(crate) mod rife;
 mod scaling;
 mod session;
 mod surface;
@@ -59,12 +60,21 @@ pub fn run(
     let full = opt.full;
     let fg = opt.fg;
     let fx = fg && opt.frayxel.is_some();
+    let use_rife = fg && opt.rife.is_some();
+    let custom = fx || use_rife;
     if fx {
         ensure!(
             !opt.hdr && !opt.pacer && !opt.adaptive,
             "engine.frayxelMode"
         );
         opt.frayxel.unwrap().validate(opt.backend == Some(wgpu::Backends::VULKAN), opt.factor as u32)?;
+        opt.warp = false;
+        opt.autotune = false;
+        opt.generation.smart = false;
+    }
+    if use_rife {
+        opt.hdr = false;
+        opt.pacer = false;
         opt.warp = false;
         opt.autotune = false;
         opt.generation.smart = false;
@@ -120,7 +130,7 @@ pub fn run(
         "engine.hdrDx12"
     );
     let independent = (full || !dxgi) && opt.independent;
-    let zero_copy = fg && !fx && !hdr && !paced;
+    let zero_copy = fg && !custom && !hdr && !paced;
     let cap_slots = if zero_copy { depth.max(2) + 2 } else { depth };
     let mut cap = Capture::new(
         &engine,
@@ -153,7 +163,7 @@ pub fn run(
         } else if h >= 480 { 480 } else { 360 };
     }
     let mut models = Vec::new();
-    if fg && !fx {
+    if fg && !custom {
         models.push(opt.generation.model.load()?);
         if opt.generation.use_ladder() {
             models.push(model::Checkpoint::Light.load()?);
@@ -167,7 +177,7 @@ pub fn run(
         opt.target
     };
     let external_inputs = zero_copy.then(|| cap.textures());
-    if fg && !fx && opt.generation.needs_warmup() {
+    if fg && !custom && opt.generation.needs_warmup() {
         *state.lock().unwrap() = json!({"state":"starting","warming":true});
     }
     let mut frayxel = if fx {
@@ -181,7 +191,20 @@ pub fn run(
     } else {
         None
     };
-    let mut stream = if fx {
+    let mut rife_engine = if let Some(variant) = opt.rife.filter(|_| use_rife) {
+        Some(rife::Rife::new(
+            &engine,
+            variant,
+            w,
+            h,
+            if adaptive { 3 } else { (factor as usize).saturating_sub(1) },
+            opt.generation.internal,
+            opt.fast,
+        )?)
+    } else {
+        None
+    };
+    let mut stream = if custom {
         None
     } else {
         session::open(
@@ -307,6 +330,7 @@ pub fn run(
     let mut prev_drop = 0;
     cap.start()?;
     let mut last = 0.;
+    let mut rife_last_pts = 0.;
     let mut frames = 0usize;
     let mut timing = diagnostics::TimingWindow::default();
     let mut reasons = diagnostics::Reasons::default();
@@ -403,6 +427,10 @@ pub fn run(
                 if let Some(s) = stream.as_mut() {
                     s.reset();
                 }
+                if let Some(r) = rife_engine.as_mut() {
+                    r.reset();
+                }
+                rife_last_pts = 0.;
                 guard = Default::default();
                 passthrough = Default::default();
                 copy_samples.clear();
@@ -596,14 +624,14 @@ pub fn run(
                 "interval_ms":interval,"low_fps":low,"gpu_pair_ms":(pair>0.).then_some(pair),"gpu_mid_ms":(mid>0.).then_some(mid),
                 "gpu_extra_ms":(mid>0.).then(|| meter.borrow().phase_cost(mid, 2.) - mid),
                 "memory_mib":memory.map(|m|m[0]),"budget_mib":memory.map(|m|m[1]),"monitor_hz":hz,"target_fps":target,
-                "cuts":scheduler.as_ref().map_or(cuts,|p|p.cuts),"adjustments":reconfigs,"shed":gov.shed,"regions":if fx {0}else{opt.generation.regions.len()},
-                "generation":stream.as_ref().map(model::stats).or_else(||frayxel.as_ref().map(frayxel::Frayxel::stats)),
+                "cuts":scheduler.as_ref().map_or(cuts,|p|p.cuts),"adjustments":reconfigs,"shed":gov.shed,"regions":if custom {0}else{opt.generation.regions.len()},
+                "generation":stream.as_ref().map(model::stats).or_else(||frayxel.as_ref().map(frayxel::Frayxel::stats)).or_else(||rife_engine.as_ref().map(rife::Rife::stats)),
                 "output_scale":output_scale,
                 "cursor_draws":mapped.as_ref().map(|p|p.draws).or_else(||pointer.as_ref().map(|p|p.borrow().draws)),
                 "cursor_mapped":mapped.as_ref().is_some_and(|p|p.active()),
                 "hdr":hdr,
                 "backend":backend_name,
-                "coop":!fx && gpu.coop,
+                "coop":!custom && gpu.coop,
                 "zero_copy":zero_copy,
                 "filter":filter,
                 "pacer":scheduler.as_ref().map(|p|p.stats()),
@@ -857,7 +885,7 @@ pub fn run(
         // SDR without camera warp can present the capture texture directly.
         // Skip even the conversion pass while a stalled swapchain drains.
         let direct = fg
-            && !fx
+            && !custom
             && responsive
             && !paced
             && !hdr
@@ -868,6 +896,10 @@ pub fn run(
                 if let Some(s) = stream.as_mut() {
                     s.reset();
                 }
+                if let Some(r) = rife_engine.as_mut() {
+                    r.reset();
+                }
+                rife_last_pts = 0.;
                 if let Some(old) = pinned.take() {
                     cap.release_slot(old, &gpu.queue);
                 }
@@ -919,6 +951,88 @@ pub fn run(
                 reasons.no_pair += 1;
             }
             present(&f.input, None, &mut motion)?;
+        } else if let Some(r) = rife_engine.as_mut() {
+            scaling
+                .convert
+                .draw(&engine, cap.texture(), r.next_input(), 1., None, None);
+            cap.submitted(&gpu.queue);
+            let video_gap = rife_last_pts > 0. && !(1.0..=250.).contains(&(pts - rife_last_pts));
+            if video_gap {
+                did_reset = true;
+                resets += 1;
+                r.reset();
+                rife_last_pts = 0.;
+            }
+            match r.push_frame(&engine, opt.generation.scene, true)? {
+                rife::PushOutcome::Duplicate => {
+                    skipped += 1;
+                    continue;
+                }
+                rife::PushOutcome::First => {
+                    rife_last_pts = pts;
+                    reasons.no_pair += 1;
+                    present(r.current_input(), None, &mut motion)?;
+                }
+                rife::PushOutcome::SceneCut => {
+                    rife_last_pts = pts;
+                    cuts += 1;
+                    reasons.cut += 1;
+                    present(r.current_input(), None, &mut motion)?;
+                }
+                rife::PushOutcome::Pair => {
+                    let video_dt = if rife_last_pts > 0. {
+                        (pts - rife_last_pts).clamp(4., 120.)
+                    } else {
+                        41.67
+                    };
+                    rife_last_pts = pts;
+                    let n = if adaptive {
+                        budget.choose(video_dt, target)
+                    } else {
+                        factor as usize
+                    }
+                    .clamp(1, r.outputs.len() + 1);
+                    let period = guard.period(video_dt, dropped_delta) * if responsive { 1.0 } else { 1.4 };
+                    if n <= 1 {
+                        reasons.target += 1;
+                    } else if guard.skip(age) {
+                        reasons.cooldown += 1;
+                    } else if age > period * 0.95 {
+                        reasons.late += 1;
+                    } else {
+                        let interval = video_dt / n as f64;
+                        for i in 0..(n - 1) {
+                            if stop.load(Ordering::Acquire) {
+                                break;
+                            }
+                            let due = Duration::from_secs_f64(interval * (i + 1) as f64 / 1000.);
+                            if i > 0 && now.elapsed() > due {
+                                break;
+                            }
+                            let t = (i + 1) as f32 / n as f32;
+                            let tex = r.generate_phase(&engine, i, t)?;
+                            present(tex, None, &mut motion)?;
+                            generated += 1;
+                            if responsive && cap.has_newer_frame() {
+                                break;
+                            }
+                            let wait = due.saturating_sub(now.elapsed());
+                            if !wait.is_zero() {
+                                let wt = Instant::now();
+                                std::thread::sleep(wait);
+                                slept += wt.elapsed();
+                            }
+                        }
+                        if generated > before {
+                            reasons.success += 1;
+                        } else {
+                            reasons.deadline += 1;
+                        }
+                    }
+                    meter.borrow_mut().ms = r.ms;
+                    present(r.current_input(), None, &mut motion)?;
+                }
+            }
         } else if let Some(s) = stream.as_mut() {
             let (resuming, retry) = passthrough.resume();
             let slot = if zero_copy {

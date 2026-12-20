@@ -8,7 +8,7 @@ public sealed partial class MainWindow
     private void TranslateGeneration()
     {
         FrameEngine.Header = T("frameEngine");
-        Choices(FrameEngine,"flyhighEngine","frayxelEngine","fluxEngine");
+        Choices(FrameEngine,"flyhighEngine","frayxelEngine","fluxEngine","rifeEngine");
         FxVersion.Header = T("frameModel");
         Choices(FxVersion,"frayxelStandard","frayxelPerformance","frayxelAi");
         FxBackend.Header = T("fxBackend");
@@ -21,8 +21,10 @@ public sealed partial class MainWindow
         FrayxelHint.Text = T("frayxelHint");
         FrameModel.Header = T("frameModel");
         Choices(FrameModel,"classicModel","fullModel","lightModel");
-        FluxModel.Header = T("frameModel");
+        FluxModel.Header = T("fluxModelLabel");
         Choices(FluxModel,"fsfgBaseModel","fsfgLiteModel");
+        RifeModel.Header = T("frameModel");
+        Choices(RifeModel,"rifeLiteModel","rifeFullModel");
         AdvancedFrames.Header = T("advancedFrames");
         MotionSize.Header = T("motionSize");
         Choices(MotionSize,"followFast","motionAuto","height360","height480","height600","height800","motionNative","height288","height240","height192");
@@ -52,45 +54,68 @@ public sealed partial class MainWindow
 
     private void RefreshGeneration(object sender, object args) => UpdateGeneration();
 
+    private void SyncModeChoices(bool allowPacer)
+    {
+        int want = allowPacer ? 5 : 4;
+        if (Mode.ItemsSource is string[] current && current.Length == want) return;
+        int index = Math.Max(Mode.SelectedIndex, 0);
+        if (!allowPacer && index >= 4) index = 1;
+        var prev = applying;
+        applying = true;
+        try
+        {
+            Mode.ItemsSource = allowPacer
+                ? new[] { T("fixed2"), T("adaptive"), T("fixed3"), T("fixed4"), T("pacer") }
+                : new[] { T("fixed2"), T("adaptive"), T("fixed3"), T("fixed4") };
+            Mode.SelectedIndex = Math.Clamp(index, 0, want - 1);
+        }
+        finally { applying = prev; }
+    }
+
     private void UpdateGeneration()
     {
         if (MiddleWarp == null || RenderPath==null || applying) return;
         if (Fov == null || Autotune == null) return;
         bool fx = Generation.IsOn && FrameEngine.SelectedIndex == 1;
         bool fsfg = FrameEngine.SelectedIndex == 2;
-        Generation.OnContent = fx ? "Frayxel" : fsfg ? T("fluxEngine") : "FlyHigh";
-        GenerationHint.Text = T(fsfg ? "fsfgHint" : "generationHint");
+        bool rife = Generation.IsOn && FrameEngine.SelectedIndex == 3;
+        SyncModeChoices(!rife);
+        Generation.OnContent = fx ? "Frayxel" : rife ? "RIFE" : fsfg ? "FluxScale" : "FlyHigh";
+        GenerationHint.Text = T(rife ? "rifeHint" : fsfg ? "fsfgHint" : "generationHint");
         FrameEngine.IsEnabled = Generation.IsOn;
         bool ai = fx && FxVersion.SelectedIndex == 2;
         FxSettings.Visibility = FrayxelHint.Visibility = fx ? Visibility.Visible : Visibility.Collapsed;
         FxBackendRow.Visibility = FxModeRow.Visibility = fx && !ai ? Visibility.Visible : Visibility.Collapsed;
         FxFlowTools.Visibility = fx && !ai && FxBackend.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
         FxAiHint.Visibility = ai ? Visibility.Visible : Visibility.Collapsed;
-        FrameModelRow.Visibility = fx || fsfg ? Visibility.Collapsed : Visibility.Visible;
+        FrameModelRow.Visibility = fx || fsfg || rife ? Visibility.Collapsed : Visibility.Visible;
         FluxModelRow.Visibility = fsfg ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var row in new[]{ModeRow,TargetRow,FastRow,SmartRow,FollowRefreshRow})
+        RifeModelRow.Visibility = rife ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var row in new[]{ModeRow,TargetRow,FastRow,FollowRefreshRow})
             row.Visibility = fx ? Visibility.Collapsed : Visibility.Visible;
+        SmartRow.Visibility = fx || rife ? Visibility.Collapsed : Visibility.Visible;
         AdvancedFrames.Visibility = fx ? Visibility.Collapsed : Visibility.Visible;
-        Warp.IsEnabled = WarpStrength.IsEnabled = Fov.IsEnabled = RenderBackend.IsEnabled = Autotune.IsEnabled = !fx;
-        HdrOutput.IsEnabled = !fx && CaptureApi.SelectedIndex != 1 && RenderBackend.SelectedIndex != 1;
-        FluxModel.IsEnabled = FrameModel.IsEnabled = AdvancedFrames.IsEnabled = Generation.IsOn;
-        Trajectory.IsEnabled = !fsfg && FrameModel.SelectedIndex is 1 or 2;
-        RenderPath.IsEnabled = RepairMode.IsEnabled = BlendMode.IsEnabled = !fsfg;
-        bool quick=fsfg || (OverrideFlag(RenderPath.SelectedIndex)??Fast.IsChecked==true);
-        Crosswind.IsEnabled=Vernier.IsEnabled=!fsfg && quick && (OverrideFlag(LinearTime.SelectedIndex)??Fast.IsChecked==true);
-        NativeHdr.IsEnabled=quick && HdrOutput.IsEnabled && HdrOutput.IsChecked==true && Warp.IsChecked!=true;
-        AnchorMode.IsEnabled=quick && StaticHud.IsChecked==true;
-        Ladder.IsEnabled=!fsfg && FrameModel.SelectedIndex==1;
-        Warmup.IsEnabled=!(Ladder.IsEnabled && Ladder.IsChecked==true);
-        MotionPasses.IsEnabled=!fsfg && Warmup.IsEnabled;
-        PacerTools.IsEnabled=Mode.SelectedIndex==4;
-        HudPin.IsEnabled = quick;
-        LinearTime.IsEnabled = quick;
-        Smart.IsEnabled=Generation.IsOn;
-        MotionSize.IsEnabled=Smart.IsChecked!=true;
+        Warp.IsEnabled = WarpStrength.IsEnabled = Fov.IsEnabled = Autotune.IsEnabled = !fx && !rife;
+        RenderBackend.IsEnabled = !fx;
+        HdrOutput.IsEnabled = !fx && !rife && CaptureApi.SelectedIndex != 1 && RenderBackend.SelectedIndex != 1;
+        RifeModel.IsEnabled = FluxModel.IsEnabled = FrameModel.IsEnabled = AdvancedFrames.IsEnabled = Generation.IsOn;
+        Trajectory.IsEnabled = !fsfg && !rife && FrameModel.SelectedIndex is 1 or 2;
+        RenderPath.IsEnabled = RepairMode.IsEnabled = BlendMode.IsEnabled = !fsfg && !rife;
+        bool quick=fsfg || (!rife && (OverrideFlag(RenderPath.SelectedIndex)??Fast.IsChecked==true));
+        Crosswind.IsEnabled=Vernier.IsEnabled=!fsfg && !rife && quick && (OverrideFlag(LinearTime.SelectedIndex)??Fast.IsChecked==true);
+        NativeHdr.IsEnabled=!rife && quick && HdrOutput.IsEnabled && HdrOutput.IsChecked==true && Warp.IsChecked!=true;
+        AnchorMode.IsEnabled=!rife && quick && StaticHud.IsChecked==true;
+        Ladder.IsEnabled=!fsfg && !rife && FrameModel.SelectedIndex==1;
+        Warmup.IsEnabled=!rife && !(Ladder.IsEnabled && Ladder.IsChecked==true);
+        MotionPasses.IsEnabled=!fsfg && !rife && Warmup.IsEnabled;
+        PacerTools.IsEnabled=!rife && Mode.SelectedIndex==4;
+        HudPin.IsEnabled = !rife && quick;
+        LinearTime.IsEnabled = !rife && quick;
+        Smart.IsEnabled=Generation.IsOn && !rife;
+        MotionSize.IsEnabled=rife || Smart.IsChecked!=true;
         FollowRefresh.IsEnabled=Mode.SelectedIndex is 1 or 4;
         Target.IsEnabled=FollowRefresh.IsEnabled && FollowRefresh.IsChecked!=true;
-        MiddleWarp.IsEnabled = !fx && Generation.IsOn && quick && Warp.IsChecked == true;
+        MiddleWarp.IsEnabled = !fx && !rife && Generation.IsOn && quick && Warp.IsChecked == true;
     }
 
     private string PacerSummary(JsonElement p)

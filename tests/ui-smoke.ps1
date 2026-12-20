@@ -76,7 +76,7 @@ try{
         $pattern.Collapse()
         Wait-Pattern 12
     }
-    Check-Choices "FrameEngine" @($english.flyhighEngine,$english.frayxelEngine,$english.fluxEngine)
+    Check-Choices "FrameEngine" @($english.flyhighEngine,$english.frayxelEngine,$english.fluxEngine,$english.rifeEngine)
     Check-Choices "FrameModel" @($english.fullModel,$english.classicModel,$english.lightModel)
     Check-Choices "Mode" @($english.fixed2,$english.adaptive,$english.fixed3,$english.fixed4,$english.pacer)
     Check-Choices "Pacing" @($english.uniform,$english.responsive)
@@ -104,7 +104,7 @@ try{
     Wait-Pattern 8
     Select-Language $chinese "zh-CN"
     if((Find-Control Fast).Current.HelpText -ne $chinese.helpFast){throw "Help translation failed"}
-    Check-Choices "FrameEngine" @($chinese.flyhighEngine,$chinese.frayxelEngine,$chinese.fluxEngine)
+    Check-Choices "FrameEngine" @($chinese.flyhighEngine,$chinese.frayxelEngine,$chinese.fluxEngine,$chinese.rifeEngine)
     Check-Choices "FrameModel" @($chinese.fullModel,$chinese.classicModel,$chinese.lightModel)
     Check-Choices "Mode" @($chinese.fixed2,$chinese.adaptive,$chinese.fixed3,$chinese.fixed4,$chinese.pacer)
     Check-Choices "Pacing" @($chinese.uniform,$chinese.responsive)
@@ -290,11 +290,12 @@ try{
         if(!$saved.Independent -or $saved.Cursor){throw "Independent cursor preset failed: $preset"}
         if(!$saved.Full -or (Find-Control ShowFps).Current.IsEnabled){throw "Fullscreen preset failed: $preset"}
         if($preset -eq "Competitive" -and ($saved.FrameEngine -ne 1 -or $saved.FxVersion -ne 0 -or $saved.FxMode -ne 0)){throw "Expected Frayxel Standard 2x"}
+        if($preset -eq "Video" -and $saved.FrameEngine -ne 4){throw "Expected RIFE for Video preset"}
         $generation="$($saved.FrameModel),$($saved.MotionSize),$($saved.Trajectory),$($saved.HudPin),$($saved.Strength)"
-        $profile=@{Competitive="1,2,0,True,0";Balanced="1,3,0,True,85";Casual="1,1,0,True,60";Video="1,1,1,False,0"}[$preset]
+        $profile=@{Competitive="1,2,0,True,0";Balanced="1,3,0,True,85";Casual="1,1,0,True,60";Video="1,0,1,False,0"}[$preset]
         if($generation -ne $profile -or $saved.MiddleWarp -or $saved.BlendMode -ne 0){throw "Generation mismatch $preset $generation"}
         $actual="$($saved.Mode),$($saved.Filter),$($saved.Latency),$($saved.Responsive)"
-        $expected=@{Competitive="0,1,1,True";Casual="1,4,2,False";Video="0,3,3,False";Balanced="0,0,1,False"}[$preset]
+        $expected=@{Competitive="0,1,1,True";Casual="1,4,2,False";Video="1,3,3,False";Balanced="0,0,1,False"}[$preset]
         if($actual -ne $expected){throw "Preset mismatch $preset $actual"}
     }
     $key=(Find-Control PauseKey).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)

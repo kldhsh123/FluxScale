@@ -1,0 +1,737 @@
+{
+  "format": 1,
+  "model": "rife-v4.26",
+  "license": "MIT",
+  "blocks": [
+    {
+      "channels": 192,
+      "scale": 16
+    },
+    {
+      "channels": 128,
+      "scale": 8
+    },
+    {
+      "channels": 96,
+      "scale": 4
+    },
+    {
+      "channels": 64,
+      "scale": 2
+    },
+    {
+      "channels": 32,
+      "scale": 1
+    }
+  ],
+  "layers": {
+    "encode.cnn0": {
+      "shape": [
+        16,
+        3,
+        3,
+        3
+      ],
+      "w_offset": 0,
+      "w_bytes": 1152,
+      "b_offset": 1152,
+      "b_bytes": 64
+    },
+    "encode.cnn1": {
+      "shape": [
+        16,
+        16,
+        3,
+        3
+      ],
+      "w_offset": 1216,
+      "w_bytes": 4608,
+      "b_offset": 5824,
+      "b_bytes": 64
+    },
+    "encode.cnn2": {
+      "shape": [
+        16,
+        16,
+        3,
+        3
+      ],
+      "w_offset": 5888,
+      "w_bytes": 4608,
+      "b_offset": 10496,
+      "b_bytes": 64
+    },
+    "encode.cnn3": {
+      "shape": [
+        16,
+        4,
+        4,
+        4
+      ],
+      "w_offset": 10560,
+      "w_bytes": 2048,
+      "b_offset": 12608,
+      "b_bytes": 16
+    },
+    "block0.conv0.0": {
+      "shape": [
+        96,
+        15,
+        3,
+        3
+      ],
+      "w_offset": 12624,
+      "w_bytes": 27648,
+      "b_offset": 40272,
+      "b_bytes": 384
+    },
+    "block0.conv0.1": {
+      "shape": [
+        192,
+        96,
+        3,
+        3
+      ],
+      "w_offset": 40656,
+      "w_bytes": 331776,
+      "b_offset": 372432,
+      "b_bytes": 768
+    },
+    "block0.res.0": {
+      "shape": [
+        192,
+        192,
+        3,
+        3
+      ],
+      "w_offset": 373200,
+      "w_bytes": 663552,
+      "b_offset": 1036752,
+      "b_bytes": 768
+    },
+    "block0.res.1": {
+      "shape": [
+        192,
+        192,
+        3,
+        3
+      ],
+      "w_offset": 1037520,
+      "w_bytes": 663552,
+      "b_offset": 1701072,
+      "b_bytes": 768
+    },
+    "block0.res.2": {
+      "shape": [
+        192,
+        192,
+        3,
+        3
+      ],
+      "w_offset": 1701840,
+      "w_bytes": 663552,
+      "b_offset": 2365392,
+      "b_bytes": 768
+    },
+    "block0.res.3": {
+      "shape": [
+        192,
+        192,
+        3,
+        3
+      ],
+      "w_offset": 2366160,
+      "w_bytes": 663552,
+      "b_offset": 3029712,
+      "b_bytes": 768
+    },
+    "block0.res.4": {
+      "shape": [
+        192,
+        192,
+        3,
+        3
+      ],
+      "w_offset": 3030480,
+      "w_bytes": 663552,
+      "b_offset": 3694032,
+      "b_bytes": 768
+    },
+    "block0.res.5": {
+      "shape": [
+        192,
+        192,
+        3,
+        3
+      ],
+      "w_offset": 3694800,
+      "w_bytes": 663552,
+      "b_offset": 4358352,
+      "b_bytes": 768
+    },
+    "block0.res.6": {
+      "shape": [
+        192,
+        192,
+        3,
+        3
+      ],
+      "w_offset": 4359120,
+      "w_bytes": 663552,
+      "b_offset": 5022672,
+      "b_bytes": 768
+    },
+    "block0.res.7": {
+      "shape": [
+        192,
+        192,
+        3,
+        3
+      ],
+      "w_offset": 5023440,
+      "w_bytes": 663552,
+      "b_offset": 5686992,
+      "b_bytes": 768
+    },
+    "block0.lastconv": {
+      "shape": [
+        192,
+        13,
+        4,
+        4
+      ],
+      "w_offset": 5687760,
+      "w_bytes": 393216,
+      "b_offset": 6080976,
+      "b_bytes": 256
+    },
+    "block1.conv0.0": {
+      "shape": [
+        64,
+        28,
+        3,
+        3
+      ],
+      "w_offset": 6081232,
+      "w_bytes": 32256,
+      "b_offset": 6113488,
+      "b_bytes": 256
+    },
+    "block1.conv0.1": {
+      "shape": [
+        128,
+        64,
+        3,
+        3
+      ],
+      "w_offset": 6113744,
+      "w_bytes": 147456,
+      "b_offset": 6261200,
+      "b_bytes": 512
+    },
+    "block1.res.0": {
+      "shape": [
+        128,
+        128,
+        3,
+        3
+      ],
+      "w_offset": 6261712,
+      "w_bytes": 294912,
+      "b_offset": 6556624,
+      "b_bytes": 512
+    },
+    "block1.res.1": {
+      "shape": [
+        128,
+        128,
+        3,
+        3
+      ],
+      "w_offset": 6557136,
+      "w_bytes": 294912,
+      "b_offset": 6852048,
+      "b_bytes": 512
+    },
+    "block1.res.2": {
+      "shape": [
+        128,
+        128,
+        3,
+        3
+      ],
+      "w_offset": 6852560,
+      "w_bytes": 294912,
+      "b_offset": 7147472,
+      "b_bytes": 512
+    },
+    "block1.res.3": {
+      "shape": [
+        128,
+        128,
+        3,
+        3
+      ],
+      "w_offset": 7147984,
+      "w_bytes": 294912,
+      "b_offset": 7442896,
+      "b_bytes": 512
+    },
+    "block1.res.4": {
+      "shape": [
+        128,
+        128,
+        3,
+        3
+      ],
+      "w_offset": 7443408,
+      "w_bytes": 294912,
+      "b_offset": 7738320,
+      "b_bytes": 512
+    },
+    "block1.res.5": {
+      "shape": [
+        128,
+        128,
+        3,
+        3
+      ],
+      "w_offset": 7738832,
+      "w_bytes": 294912,
+      "b_offset": 8033744,
+      "b_bytes": 512
+    },
+    "block1.res.6": {
+      "shape": [
+        128,
+        128,
+        3,
+        3
+      ],
+      "w_offset": 8034256,
+      "w_bytes": 294912,
+      "b_offset": 8329168,
+      "b_bytes": 512
+    },
+    "block1.res.7": {
+      "shape": [
+        128,
+        128,
+        3,
+        3
+      ],
+      "w_offset": 8329680,
+      "w_bytes": 294912,
+      "b_offset": 8624592,
+      "b_bytes": 512
+    },
+    "block1.lastconv": {
+      "shape": [
+        128,
+        13,
+        4,
+        4
+      ],
+      "w_offset": 8625104,
+      "w_bytes": 262144,
+      "b_offset": 8887248,
+      "b_bytes": 256
+    },
+    "block2.conv0.0": {
+      "shape": [
+        48,
+        28,
+        3,
+        3
+      ],
+      "w_offset": 8887504,
+      "w_bytes": 24192,
+      "b_offset": 8911696,
+      "b_bytes": 192
+    },
+    "block2.conv0.1": {
+      "shape": [
+        96,
+        48,
+        3,
+        3
+      ],
+      "w_offset": 8911888,
+      "w_bytes": 82944,
+      "b_offset": 8994832,
+      "b_bytes": 384
+    },
+    "block2.res.0": {
+      "shape": [
+        96,
+        96,
+        3,
+        3
+      ],
+      "w_offset": 8995216,
+      "w_bytes": 165888,
+      "b_offset": 9161104,
+      "b_bytes": 384
+    },
+    "block2.res.1": {
+      "shape": [
+        96,
+        96,
+        3,
+        3
+      ],
+      "w_offset": 9161488,
+      "w_bytes": 165888,
+      "b_offset": 9327376,
+      "b_bytes": 384
+    },
+    "block2.res.2": {
+      "shape": [
+        96,
+        96,
+        3,
+        3
+      ],
+      "w_offset": 9327760,
+      "w_bytes": 165888,
+      "b_offset": 9493648,
+      "b_bytes": 384
+    },
+    "block2.res.3": {
+      "shape": [
+        96,
+        96,
+        3,
+        3
+      ],
+      "w_offset": 9494032,
+      "w_bytes": 165888,
+      "b_offset": 9659920,
+      "b_bytes": 384
+    },
+    "block2.res.4": {
+      "shape": [
+        96,
+        96,
+        3,
+        3
+      ],
+      "w_offset": 9660304,
+      "w_bytes": 165888,
+      "b_offset": 9826192,
+      "b_bytes": 384
+    },
+    "block2.res.5": {
+      "shape": [
+        96,
+        96,
+        3,
+        3
+      ],
+      "w_offset": 9826576,
+      "w_bytes": 165888,
+      "b_offset": 9992464,
+      "b_bytes": 384
+    },
+    "block2.res.6": {
+      "shape": [
+        96,
+        96,
+        3,
+        3
+      ],
+      "w_offset": 9992848,
+      "w_bytes": 165888,
+      "b_offset": 10158736,
+      "b_bytes": 384
+    },
+    "block2.res.7": {
+      "shape": [
+        96,
+        96,
+        3,
+        3
+      ],
+      "w_offset": 10159120,
+      "w_bytes": 165888,
+      "b_offset": 10325008,
+      "b_bytes": 384
+    },
+    "block2.lastconv": {
+      "shape": [
+        96,
+        13,
+        4,
+        4
+      ],
+      "w_offset": 10325392,
+      "w_bytes": 196608,
+      "b_offset": 10522000,
+      "b_bytes": 256
+    },
+    "block3.conv0.0": {
+      "shape": [
+        32,
+        28,
+        3,
+        3
+      ],
+      "w_offset": 10522256,
+      "w_bytes": 16128,
+      "b_offset": 10538384,
+      "b_bytes": 128
+    },
+    "block3.conv0.1": {
+      "shape": [
+        64,
+        32,
+        3,
+        3
+      ],
+      "w_offset": 10538512,
+      "w_bytes": 36864,
+      "b_offset": 10575376,
+      "b_bytes": 256
+    },
+    "block3.res.0": {
+      "shape": [
+        64,
+        64,
+        3,
+        3
+      ],
+      "w_offset": 10575632,
+      "w_bytes": 73728,
+      "b_offset": 10649360,
+      "b_bytes": 256
+    },
+    "block3.res.1": {
+      "shape": [
+        64,
+        64,
+        3,
+        3
+      ],
+      "w_offset": 10649616,
+      "w_bytes": 73728,
+      "b_offset": 10723344,
+      "b_bytes": 256
+    },
+    "block3.res.2": {
+      "shape": [
+        64,
+        64,
+        3,
+        3
+      ],
+      "w_offset": 10723600,
+      "w_bytes": 73728,
+      "b_offset": 10797328,
+      "b_bytes": 256
+    },
+    "block3.res.3": {
+      "shape": [
+        64,
+        64,
+        3,
+        3
+      ],
+      "w_offset": 10797584,
+      "w_bytes": 73728,
+      "b_offset": 10871312,
+      "b_bytes": 256
+    },
+    "block3.res.4": {
+      "shape": [
+        64,
+        64,
+        3,
+        3
+      ],
+      "w_offset": 10871568,
+      "w_bytes": 73728,
+      "b_offset": 10945296,
+      "b_bytes": 256
+    },
+    "block3.res.5": {
+      "shape": [
+        64,
+        64,
+        3,
+        3
+      ],
+      "w_offset": 10945552,
+      "w_bytes": 73728,
+      "b_offset": 11019280,
+      "b_bytes": 256
+    },
+    "block3.res.6": {
+      "shape": [
+        64,
+        64,
+        3,
+        3
+      ],
+      "w_offset": 11019536,
+      "w_bytes": 73728,
+      "b_offset": 11093264,
+      "b_bytes": 256
+    },
+    "block3.res.7": {
+      "shape": [
+        64,
+        64,
+        3,
+        3
+      ],
+      "w_offset": 11093520,
+      "w_bytes": 73728,
+      "b_offset": 11167248,
+      "b_bytes": 256
+    },
+    "block3.lastconv": {
+      "shape": [
+        64,
+        13,
+        4,
+        4
+      ],
+      "w_offset": 11167504,
+      "w_bytes": 131072,
+      "b_offset": 11298576,
+      "b_bytes": 256
+    },
+    "block4.conv0.0": {
+      "shape": [
+        16,
+        28,
+        3,
+        3
+      ],
+      "w_offset": 11298832,
+      "w_bytes": 8064,
+      "b_offset": 11306896,
+      "b_bytes": 64
+    },
+    "block4.conv0.1": {
+      "shape": [
+        32,
+        16,
+        3,
+        3
+      ],
+      "w_offset": 11306960,
+      "w_bytes": 9216,
+      "b_offset": 11316176,
+      "b_bytes": 128
+    },
+    "block4.res.0": {
+      "shape": [
+        32,
+        32,
+        3,
+        3
+      ],
+      "w_offset": 11316304,
+      "w_bytes": 18432,
+      "b_offset": 11334736,
+      "b_bytes": 128
+    },
+    "block4.res.1": {
+      "shape": [
+        32,
+        32,
+        3,
+        3
+      ],
+      "w_offset": 11334864,
+      "w_bytes": 18432,
+      "b_offset": 11353296,
+      "b_bytes": 128
+    },
+    "block4.res.2": {
+      "shape": [
+        32,
+        32,
+        3,
+        3
+      ],
+      "w_offset": 11353424,
+      "w_bytes": 18432,
+      "b_offset": 11371856,
+      "b_bytes": 128
+    },
+    "block4.res.3": {
+      "shape": [
+        32,
+        32,
+        3,
+        3
+      ],
+      "w_offset": 11371984,
+      "w_bytes": 18432,
+      "b_offset": 11390416,
+      "b_bytes": 128
+    },
+    "block4.res.4": {
+      "shape": [
+        32,
+        32,
+        3,
+        3
+      ],
+      "w_offset": 11390544,
+      "w_bytes": 18432,
+      "b_offset": 11408976,
+      "b_bytes": 128
+    },
+    "block4.res.5": {
+      "shape": [
+        32,
+        32,
+        3,
+        3
+      ],
+      "w_offset": 11409104,
+      "w_bytes": 18432,
+      "b_offset": 11427536,
+      "b_bytes": 128
+    },
+    "block4.res.6": {
+      "shape": [
+        32,
+        32,
+        3,
+        3
+      ],
+      "w_offset": 11427664,
+      "w_bytes": 18432,
+      "b_offset": 11446096,
+      "b_bytes": 128
+    },
+    "block4.res.7": {
+      "shape": [
+        32,
+        32,
+        3,
+        3
+      ],
+      "w_offset": 11446224,
+      "w_bytes": 18432,
+      "b_offset": 11464656,
+      "b_bytes": 128
+    },
+    "block4.lastconv": {
+      "shape": [
+        32,
+        13,
+        4,
+        4
+      ],
+      "w_offset": 11464784,
+      "w_bytes": 65536,
+      "b_offset": 11530320,
+      "b_bytes": 256
+    }
+  }
+}
