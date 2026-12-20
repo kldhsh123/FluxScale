@@ -7,8 +7,10 @@
   <a href="https://github.com/kldhsh123/FluxScale/releases"><img src="https://img.shields.io/github/downloads/kldhsh123/FluxScale/total?style=flat-square&labelColor=57606a&color=0d9488&label=downloads" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078d4?style=flat-square&labelColor=57606a" alt="Platform: Windows 10/11 x64">
   <br>
+  <a href="https://github.com/kldhsh123/FluxScale-Models"><img src="https://img.shields.io/badge/uses-FluxScale-1c1c1f?style=flat-square&labelColor=57606a" alt="Uses FluxScale"></a>
   <a href="https://github.com/shiquc/Frayxel-Frame-Generation"><img src="https://img.shields.io/badge/uses-Frayxel-1c1c1f?style=flat-square&labelColor=57606a" alt="Frayxel"></a>
   <a href="https://github.com/getflyhigh/flyhigh-engine"><img src="https://img.shields.io/badge/uses-FlyHigh-1c1c1f?style=flat-square&labelColor=57606a&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMi40MiAtNC41Nikgc2NhbGUoMS4wNjk4KSIgZmlsbD0iI0ZGRkZGRiI%2BPHBhdGggZD0iTTkxLjM2IDcuNTFMNi4wMCA4NC4wMEw0OC4wMSA2MS40OFoiLz48cGF0aCBmaWxsLW9wYWNpdHk9Ii40NSIgZD0iTTkyLjY0IDguNDlMNTEuOTkgNjQuNTJMNzAuMDAgOTQuMDBaIi8%2BPC9nPjwvc3ZnPg%3D%3D" alt="Uses FlyHigh"></a>
+  <a href="https://github.com/hzwer/Practical-RIFE"><img src="https://img.shields.io/badge/uses-RIFE-1c1c1f?style=flat-square&labelColor=57606a" alt="Uses RIFE"></a>
   <img src="https://img.shields.io/badge/GPU-DX12%20%2F%20Vulkan-1c1c1f?style=flat-square&labelColor=57606a" alt="GPU: DX12 / Vulkan">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL%20v3-1c1c1f?style=flat-square&labelColor=57606a" alt="License: GPL v3"></a>
 </p>
@@ -73,8 +75,10 @@ See the [contributing guide](CONTRIBUTING.md) ([简体中文](readme/CONTRIBUTIN
 
 FluxScale by [kldhsh123](https://github.com/kldhsh123) is distributed under [GPL v3](LICENSE). Thanks to [FlyHigh Engine](https://github.com/getflyhigh/flyhigh-engine) by getflyhigh for frame generation and pacing. The [engine code](vendor/flyhigh/LICENSE) uses Apache 2.0. **The bundled FlyHighFG, FlyHighFG2 and FlyHighFG2s weights are licensed separately under [CC BY-NC 4.0](vendor/flyhigh/models/WEIGHTS_LICENSE.md). Commercial use of those weights requires separate permission.** See the [upstream notice](vendor/flyhigh/NOTICE).
 
-The **FluxScale (FSFG) model weights** are licensed separately under [Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)](https://creativecommons.org/licenses/by-nc/4.0/). Commercial use requires separate permission.
+The **FluxScale (FSFG) model weights** are hosted in [FluxScale-Models](https://github.com/kldhsh123/FluxScale-Models) and licensed separately under [Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)](https://creativecommons.org/licenses/by-nc/4.0/). Commercial use requires separate permission.
 
 Thanks to [shiquc](https://github.com/shiquc) for [Frayxel Frame Generation](https://github.com/shiquc/Frayxel-Frame-Generation). The bundled DirectX 11, DirectX 12 and Vulkan SDKs and the AI motion fusion model use [MPL 2.0](vendor/frayxel/LICENSE-Frayxel.txt). See the [Frayxel notice](vendor/frayxel/NOTICE-Frayxel.txt) for corresponding source code and model links.
+
+Thanks to Megvii Research / [hzwer](https://github.com/hzwer) for [Practical-RIFE](https://github.com/hzwer/Practical-RIFE). The bundled RIFE v4.22-lite and v4.26 video interpolation weights are distributed under the [MIT License](models/rife-v4.22-lite/LICENSE-RIFE.txt).
 
 Thanks to [AMD FidelityFX FSR](https://github.com/GPUOpen-Effects/FidelityFX-FSR), [NVIDIA Image Scaling](https://github.com/NVIDIAGameWorks/NVIDIAImageScaling) and [Microsoft DirectX Shader Compiler](https://github.com/microsoft/DirectXShaderCompiler). See [scaling notices](LICENSE-Scaling.txt) and the license files included with the Windows builds.
