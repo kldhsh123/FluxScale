@@ -253,6 +253,7 @@
   "fluxModelLabel": "Model",
   "fsfgBaseModel": "FluxScale Base R3 (General-purpose model)",
   "fsfgLiteModel": "FluxScale Lite R3 (Lightweight game frame generation)",
+  "fsfgProModel": "FluxScale Pro R3 (High quality)",
   "fsfgHint": "Fast mode defaults to 240p and reuses midpoint motion across phases. With Fast off, the default is 480p with per-phase motion. Lower resolutions may increase ghosting.",
   "lightModel": "FlyHighFG2s · Light",
   "advancedFrames": "Advanced frame generation",

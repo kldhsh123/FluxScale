@@ -81,7 +81,7 @@ public sealed partial class MainWindow : Window
         int AnchorMode=0,bool Crosswind=false,bool Vernier=false,bool NativeHdr=false,bool Ladder=false,bool Warmup=false,bool SlicePair=false,bool EvenSource=false,bool HalfFast=false,bool AutoSpread=false,bool Arrival=false,int FrameEngine=0,int FxMode=0,
         int FxVersion=0,int FxBackend=0,bool FxWide=false,bool FxPixel=false,int FluxModel=0,int RifeModel=0);
 
-    private static readonly string[] FluxModels = { "fsfg-base", "fsfg-lite" };
+    private static readonly string[] FluxModels = { "fsfg-base", "fsfg-lite", "fsfg-pro" };
     private static readonly string[] RifeModels = { "rife-v4.22-lite", "rife-v4.26" };
     private static readonly string ProfileDir = Path.Combine(
         Packaged ? Windows.Storage.ApplicationData.Current.LocalFolder.Path :

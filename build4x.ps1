@@ -71,7 +71,7 @@ if(!$EngineOnly){
     Copy-Item vendor/flyhigh/NOTICE, vendor/flyhigh/LICENSE $outputDir
 }
 function Copy-FsfgModel([string]$Destination) {
-    foreach($name in 'fsfg-base','fsfg-lite'){
+    foreach($name in 'fsfg-base','fsfg-lite','fsfg-pro'){
         $dir=Join-Path $Destination "models/$name"
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
         Copy-Item "models/$name/*" $dir -Force

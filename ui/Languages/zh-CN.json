@@ -253,6 +253,7 @@
   "fluxModelLabel": "模型",
   "fsfgBaseModel": "FluxScale Base R3（通用模型）",
   "fsfgLiteModel": "FluxScale Lite R3（轻量游戏插帧模型）",
+  "fsfgProModel": "FluxScale Pro R3（高画质模型）",
   "fsfgHint": "快速模式默认使用 240p 估流，多倍插帧复用中间帧光流。关闭快速模式默认使用 480p 并逐帧估流。降低估流分辨率可能增加重影。",
   "lightModel": "FlyHighFG2s · 轻量",
   "advancedFrames": "高级插帧设置",

@@ -9,15 +9,17 @@ pub(crate) enum Checkpoint {
     Light,
     FsfgBase,
     FsfgLite,
+    FsfgPro,
 }
 impl Checkpoint {
     pub(super) fn is_fsfg(self) -> bool {
-        matches!(self, Self::FsfgBase | Self::FsfgLite)
+        matches!(self, Self::FsfgBase | Self::FsfgLite | Self::FsfgPro)
     }
 
     pub fn parse(value: Option<&str>) -> Self {
         match value {
             Some("fsfg-lite") => Self::FsfgLite,
+            Some("fsfg-pro") => Self::FsfgPro,
             Some("fsfg-base") => Self::FsfgBase,
             Some("flyhighfg2") => Self::Full,
             Some("flyhighfg2s") => Self::Light,
@@ -28,6 +30,7 @@ impl Checkpoint {
         match self {
             Self::Classic => "FlyHighFG",
             Self::FsfgLite => "FluxScale Lite R3",
+            Self::FsfgPro => "FluxScale Pro R3",
             Self::FsfgBase => "FluxScale Base R3",
             Self::Full => "FlyHighFG2",
             Self::Light => "FlyHighFG2s",
@@ -37,6 +40,7 @@ impl Checkpoint {
         let root = std::env::current_exe()?.with_file_name("models");
         let dir = match self {
             Self::FsfgLite => return load_fsfg(&root.join("fsfg-lite")).context("engine.model"),
+            Self::FsfgPro => return load_fsfg(&root.join("fsfg-pro")).context("engine.model"),
             Self::FsfgBase => return load_fsfg(&root.join("fsfg-base")).context("engine.model"),
             Self::Classic => root,
             Self::Full => root.join("flyhighfg2"),
@@ -65,6 +69,19 @@ fn lite_bundle_and_session() {
     assert_eq!(m.info().train_step, 20000);
     let o = Options::parse(&json!({"fg_engine":"fluxscale","model":"fsfg-lite","passes":3}));
     assert_eq!(o.model, Checkpoint::FsfgLite);
+    let s = o.session(1920, 1080, true);
+    assert!(s.fast_render && s.linear_t && !s.refine);
+    assert_eq!(s.k, 1);
+    assert_eq!(s.internal, Internal::Size(424, 240));
+}
+
+#[test]
+fn pro_bundle_and_session() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("models/fsfg-pro");
+    let m = load_fsfg(&dir).unwrap();
+    assert_eq!(m.info().train_step, 45000);
+    let o = Options::parse(&json!({"fg_engine":"fluxscale","model":"fsfg-pro","passes":3}));
+    assert_eq!(o.model, Checkpoint::FsfgPro);
     let s = o.session(1920, 1080, true);
     assert!(s.fast_render && s.linear_t && !s.refine);
     assert_eq!(s.k, 1);
@@ -209,7 +226,7 @@ impl Options {
         let max_passes = match self.model {
             Checkpoint::Classic => 3,
             Checkpoint::Full => 2,
-            Checkpoint::Light | Checkpoint::FsfgBase | Checkpoint::FsfgLite => 1,
+            Checkpoint::Light | Checkpoint::FsfgBase | Checkpoint::FsfgLite | Checkpoint::FsfgPro => 1,
         };
         s.k = self.passes.unwrap_or(s.k).min(max_passes);
         if self.use_ladder() {

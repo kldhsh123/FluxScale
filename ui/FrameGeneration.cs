@@ -22,7 +22,7 @@ public sealed partial class MainWindow
         FrameModel.Header = T("frameModel");
         Choices(FrameModel,"classicModel","fullModel","lightModel");
         FluxModel.Header = T("fluxModelLabel");
-        Choices(FluxModel,"fsfgBaseModel","fsfgLiteModel");
+        Choices(FluxModel,"fsfgBaseModel","fsfgLiteModel","fsfgProModel");
         RifeModel.Header = T("frameModel");
         Choices(RifeModel,"rifeLiteModel","rifeFullModel");
         AdvancedFrames.Header = T("advancedFrames");
