@@ -268,7 +268,7 @@ try{
     Select-Preview FxVersion frayxelAi
     if((Find-Control FxMode) -or (Find-Control FxWide)){throw 'Invalid AI settings visible'}
     Select-Preview FxVersion frayxelPerformance
-    Check-Choices "FxMode" @($english.fixed6,$english.fixed5,$english.fixed4,$english.fixed3,$english.fixed2)
+    Check-Choices "FxMode" @($english.fixed4,$english.fixed2,$english.fixed3,$english.fixed5,$english.fixed6)
     if((Find-Control RenderBackend).Current.IsEnabled -or (Find-Control Warp).Current.IsEnabled){throw 'Frayxel constraints inactive'}
     (Find-Control SaveProfile).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     Wait-Pattern 10
