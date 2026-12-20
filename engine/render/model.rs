@@ -8,10 +8,16 @@ pub(crate) enum Checkpoint {
     Full,
     Light,
     FsfgBase,
+    FsfgLite,
 }
 impl Checkpoint {
+    pub(super) fn is_fsfg(self) -> bool {
+        matches!(self, Self::FsfgBase | Self::FsfgLite)
+    }
+
     pub fn parse(value: Option<&str>) -> Self {
         match value {
+            Some("fsfg-lite") => Self::FsfgLite,
             Some("fsfg-base") => Self::FsfgBase,
             Some("flyhighfg2") => Self::Full,
             Some("flyhighfg2s") => Self::Light,
@@ -21,6 +27,7 @@ impl Checkpoint {
     pub fn name(self) -> &'static str {
         match self {
             Self::Classic => "FlyHighFG",
+            Self::FsfgLite => "FluxScale Lite R3",
             Self::FsfgBase => "FluxScale Base R3",
             Self::Full => "FlyHighFG2",
             Self::Light => "FlyHighFG2s",
@@ -29,6 +36,7 @@ impl Checkpoint {
     pub(super) fn load(self) -> Result<Model> {
         let root = std::env::current_exe()?.with_file_name("models");
         let dir = match self {
+            Self::FsfgLite => return load_fsfg(&root.join("fsfg-lite")).context("engine.model"),
             Self::FsfgBase => return load_fsfg(&root.join("fsfg-base")).context("engine.model"),
             Self::Classic => root,
             Self::Full => root.join("flyhighfg2"),
@@ -46,8 +54,21 @@ fn load_fsfg(dir: &std::path::Path) -> Result<Model> {
         &std::fs::read(dir.join("manifest.json"))?,
         std::fs::read(dir.join("motion.bin"))?,
     )?;
-    ensure!(model.info().name == "fsfg-base", "unexpected FSFG model");
+    ensure!(dir.file_name().and_then(|n| n.to_str()) == Some(model.info().name.as_str()), "unexpected FSFG model");
     Ok(model)
+}
+
+#[test]
+fn lite_bundle_and_session() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("models/fsfg-lite");
+    let m = load_fsfg(&dir).unwrap();
+    assert_eq!(m.info().train_step, 20000);
+    let o = Options::parse(&json!({"fg_engine":"fluxscale","model":"fsfg-lite","passes":3}));
+    assert_eq!(o.model, Checkpoint::FsfgLite);
+    let s = o.session(1920, 1080, true);
+    assert!(s.fast_render && s.linear_t && !s.refine);
+    assert_eq!(s.k, 1);
+    assert_eq!(s.internal, Internal::Size(424, 240));
 }
 
 #[test]
@@ -105,7 +126,7 @@ impl Options {
             Checkpoint::parse(v["model"].as_str())
         };
         Self {
-            render: if model == Checkpoint::FsfgBase { Some(true) } else { v["fast_render"].as_bool() },
+            render: if model.is_fsfg() { Some(true) } else { v["fast_render"].as_bool() },
             linear: v["linear"].as_bool(),
             passes: v["passes"].as_u64().filter(|n| *n <= 3).map(|n| n as u32),
             repair: v["repair"].as_u64().filter(|n| *n <= 2).map(|n| n as u32),
@@ -188,7 +209,7 @@ impl Options {
         let max_passes = match self.model {
             Checkpoint::Classic => 3,
             Checkpoint::Full => 2,
-            Checkpoint::Light | Checkpoint::FsfgBase => 1,
+            Checkpoint::Light | Checkpoint::FsfgBase | Checkpoint::FsfgLite => 1,
         };
         s.k = self.passes.unwrap_or(s.k).min(max_passes);
         if self.use_ladder() {
@@ -209,7 +230,7 @@ impl Options {
             1 => Internal::Frame,
             _ => Internal::Auto,
         };
-        if self.model == Checkpoint::FsfgBase {
+        if self.model.is_fsfg() {
             // Fast mode computes midpoint maps once per pair; exact mode decodes each phase.
             s.fast_render = true;
             s.linear_t = self.linear.unwrap_or(fast);

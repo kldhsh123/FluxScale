@@ -75,7 +75,7 @@ pub fn run(
     let mut detector = guard::Detector::default();
     let mut copy_samples = Vec::new();
     let mut gov = meter::Governor::default();
-    gov.low_res = opt.generation.model == model::Checkpoint::FsfgBase;
+    gov.low_res = opt.generation.model.is_fsfg();
     let meter = std::cell::RefCell::new(meter::Meter::default());
     let mut cuts = 0usize;
     let mut complexity = 0.0_f32;
@@ -148,7 +148,7 @@ pub fn run(
         .collect::<Vec<_>>();
     let (w, h) = (cap.texture().width(), cap.texture().height());
     if opt.generation.smart {
-        opt.generation.internal = if opt.fast && opt.generation.model == model::Checkpoint::FsfgBase {
+        opt.generation.internal = if opt.fast && opt.generation.model.is_fsfg() {
             240
         } else if h >= 480 { 480 } else { 360 };
     }
@@ -328,6 +328,8 @@ pub fn run(
     let mut show_next = true;
     let mut pinned: Option<usize> = None;
     let mut focus_since = None;
+    let mut unfocus_since = None;
+    let mut next_zorder_check = start;
     let mut resume_after = 0.;
     let mut last_frame = start;
     while !stop.load(Ordering::Acquire) {
@@ -348,10 +350,17 @@ pub fn run(
                 break;
             }
             let held = manual.load(Ordering::Acquire);
-            if held
-                || IsIconic(source).as_bool()
-                || ((full || dxgi) && GetForegroundWindow() != source)
-            {
+            let fg_away = (full || dxgi) && GetForegroundWindow() != source;
+            let unfocus_ready = if fg_away {
+                unfocus_since
+                    .get_or_insert_with(Instant::now)
+                    .elapsed()
+                    >= Duration::from_millis(50)
+            } else {
+                unfocus_since = None;
+                false
+            };
+            if held || IsIconic(source).as_bool() || (fg_away && (paused || unfocus_ready)) {
                 focus_since = None;
                 if !paused {
                     if let Some(p) = &mut mapped {
@@ -383,10 +392,14 @@ pub fn run(
                     std::thread::sleep(Duration::from_millis(5));
                     continue;
                 }
-                // Discard pre-switch timestamps, including any outstanding D3D11 copy.
-                let mut ticks = 0;
-                QueryPerformanceCounter(&mut ticks)?;
-                resume_after = ticks as f64 * 1000. / frequency as f64;
+                // WGC isolates post-resume frames via capture epoch; only DXGI relies on QPC.
+                if dxgi {
+                    let mut ticks = 0;
+                    QueryPerformanceCounter(&mut ticks)?;
+                    resume_after = ticks as f64 * 1000. / frequency as f64;
+                } else {
+                    resume_after = 0.;
+                }
                 if let Some(s) = stream.as_mut() {
                     s.reset();
                 }
@@ -415,7 +428,7 @@ pub fn run(
                 last_frame = start;
                 *meter.borrow_mut() = Default::default();
                 gov = Default::default();
-                gov.low_res = opt.generation.model == model::Checkpoint::FsfgBase;
+                gov.low_res = opt.generation.model.is_fsfg();
                 cap.sync_counters();
                 prev_received = received;
                 prev_throttled = cap.throttled;
@@ -425,6 +438,8 @@ pub fn run(
                 cap.pause_copy(false);
                 paused = false;
                 show_next = true;
+                unfocus_since = None;
+                next_zorder_check = start;
                 *state.lock().unwrap() = json!({"state":"resuming"});
             }
         }
@@ -434,6 +449,15 @@ pub fn run(
         );
         // The capture queue can spin between frames. Bound desktop queries
         // independently of the source frame rate.
+        if !show_next && full && !capture_only && Instant::now() >= next_zorder_check {
+            next_zorder_check = Instant::now() + Duration::from_millis(100);
+            if unsafe { window.ensure_above(source) } {
+                if let Some(p) = &mut mapped {
+                    p.reassert_topmost();
+                }
+                next_cursor_update = Instant::now();
+            }
+        }
         if !show_next
             && full
             && !capture_only
@@ -766,23 +790,21 @@ pub fn run(
         };
         let now = Instant::now();
         last_frame = now;
-        if pts < resume_after || (full && unsafe { GetForegroundWindow() } != source) {
+        if pts < resume_after
+            || (show_next && (full || dxgi) && unsafe { GetForegroundWindow() } != source)
+        {
             cap.release_unused();
             continue;
         }
         if show_next {
             unsafe {
-                if (full || dxgi) && GetForegroundWindow() != source {
-                    cap.release_unused();
-                    continue;
-                }
-
                 if !capture_only {
-                    let _ = ShowWindow(window.0, SW_SHOWNOACTIVATE);
+                    window.show_overlay(full);
                 }
             }
             show_next = false;
             start = now;
+            next_zorder_check = now + Duration::from_millis(80);
             prev_received = received;
             prev_throttled = cap.throttled;
             prev_replaced = cap.dropped;

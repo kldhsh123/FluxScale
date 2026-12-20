@@ -124,6 +124,42 @@ pub(super) fn create(source: HWND, opt: &Config) -> Result<(Window, RECT, Option
     Ok((window, rect, hz))
 }
 impl Window {
+    pub(super) unsafe fn show_overlay(&self, full: bool) {
+        unsafe {
+            if full {
+                let _ = SetWindowPos(
+                    self.0,
+                    Some(HWND_TOPMOST),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                );
+            } else {
+                let _ = ShowWindow(self.0, SW_SHOWNOACTIVATE);
+            }
+        }
+    }
+
+    pub(super) unsafe fn ensure_above(&self, source: HWND) -> bool {
+        unsafe {
+            if !IsWindowVisible(self.0).as_bool() {
+                self.show_overlay(true);
+                return true;
+            }
+            let mut cur = GetWindow(self.0, GW_HWNDPREV).unwrap_or_default();
+            while !cur.is_invalid() {
+                if cur == source {
+                    self.show_overlay(true);
+                    return true;
+                }
+                cur = GetWindow(cur, GW_HWNDPREV).unwrap_or_default();
+            }
+            false
+        }
+    }
+
     fn forward_wheel(&self, msg: &MSG, geom: &pointer::Geometry, image: [f32; 2], full: bool) {
         use windows::Win32::Graphics::Gdi::ScreenToClient;
         unsafe {

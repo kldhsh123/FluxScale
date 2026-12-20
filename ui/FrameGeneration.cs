@@ -22,7 +22,7 @@ public sealed partial class MainWindow
         FrameModel.Header = T("frameModel");
         Choices(FrameModel,"classicModel","fullModel","lightModel");
         FluxModel.Header = T("frameModel");
-        Choices(FluxModel,"fsfgBaseModel");
+        Choices(FluxModel,"fsfgBaseModel","fsfgLiteModel");
         AdvancedFrames.Header = T("advancedFrames");
         MotionSize.Header = T("motionSize");
         Choices(MotionSize,"followFast","motionAuto","height360","height480","height600","height800","motionNative","height288","height240","height192");

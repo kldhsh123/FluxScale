@@ -1,10 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Added **Lite R3** to the FluxScale model selector. Existing profiles keep **Base R3**.
+- Added an **Auto-grab & start** button. Click it and switch to your game within five seconds. When the countdown ends, FluxScale selects the foreground window and starts capture automatically.
+
 ## 0.2.7
 
 ### Added
 
-- Added **FluxScale (Experimental)** as a third frame generation engine. Its model selector currently offers **FSFG Base R3**.
+- Added **FluxScale (Experimental)** as a third frame generation engine. Its initial model was **FSFG Base R3**.
 - Released the **FluxScale (FSFG) model weights** under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Commercial use requires separate permission.
 - Added **Boost GPU priority** to help the renderer compete for GPU time when a game is using most of the GPU. The switch is off by default, requires administrator approval and may reduce the game's native frame rate.
 - Added 192p, 240p and 288p motion estimation options. Lower settings reduce GPU workload while preserving output resolution, but may increase ghosting around moving objects.

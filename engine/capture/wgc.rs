@@ -87,12 +87,14 @@ pub(super) struct Ready {
     pub pts: f64,
     pub elapsed: Duration,
     pub gpu_ms: Option<f64>,
+    pub epoch: u64,
 }
 pub(super) struct Worker {
     pub ready: Arc<Mutex<Option<Result<Ready>>>>,
     pub signal: Receiver<()>,
     pub stop: Arc<AtomicBool>,
     pub earliest: Arc<AtomicU64>,
+    pub epoch: Arc<AtomicU64>,
     pub skipped: Arc<AtomicU64>,
     pub join: Option<std::thread::JoinHandle<()>>,
 }
@@ -154,6 +156,7 @@ impl Worker {
             signal: rx,
             stop: Default::default(),
             earliest: Default::default(),
+            epoch: Default::default(),
             skipped: Default::default(),
             join: None,
         };
@@ -161,6 +164,7 @@ impl Worker {
         let ready = worker.ready.clone();
         let stop = worker.stop.clone();
         let earliest = worker.earliest.clone();
+        let epoch = worker.epoch.clone();
         let skipped = worker.skipped.clone();
         let textures: Vec<_> = slots
             .iter()
@@ -193,6 +197,7 @@ impl Worker {
                         if arrived.recv_timeout(Duration::from_millis(10)).is_err() {
                             continue;
                         }
+                        let frame_epoch = epoch.load(Ordering::Acquire);
                         let Some(frame) = inbox.lock().unwrap().frame.take() else {
                             continue;
                         };
@@ -264,11 +269,16 @@ impl Worker {
                             );
                             ensure!(fence.GetCompletedValue() != u64::MAX, "engine.lost");
                         }
+                        if epoch.load(Ordering::Acquire) != frame_epoch {
+                            textures[slot].1.store(true, Ordering::Release);
+                            continue;
+                        }
                         let copy = Ready {
                             slot,
                             pts,
                             elapsed: start.elapsed(),
                             gpu_ms: sample.and_then(|q| q.read(&ctx)),
+                            epoch: frame_epoch,
                         };
                         // Only one completed copy can wait. A consumed slot belongs to D3D12 until its queue callback.
                         if let Some(Ok(old)) = ready.lock().unwrap().replace(Ok(copy)) {
@@ -293,13 +303,21 @@ impl Capture {
         if let Some(w) = &self.wgc {
             if paused {
                 w.paused.store(true, Ordering::Release);
+                w.worker.epoch.fetch_add(1, Ordering::AcqRel);
                 w.worker
                     .earliest
                     .store(f64::INFINITY.to_bits(), Ordering::Release);
                 if let Some(old) = w.latest.lock().unwrap().frame.take() {
                     let _ = old.Close();
                 }
+                let mut ready = w.worker.ready.lock().unwrap();
+                if matches!(&*ready, Some(Ok(_)))
+                    && let Some(Ok(old)) = ready.take()
+                {
+                    self.slots[old.slot].free.store(true, Ordering::Release);
+                }
             } else {
+                w.worker.epoch.fetch_add(1, Ordering::AcqRel);
                 w.worker
                     .earliest
                     .store(self.earliest.to_bits(), Ordering::Release);
@@ -343,6 +361,10 @@ impl Capture {
             return Ok(None);
         };
         let item = result?;
+        if item.epoch != w.worker.epoch.load(Ordering::Acquire) {
+            self.slots[item.slot].free.store(true, Ordering::Release);
+            return Ok(None);
+        }
         self.dropped = w.latest.lock().unwrap().replaced;
         self.throttled = w.worker.skipped.load(Ordering::Relaxed) as usize;
         self.current = item.slot;

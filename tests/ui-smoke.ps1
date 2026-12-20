@@ -256,7 +256,7 @@ try{
         if($id -eq "Full" -and !(Find-Control ShowFps).Current.IsEnabled){throw "Preview controls disabled"}
     }
     Select-Preview FrameEngine fluxEngine
-    Check-Choices "FluxModel" @($english.fsfgBaseModel)
+    Check-Choices "FluxModel" @($english.fsfgBaseModel,$english.fsfgLiteModel)
     Select-Preview FrameEngine frayxelEngine
     Select-Preview FxVersion frayxelPerformance
     Check-Choices "FxMode" @($english.fixed2,$english.fixed3,$english.fixed4)

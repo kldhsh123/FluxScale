@@ -1,0 +1,832 @@
+{
+  "ops": [
+    {
+      "op": "conv",
+      "in": [
+        "A"
+      ],
+      "out": [
+        "x0"
+      ],
+      "w": [
+        "encoder.stages.0.0.conv.weight",
+        "encoder.stages.0.0.conv.bias",
+        "leaky16"
+      ],
+      "stride": 2
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x0"
+      ],
+      "out": [
+        "x1"
+      ],
+      "w": [
+        "encoder.stages.0.1.conv.weight",
+        "encoder.stages.0.1.conv.bias",
+        "leaky16"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x1"
+      ],
+      "out": [
+        "x2"
+      ],
+      "w": [
+        "encoder.stages.1.0.conv.weight",
+        "encoder.stages.1.0.conv.bias",
+        "leaky24"
+      ],
+      "stride": 2
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x2"
+      ],
+      "out": [
+        "x3"
+      ],
+      "w": [
+        "encoder.stages.1.1.conv.weight",
+        "encoder.stages.1.1.conv.bias",
+        "leaky24"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x3"
+      ],
+      "out": [
+        "x4"
+      ],
+      "w": [
+        "encoder.stages.2.0.conv.weight",
+        "encoder.stages.2.0.conv.bias",
+        "leaky32"
+      ],
+      "stride": 2
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x4"
+      ],
+      "out": [
+        "x5"
+      ],
+      "w": [
+        "encoder.stages.2.1.conv.weight",
+        "encoder.stages.2.1.conv.bias",
+        "leaky32"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "conv",
+      "in": [
+        "B"
+      ],
+      "out": [
+        "x6"
+      ],
+      "w": [
+        "encoder.stages.0.0.conv.weight",
+        "encoder.stages.0.0.conv.bias",
+        "leaky16"
+      ],
+      "stride": 2
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x6"
+      ],
+      "out": [
+        "x7"
+      ],
+      "w": [
+        "encoder.stages.0.1.conv.weight",
+        "encoder.stages.0.1.conv.bias",
+        "leaky16"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x7"
+      ],
+      "out": [
+        "x8"
+      ],
+      "w": [
+        "encoder.stages.1.0.conv.weight",
+        "encoder.stages.1.0.conv.bias",
+        "leaky24"
+      ],
+      "stride": 2
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x8"
+      ],
+      "out": [
+        "x9"
+      ],
+      "w": [
+        "encoder.stages.1.1.conv.weight",
+        "encoder.stages.1.1.conv.bias",
+        "leaky24"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x9"
+      ],
+      "out": [
+        "x10"
+      ],
+      "w": [
+        "encoder.stages.2.0.conv.weight",
+        "encoder.stages.2.0.conv.bias",
+        "leaky32"
+      ],
+      "stride": 2
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x10"
+      ],
+      "out": [
+        "x11"
+      ],
+      "w": [
+        "encoder.stages.2.1.conv.weight",
+        "encoder.stages.2.1.conv.bias",
+        "leaky32"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "fill_t",
+      "in": [
+        "x5"
+      ],
+      "out": [
+        "x12"
+      ],
+      "value": "t"
+    },
+    {
+      "op": "concat",
+      "in": [
+        "x5",
+        "x11",
+        "x12"
+      ],
+      "out": [
+        "x13"
+      ]
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x13"
+      ],
+      "out": [
+        "x14"
+      ],
+      "w": [
+        "decoder.0.in_conv.conv.weight",
+        "decoder.0.in_conv.conv.bias",
+        "leaky48"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x14"
+      ],
+      "out": [
+        "x15"
+      ],
+      "w": [
+        "decoder.0.blocks.0.conv.weight",
+        "decoder.0.blocks.0.conv.bias",
+        "leaky48"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x15"
+      ],
+      "out": [
+        "x16"
+      ],
+      "w": [
+        "decoder.0.blocks.1.conv.weight",
+        "decoder.0.blocks.1.conv.bias",
+        "leaky48"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x16"
+      ],
+      "out": [
+        "x17"
+      ],
+      "w": [
+        "decoder.0.blocks.2.conv.weight",
+        "decoder.0.blocks.2.conv.bias",
+        "leaky48"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "conv2d",
+      "in": [
+        "x17"
+      ],
+      "out": [
+        "x18"
+      ],
+      "w": [
+        "decoder.0.head.weight",
+        "decoder.0.head.bias"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "slice",
+      "in": [
+        "x18"
+      ],
+      "out": [
+        "x19"
+      ],
+      "a": 0,
+      "b": 4
+    },
+    {
+      "op": "slice",
+      "in": [
+        "x18"
+      ],
+      "out": [
+        "x20"
+      ],
+      "a": 4,
+      "b": 5
+    },
+    {
+      "op": "slice",
+      "in": [
+        "x18"
+      ],
+      "out": [
+        "x21"
+      ],
+      "a": 5,
+      "b": 13
+    },
+    {
+      "op": "fill_t",
+      "in": [
+        "x3"
+      ],
+      "out": [
+        "x22"
+      ],
+      "value": "t"
+    },
+    {
+      "op": "interpolate",
+      "in": [
+        "x19"
+      ],
+      "out": [
+        "x23"
+      ],
+      "scale": 2,
+      "antialias": false
+    },
+    {
+      "op": "scale",
+      "in": [
+        "x23"
+      ],
+      "out": [
+        "x24"
+      ],
+      "factor": 2
+    },
+    {
+      "op": "interpolate",
+      "in": [
+        "x20"
+      ],
+      "out": [
+        "x25"
+      ],
+      "scale": 2,
+      "antialias": false
+    },
+    {
+      "op": "slice",
+      "in": [
+        "x24"
+      ],
+      "out": [
+        "x26"
+      ],
+      "a": 0,
+      "b": 2
+    },
+    {
+      "op": "warp",
+      "in": [
+        "x3",
+        "x26"
+      ],
+      "out": [
+        "x27"
+      ]
+    },
+    {
+      "op": "slice",
+      "in": [
+        "x24"
+      ],
+      "out": [
+        "x28"
+      ],
+      "a": 2,
+      "b": 4
+    },
+    {
+      "op": "warp",
+      "in": [
+        "x9",
+        "x28"
+      ],
+      "out": [
+        "x29"
+      ]
+    },
+    {
+      "op": "interpolate",
+      "in": [
+        "x21"
+      ],
+      "out": [
+        "x30"
+      ],
+      "scale": 2,
+      "antialias": false
+    },
+    {
+      "op": "concat",
+      "in": [
+        "x27",
+        "x29",
+        "x24",
+        "x25",
+        "x30",
+        "x22"
+      ],
+      "out": [
+        "x31"
+      ]
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x31"
+      ],
+      "out": [
+        "x32"
+      ],
+      "w": [
+        "decoder.1.in_conv.conv.weight",
+        "decoder.1.in_conv.conv.bias",
+        "leaky40"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x32"
+      ],
+      "out": [
+        "x33"
+      ],
+      "w": [
+        "decoder.1.blocks.0.conv.weight",
+        "decoder.1.blocks.0.conv.bias",
+        "leaky40"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x33"
+      ],
+      "out": [
+        "x34"
+      ],
+      "w": [
+        "decoder.1.blocks.1.conv.weight",
+        "decoder.1.blocks.1.conv.bias",
+        "leaky40"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x34"
+      ],
+      "out": [
+        "x35"
+      ],
+      "w": [
+        "decoder.1.blocks.2.conv.weight",
+        "decoder.1.blocks.2.conv.bias",
+        "leaky40"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "conv2d",
+      "in": [
+        "x35"
+      ],
+      "out": [
+        "x36"
+      ],
+      "w": [
+        "decoder.1.head.weight",
+        "decoder.1.head.bias"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "slice",
+      "in": [
+        "x36"
+      ],
+      "out": [
+        "x37"
+      ],
+      "a": 0,
+      "b": 4
+    },
+    {
+      "op": "slice",
+      "in": [
+        "x36"
+      ],
+      "out": [
+        "x38"
+      ],
+      "a": 4,
+      "b": 5
+    },
+    {
+      "op": "add",
+      "in": [
+        "x24",
+        "x37"
+      ],
+      "out": [
+        "x39"
+      ]
+    },
+    {
+      "op": "add",
+      "in": [
+        "x25",
+        "x38"
+      ],
+      "out": [
+        "x40"
+      ]
+    },
+    {
+      "op": "slice",
+      "in": [
+        "x36"
+      ],
+      "out": [
+        "x41"
+      ],
+      "a": 5,
+      "b": 13
+    },
+    {
+      "op": "fill_t",
+      "in": [
+        "x1"
+      ],
+      "out": [
+        "x42"
+      ],
+      "value": "t"
+    },
+    {
+      "op": "interpolate",
+      "in": [
+        "x39"
+      ],
+      "out": [
+        "x43"
+      ],
+      "scale": 2,
+      "antialias": false
+    },
+    {
+      "op": "scale",
+      "in": [
+        "x43"
+      ],
+      "out": [
+        "x44"
+      ],
+      "factor": 2
+    },
+    {
+      "op": "interpolate",
+      "in": [
+        "x40"
+      ],
+      "out": [
+        "x45"
+      ],
+      "scale": 2,
+      "antialias": false
+    },
+    {
+      "op": "slice",
+      "in": [
+        "x44"
+      ],
+      "out": [
+        "x46"
+      ],
+      "a": 0,
+      "b": 2
+    },
+    {
+      "op": "warp",
+      "in": [
+        "x1",
+        "x46"
+      ],
+      "out": [
+        "x47"
+      ]
+    },
+    {
+      "op": "slice",
+      "in": [
+        "x44"
+      ],
+      "out": [
+        "x48"
+      ],
+      "a": 2,
+      "b": 4
+    },
+    {
+      "op": "warp",
+      "in": [
+        "x7",
+        "x48"
+      ],
+      "out": [
+        "x49"
+      ]
+    },
+    {
+      "op": "interpolate",
+      "in": [
+        "x41"
+      ],
+      "out": [
+        "x50"
+      ],
+      "scale": 2,
+      "antialias": false
+    },
+    {
+      "op": "concat",
+      "in": [
+        "x47",
+        "x49",
+        "x44",
+        "x45",
+        "x50",
+        "x42"
+      ],
+      "out": [
+        "x51"
+      ]
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x51"
+      ],
+      "out": [
+        "x52"
+      ],
+      "w": [
+        "decoder.2.in_conv.conv.weight",
+        "decoder.2.in_conv.conv.bias",
+        "leaky24"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x52"
+      ],
+      "out": [
+        "x53"
+      ],
+      "w": [
+        "decoder.2.blocks.0.conv.weight",
+        "decoder.2.blocks.0.conv.bias",
+        "leaky24"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "conv",
+      "in": [
+        "x53"
+      ],
+      "out": [
+        "x54"
+      ],
+      "w": [
+        "decoder.2.blocks.1.conv.weight",
+        "decoder.2.blocks.1.conv.bias",
+        "leaky24"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "conv2d",
+      "in": [
+        "x54"
+      ],
+      "out": [
+        "x55"
+      ],
+      "w": [
+        "decoder.2.head.weight",
+        "decoder.2.head.bias"
+      ],
+      "stride": 1
+    },
+    {
+      "op": "slice",
+      "in": [
+        "x55"
+      ],
+      "out": [
+        "x56"
+      ],
+      "a": 0,
+      "b": 4
+    },
+    {
+      "op": "slice",
+      "in": [
+        "x55"
+      ],
+      "out": [
+        "x57"
+      ],
+      "a": 4,
+      "b": 5
+    },
+    {
+      "op": "add",
+      "in": [
+        "x44",
+        "x56"
+      ],
+      "out": [
+        "x58"
+      ]
+    },
+    {
+      "op": "add",
+      "in": [
+        "x45",
+        "x57"
+      ],
+      "out": [
+        "x59"
+      ]
+    },
+    {
+      "op": "slice",
+      "in": [
+        "x55"
+      ],
+      "out": [
+        "x60"
+      ],
+      "a": 5,
+      "b": 13
+    },
+    {
+      "op": "scale",
+      "in": [
+        "x58"
+      ],
+      "out": [
+        "flow_tq"
+      ],
+      "factor": 2
+    },
+    {
+      "op": "zeros_like",
+      "in": [
+        "x59"
+      ],
+      "out": [
+        "x62"
+      ]
+    },
+    {
+      "op": "fill_t",
+      "in": [
+        "x59"
+      ],
+      "out": [
+        "x63"
+      ],
+      "value": -10000
+    },
+    {
+      "op": "concat",
+      "in": [
+        "x59",
+        "x62",
+        "x63"
+      ],
+      "out": [
+        "vis_tq"
+      ]
+    },
+    {
+      "op": "zeros",
+      "in": [
+        "x59"
+      ],
+      "out": [
+        "R_t"
+      ],
+      "ch": 3
+    },
+    {
+      "op": "render_pix",
+      "in": [
+        "A",
+        "B",
+        "flow_tq",
+        "vis_tq",
+        "R_t"
+      ],
+      "out": [
+        "render"
+      ]
+    }
+  ]
+}

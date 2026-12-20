@@ -1,6 +1,9 @@
 param([Parameter(Mandatory)][string]$Root)
 $ErrorActionPreference='Stop'
 $expected = @{
+    'fsfg-lite/graph.json' = 'db52a0bc7efd62fb97735815dd8d0e8609c81ee342a9bf2583fc1c07738f8e5f'
+    'fsfg-lite/manifest.json' = 'd2b113f20f54d0b96834737f0b2ab612aabba320bdd14cc2aaefa5ea70467161'
+    'fsfg-lite/motion.bin' = '50b8f939136218649d5fd876fbb2d656529aadc1aea6a6eb31dd86a35cdaa488'
     'fsfg-base/motion.bin' = '8e31a2b9b16c6c2a0dc1a5c78bd37abe0f18e4529288dbc4fcf214e27c5ea78c'
     'fsfg-base/manifest.json' = '9d20259b14c328fc857668dd207c536b6bb74bf6c091e45583019a437ae4533e'
     'fsfg-base/graph.json' = 'af88832fba64386492a8559fc6b6d4d5486677d958deb87a4f4b7ff8d8fd9835'

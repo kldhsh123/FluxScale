@@ -112,6 +112,7 @@ public sealed partial class MainWindow
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(GpuPriority,T("gpuPriorityHelp"));
         ToolTipService.SetToolTip(TrayButton,T("tray"));
         Targets.PlaceholderText = T("window");
+        AutoGrabStart.Content = T("autoGrabStart");
         Refresh.Content = T("refresh");
         LabelProfiles.Text = T("profiles");
         AddProfile.Content = T("add");
@@ -241,7 +242,7 @@ public sealed partial class MainWindow
         Menuimport.Text=T("import");
         Menuexport.Text=T("export");
         foreach (var row in helpRows) TranslateHelp(row);
-        foreach (var field in new FrameworkElement[] { Targets, AutoStart, SaveProfile, ToggleKey, PauseKey, OsdKey, ThemePicker, SettingsLanguage })
+        foreach (var field in new FrameworkElement[] { Targets, AutoGrabStart, AutoStart, SaveProfile, ToggleKey, PauseKey, OsdKey, ThemePicker, SettingsLanguage })
             ToolTipService.SetToolTip(field, T("help" + field.Name));
         applying = previousApplying;
         UpdateScaling();

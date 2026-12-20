@@ -136,6 +136,9 @@ impl PointerWindow {
     pub fn active(&self) -> bool {
         self.hidden && self.position.is_some()
     }
+    pub fn reassert_topmost(&mut self) {
+        self.position = None;
+    }
 
     pub fn update(&mut self, geom: &Geometry) -> Result<()> {
         let mut c = CURSORINFO {

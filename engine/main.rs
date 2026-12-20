@@ -159,6 +159,7 @@ impl Host {
                     let mut tried_display = false;
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         loop {
+                            let attempt_started = std::time::Instant::now();
                             let result =
                                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                                     render::run(
@@ -223,6 +224,9 @@ impl Host {
                                 }
                             }
                             if msg != "engine.resize" {
+                                if attempt_started.elapsed() >= std::time::Duration::from_secs(5) {
+                                    retries = 0;
+                                }
                                 if retries >= 2
                                     || ![
                                         "engine.timeout",

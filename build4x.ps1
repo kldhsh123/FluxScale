@@ -71,9 +71,11 @@ if(!$EngineOnly){
     Copy-Item vendor/flyhigh/NOTICE, vendor/flyhigh/LICENSE $outputDir
 }
 function Copy-FsfgModel([string]$Destination) {
-    $base=Join-Path $Destination 'models/fsfg-base'
-    New-Item -ItemType Directory -Path $base -Force | Out-Null
-    Copy-Item models/fsfg-base/* $base -Force
+    foreach($name in 'fsfg-base','fsfg-lite'){
+        $dir=Join-Path $Destination "models/$name"
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        Copy-Item "models/$name/*" $dir -Force
+    }
 }
 if(!$UIOnly){ Copy-FsfgModel target/release }
 if(Test-Path $outputDir){ Copy-FsfgModel $outputDir }

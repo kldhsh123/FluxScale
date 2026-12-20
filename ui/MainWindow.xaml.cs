@@ -60,7 +60,7 @@ public sealed partial class MainWindow : Window
         int AnchorMode=0,bool Crosswind=false,bool Vernier=false,bool NativeHdr=false,bool Ladder=false,bool Warmup=false,bool SlicePair=false,bool EvenSource=false,bool HalfFast=false,bool AutoSpread=false,bool Arrival=false,int FrameEngine=0,int FxMode=0,
         int FxVersion=0,int FxBackend=0,bool FxWide=false,bool FxPixel=false,int FluxModel=0);
 
-    private static readonly string[] FluxModels = { "fsfg-base" };
+    private static readonly string[] FluxModels = { "fsfg-base", "fsfg-lite" };
     private static readonly string ProfileDir = Path.Combine(
         Packaged ? Windows.Storage.ApplicationData.Current.LocalFolder.Path :
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FluxScale"),
@@ -368,6 +368,12 @@ public sealed partial class MainWindow : Window
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(nint hwnd);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint GetForegroundWindow();
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint GetAncestor(nint hwnd, uint gaFlags);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint hwnd, out uint processId);
 
     private void Disconnect()
     {
@@ -394,7 +400,7 @@ public sealed partial class MainWindow : Window
         Unbind.IsEnabled=Profiles.SelectedIndex>0 && processName.Length>0;
         Menuremove.IsEnabled=Menurename.IsEnabled=Profiles.SelectedIndex>0;
         Manage.IsEnabled=Profiles.IsEnabled = SaveProfile.IsEnabled = ResetProfile.IsEnabled = !busy && !running && !editing;
-        Refresh.IsEnabled=Targets.IsEnabled=GameOptions.IsEnabled=!busy && !running && !editing;
+        AutoGrabStart.IsEnabled=Refresh.IsEnabled=Targets.IsEnabled=GameOptions.IsEnabled=!busy && !running && !editing;
         AutoStart.IsEnabled=!busy && !running && !editing && Profiles.SelectedIndex>0 && (gameName!=null || processName.Length>0);
         Action.IsEnabled = !busy && !editing && (running || Targets.SelectedItem != null);
         GpuPriority.IsEnabled = !busy && !editing && !changingGpuPriority && engine is { HasExited: false };
@@ -737,6 +743,43 @@ public sealed partial class MainWindow : Window
         UpdateButtons();
     }
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await Execute(LoadWindows);
+    private async void AutoGrabStart_Click(object sender, RoutedEventArgs e)
+    {
+        if (countdownCancel != null) { countdownCancel.Cancel(); return; }
+        await Execute(async () =>
+        {
+            if (!await WaitToStart(5, "autoGrabCounting"))
+            {
+                Status.Text = T("autoGrabCancelled");
+                return;
+            }
+            nint fg = GetForegroundWindow();
+            if (fg != 0)
+            {
+                nint root = GetAncestor(fg, 2);
+                if (root != 0) fg = root;
+            }
+            GetWindowThreadProcessId(fg, out uint fgPid);
+            await LoadWindows();
+            if (closed) return;
+            if (fg == 0 || fgPid == 0 || fgPid == (uint)Environment.ProcessId)
+            {
+                Status.Text = T("autoGrabNone");
+                return;
+            }
+            string fgHwnd = ((ulong)(nuint)fg).ToString();
+            var items = Targets.Items.OfType<ComboBoxItem>().ToList();
+            var match = items.FirstOrDefault(x => x.Tag is JsonElement t && t.GetProperty("hwnd").GetString() == fgHwnd)
+                ?? items.FirstOrDefault(x => x.Tag is JsonElement t && t.GetProperty("pid").GetInt32() == (int)fgPid);
+            if (match == null)
+            {
+                Status.Text = T("autoGrabNone");
+                return;
+            }
+            Targets.SelectedItem = match;
+            Display(await Request("start", ReadSettings() with { Countdown = 0 }));
+        });
+    }
     private async void Action_Click(object sender, RoutedEventArgs e)
     {
         if(countdownCancel!=null){countdownCancel.Cancel();return;}

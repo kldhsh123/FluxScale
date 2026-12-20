@@ -25,13 +25,13 @@ public sealed partial class MainWindow
         UpdateRegionTitle();
     }
 
-    private async Task<bool> WaitToStart(int seconds)
+    private async Task<bool> WaitToStart(int seconds, string statusKey = "startingIn")
     {
         using var c=new CancellationTokenSource();
         countdownCancel=c;UpdateButtons();
         try{
             for(int i=seconds;i>0;i--){
-                Status.Text=T("startingIn",i);
+                Status.Text=T(statusKey,i);
                 await Task.Delay(1000,c.Token);
             }
             return !closed;
