@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>0.2.7</Version>
+    <Version>0.2.8</Version>
     <ApplicationIcon>Assets\FluxScale.ico</ApplicationIcon>
     <Authors>kldhsh123</Authors>
     <Copyright>Copyright © 2026 kldhsh123</Copyright>
