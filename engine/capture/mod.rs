@@ -61,6 +61,7 @@ struct Desktop {
 pub struct Capture {
     pub path: &'static str,
     pub capture_name: String,
+    pub render_name: String,
     pub raw: [i32; 2],
     pub crop_origin: [u32; 2],
     pub crop_size: [u32; 2],
@@ -240,7 +241,9 @@ impl Capture {
         } else {
             "WGC"
         };
-        let capture_name = adapter::name(&from);
+        let all_hw = adapter::hardware();
+        let capture_name = adapter::label(&from, &all_hw);
+        let render_name = adapter::label(&adapter, &all_hw);
         eprintln!(
             "Capture GPU: {capture_name}, path: {path}, {}x{} (crop {crop_x},{crop_y} {crop_w}x{crop_h}) -> {width}x{height}",
             size.Width, size.Height
@@ -269,6 +272,7 @@ impl Capture {
         Ok(Self {
             path,
             capture_name,
+            render_name,
             raw: [size.Width, size.Height],
             crop_origin: [crop_x, crop_y],
             crop_size: [crop_w, crop_h],

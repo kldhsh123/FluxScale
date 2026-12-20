@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
@@ -27,7 +28,7 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(LogoPath);
         InitAppearance();
         _ = UpdateStartup();
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1160, 900));
+        ResizeForDpi(this, 1160, 900);
         keys = new Hotkeys(WinRT.Interop.WindowNative.GetWindowHandle(this),
             pause => DispatcherQueue.TryEnqueue(() => Shortcut(pause)));
         Closed += (_, _) => { closed = true; diagnostics?.Close(); cropWindow?.Close(); countdownCancel?.Cancel(); loadCounter?.Dispose(); RemoveTray();watcher.Stop();timer.Stop(); keys.Dispose(); Disconnect(); };
@@ -43,6 +44,26 @@ public sealed partial class MainWindow : Window
         catch (IOException ex) { Status.Text = ex.Message; }
         Profiles.SelectedIndex = 0;
         _ = Execute(LoadWindows);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint hwnd);
+
+    private static void ResizeForDpi(Window window, int dipWidth, int dipHeight)
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        uint dpi = hwnd != 0 ? GetDpiForWindow(hwnd) : 96;
+        if (dpi == 0) dpi = 96;
+        int width = (int)Math.Round(dipWidth * dpi / 96.0);
+        int height = (int)Math.Round(dipHeight * dpi / 96.0);
+        var work = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(
+            window.AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
+        if (work.Width > 0 && work.Height > 0)
+        {
+            width = Math.Min(width, Math.Max(320, work.Width - 24));
+            height = Math.Min(height, Math.Max(240, work.Height - 24));
+        }
+        window.AppWindow.Resize(new Windows.Graphics.SizeInt32(width, height));
     }
 
     private sealed record Settings(bool Generate = true, bool Sharp = true, bool Full = true,

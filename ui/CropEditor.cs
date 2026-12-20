@@ -121,7 +121,7 @@ public sealed partial class MainWindow
         var window = new Window { Title = "FluxScale · " + T("cropEditorTitle") };
         cropWindow = window;
         window.AppWindow.SetIcon(LogoPath);
-        window.AppWindow.Resize(new Windows.Graphics.SizeInt32(1040, 740));
+        ResizeForDpi(window, 1040, 740);
 
         int MinW() => Math.Min(imgW, 64);
         int MinH() => Math.Min(imgH, 64);

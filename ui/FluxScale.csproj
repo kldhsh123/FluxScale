@@ -2,6 +2,7 @@
   <PropertyGroup>
     <Version>0.2.7</Version>
     <ApplicationIcon>Assets\FluxScale.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <Authors>kldhsh123</Authors>
     <Copyright>Copyright © 2026 kldhsh123</Copyright>
     <RepositoryUrl>https://github.com/kldhsh123/FluxScale</RepositoryUrl>

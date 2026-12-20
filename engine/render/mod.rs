@@ -94,7 +94,7 @@ pub fn run(
     let engine = Engine::new(&EngineOptions {
         backend: opt.backend,
         vulkan_unformatted_writes: fx && opt.backend == Some(wgpu::Backends::VULKAN),
-        adapter: opt.gpu.clone(),
+        adapter: opt.gpu.as_deref().map(crate::capture::adapter::resolve_selector),
         autotune: opt.autotune,
         tune_cache: opt.autotune.then(|| opt.tune_cache.clone()).flatten(),
         ..Default::default()
@@ -138,12 +138,13 @@ pub fn run(
     }
     let monitor = usage::Monitor::start(cap.counter_identity(), pid);
     use crate::capture::adapter;
-    let cards = adapter::hardware()
+    let hw_adapters = adapter::hardware();
+    let cards = hw_adapters
         .iter()
         .map(|a| {
             let id = adapter::identity(a);
             let counters = (id != cap.counter_identity()).then(|| usage::Monitor::start(id, pid));
-            (adapter::name(a), counters)
+            (adapter::label(a, &hw_adapters), counters)
         })
         .collect::<Vec<_>>();
     let (w, h) = (cap.texture().width(), cap.texture().height());
@@ -552,7 +553,9 @@ pub fn run(
             let memory = cap.memory();
             let usage = monitor.read();
             let (busy, full_memory) = usage.pressure();
-            let output_gpu = adapter::display(window.0).as_ref().map(adapter::name);
+            let output_gpu = adapter::display(window.0)
+                .as_ref()
+                .map(|a| adapter::label(a, &hw_adapters));
             let mut game = None;
             let mut peak = 0.;
             let adapters = cards
@@ -628,7 +631,7 @@ pub fn run(
                 "output_fps":output,
                 "delay_ms":(delay*10./count.max(1) as f64).round()/10.,
                 "skipped":skipped+cap.dropped+cap.throttled+cap.desktop_merged,
-                "gpu":gpu.adapter.get_info().name});
+                "gpu":if cap.render_name.is_empty() { gpu.adapter.get_info().name } else { cap.render_name.clone() }});
             if let Some(o) = &overlay {
                 let labels = labels.lock().unwrap();
                 let lines = [

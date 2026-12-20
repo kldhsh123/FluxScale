@@ -8,11 +8,15 @@ namespace FluxScale;
 
 public static class Program
 {
+    [DllImport("user32.dll")]
+    private static extern bool SetProcessDpiAwarenessContext(nint value);
+
     [STAThread]
     private static int Main(string[] args)
     {
         if (args.Length > 0 && args[0] == GpuScheduling.Switch)
             return GpuScheduling.BoostRenderer(args);
+        try { SetProcessDpiAwarenessContext(new nint(-4)); } catch { }
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(_ =>
         {
