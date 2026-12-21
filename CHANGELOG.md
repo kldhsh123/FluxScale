@@ -1,11 +1,46 @@
 # Changelog
 
-## Unreleased
+## 0.2.9
 
 ### Added
 
-- Added **Lite R3** to the FluxScale model selector. Existing profiles keep **Base R3**.
-- Added an **Auto-grab & start** button. Click it and switch to your game within five seconds. When the countdown ends, FluxScale selects the foreground window and starts capture automatically.
+- Added **FluxScale Pro R3** (`fsfg-pro`) to the FluxScale self-developed model selector.
+- Upgraded **Frayxel** to SDK **0.7.5** (ABI V2) with 5× and 6× multipliers, scRGB HDR support, cross-backend wide motion search, and arbitrary-timestamp adaptive frame generation up to 6× across DirectX 12, DirectX 11, and Vulkan.
+- Upgraded **FlyHigh Engine** to [0.25.1](https://github.com/getflyhigh/flyhigh-engine/commit/e4c2bf1c896359b71ed0cef32bc96d611cbd0138) (`main` `e4c2bf1`), bringing cheaper static-HUD pair passes, FP16 Winograd intermediate storage, fused residual rounding fixes, and the `conv_patch.wgsl` shared-memory 3×3 convolution autotune candidate.
+- Added a **High (4) / Realtime (5)** target level selector beside **Boost GPU priority**, with bilingual pros/cons tooltips and live switching.
+- Added [UPSTREAM.md](UPSTREAM.md) to track bundled upstream engine/model versions and commits, [tools/sync-flyhigh.ps1](tools/sync-flyhigh.ps1) for zero-patch FlyHigh upstream syncs, and [tests/full-smoke.ps1](tests/full-smoke.ps1) for one-command end-to-end smoke testing across all engines and models.
+
+### Changed
+
+- Synced **Frayxel Frame Generation** license from MPL 2.0 to **MIT** (upstream `40be0bc`) across notices, in-app license viewer, READMEs, and UI smoke tests.
+- Removed all local Rust patches from `vendor/flyhigh/` by moving Frayxel Vulkan compute device creation (`Engine::with_device`) and Pacer diagnostics (`Pacer::report`) into `engine/`.
+- Updated the debug window to retain the last session's metrics, live telemetry, and history chart after stopping until a new session starts.
+- Updated **Competitive** and **Video** quick preset descriptions in `README.md` and `readme/README.zh-CN.md` to match the current Frayxel Standard and RIFE defaults.
+
+### Fixed
+
+- Fixed **FlyHigh Pacer** reverse frame-generation throttling (e.g. 64 FPS input dropping to 47 FPS output when the target FPS was lower than the monitor refresh rate) by using `fps_limit` instead of `min_present_interval_ms`.
+- Enabled **PerMonitorV2** DPI awareness and DPI-scaled window sizing so WinUI fonts stay sharp under Windows display scaling.
+- Disambiguated identical GPU models in the GPU selector and telemetry using LUID-based selectors and numbered labels.
+- Fixed `tests/ui-smoke.ps1` compatibility under PowerShell 7 (`pwsh`) and UIAutomation timing around profile rename/switching, and synced RIFE models across all build scripts.
+
+## 0.2.8
+
+### Added
+
+- Integrated pure-wgpu **Practical-RIFE** (`RIFE v4.22-lite` and `RIFE v4.26`, MIT License) as a dedicated video frame interpolation engine with duplicate-frame skipping, scene-cut protection, and adaptive 60 FPS targeting.
+- Added **Lite R3** (`fsfg-lite`) to the FluxScale model selector while preserving **Base R3** on existing profiles.
+- Added an **Auto-grab & start** button with a five-second countdown to automatically select the foreground window and start capture.
+- Added FluxScale-Models and Practical-RIFE credits, badges, and license entries.
+
+### Changed
+
+- Switched the **Video** quick preset to **RIFE v4.22-lite** with adaptive 60 FPS targeting and Lanczos scaling.
+- Removed the experimental label from the **FluxScale** engine and clarified self-developed model names.
+
+### Fixed
+
+- Excluded invalid negative QPC–PTS timestamp samples from capture/delay averages and measured `work_ms` directly.
 
 ## 0.2.7
 
