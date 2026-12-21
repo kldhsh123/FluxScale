@@ -46,13 +46,9 @@ pub fn buffer_size(width: u32, height: u32) -> u64 {
 pub(crate) fn open_device(
     adapter: &wgpu::Adapter,
     desc: &wgpu::DeviceDescriptor<'_>,
-    unformatted_writes: bool,
 ) -> Option<Result<(wgpu::Device, wgpu::Queue)>> {
     if adapter.get_info().backend != wgpu::Backend::Vulkan {
         return None;
-    }
-    if unformatted_writes {
-        return Some(unsafe { open_compute_device(adapter, desc) });
     }
     let open = unsafe {
         let hal = adapter.as_hal::<Vulkan>()?;
@@ -77,33 +73,6 @@ pub(crate) fn open_device(
         Err(e) => return Some(Err(anyhow::anyhow!("opening the Vulkan device: {e:?}"))),
     };
     Some(unsafe { adapter.create_device_from_hal(open, desc) }.map_err(|e| anyhow::anyhow!("no wgpu device: {e:?}")))
-}
-
-// FluxScale: wgpu-hal 30 exposes the core feature set by value only. Preserve
-// its extension feature chain and override the core features before vkCreateDevice.
-unsafe fn open_compute_device(adapter: &wgpu::Adapter, desc: &wgpu::DeviceDescriptor<'_>) -> Result<(wgpu::Device, wgpu::Queue)> {
-    unsafe {
-        let hal = adapter.as_hal::<Vulkan>().context("Expected Vulkan")?;
-        ensure!(hal.get_physical_device_features().get_core().shader_storage_image_write_without_format != 0,
-            "Vulkan shaderStorageImageWriteWithoutFormat unavailable");
-        let mut extensions = hal.required_device_extensions(desc.required_features);
-        if EXTENSIONS.iter().all(|e| hal.physical_device_capabilities().supports_extension(e)) {
-            for e in EXTENSIONS {
-                if !extensions.contains(&e) { extensions.push(e); }
-            }
-        }
-        let names = extensions.iter().map(|e| e.as_ptr()).collect::<Vec<_>>();
-        let mut features = hal.physical_device_features(&extensions, desc.required_features);
-        let core = features.get_core().shader_storage_image_write_without_format(true);
-        let queues = [vk::DeviceQueueCreateInfo::default().queue_family_index(0).queue_priorities(&[1.0])];
-        let info = features.add_to_device_create(vk::DeviceCreateInfo::default()
-            .queue_create_infos(&queues).enabled_extension_names(&names)).enabled_features(&core);
-        let raw = hal.shared_instance().raw_instance().create_device(hal.raw_physical_device(), &info, None)?;
-        let open = hal.device_from_raw(raw, None, &extensions, desc.required_features,
-            &desc.required_limits, &desc.memory_hints, 0, 0)?;
-        drop(hal);
-        Ok(adapter.create_device_from_hal(open, desc)?)
-    }
 }
 
 pub fn supported(engine: &Engine) -> bool {

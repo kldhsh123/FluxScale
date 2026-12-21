@@ -55,10 +55,11 @@ public sealed partial class MainWindow
         refreshDiagnostics=()=>{
             scroll.RequestedTheme=RootLayout.RequestedTheme;
             window.Title="FluxScale · "+T("debugWindow");
-            var held=lastState is { } snapshot && snapshot.GetProperty("state").GetString() is "paused" or "resuming";
-            var session=sessionInfo;
-            if(session.Length>0 && GpuPrioritySummary() is { } priority) session+="  ·  "+priority;
-            title.Text=session.Length==0 ? Status.Text : held ? Status.Text+"\n"+session : session;
+            var state = lastState is { } snapshot ? snapshot.GetProperty("state").GetString() : null;
+            var showStatus = state is "paused" or "resuming" or "idle" or "error";
+            var session = sessionInfo;
+            if (session.Length > 0 && GpuPrioritySummary() is { } priority) session += "  ·  " + priority;
+            title.Text = session.Length == 0 ? Status.Text : showStatus ? Status.Text + "\n" + session : session;
             resolution.Text=resolutionInfo;
             timing.Text=metrics;
             detail.Text=liveData;

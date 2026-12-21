@@ -105,11 +105,15 @@ public sealed partial class MainWindow
         ClearLogs.Content=T("clearLogs");
         Login.Content=T("login");
         GpuPriorityLabel.Text = T("gpuPriority");
+        Choices(GpuPriorityLevel, "gpuPriorityLevelHigh", "gpuPriorityLevelRealtime");
         GpuPriority.OnContent = GpuPriority.OffContent = string.Empty;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(GpuPriority,T("gpuPriority"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(GpuPriorityLevel,T("gpuPriorityLevel"));
         ToolTipService.SetToolTip(GpuPriorityLabel,T("gpuPriorityHelp"));
+        ToolTipService.SetToolTip(GpuPriorityLevel,T("gpuPriorityHelp"));
         ToolTipService.SetToolTip(GpuPriority,T("gpuPriorityHelp"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(GpuPriority,T("gpuPriorityHelp"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(GpuPriorityLevel,T("gpuPriorityHelp"));
         ToolTipService.SetToolTip(TrayButton,T("tray"));
         Targets.PlaceholderText = T("window");
         AutoGrabStart.Content = T("autoGrabStart");
@@ -133,7 +137,7 @@ public sealed partial class MainWindow
         SuperResolution.OffContent = T("off");
         Choices(QualityMode,"srCustom","srQuality","srBalanced","srFast");
         QualityMode.Header = T("qualityMode");
-        if(!running) resolutionInfo = T("resolutionHint");
+        if(!running && sessionInfo.Length==0) resolutionInfo = T("resolutionHint");
         Choices(Full, "preview", "fullscreen");
         Full.Header = T("outputMode");
         Choices(Ratio, "fit", "one", "half", "two","integer");

@@ -613,7 +613,6 @@ pub struct Pacer {
     opts: PacerOptions,
     control_opts: ControlOptions,
     display: DisplayEstimator,
-    host_period_ms: Option<f64>,
     source: SourceEstimator,
     pair_cost: RollingCost,
     mid_cost: RollingCost,
@@ -689,7 +688,6 @@ impl Pacer {
         Ok(Pacer {
             opts: opts.clone(),
             control_opts,
-            host_period_ms: None,
             display: DisplayEstimator::new(opts.min_present_interval_ms),
             source,
             pair_cost: RollingCost::default(),
@@ -1677,56 +1675,28 @@ impl Pacer {
         max_factor: u32,
         limit_to_display: bool,
     ) -> rate::AutoPolicy {
-        let inputs = self.policy_inputs(source_hz, motion_adaptive, max_factor, limit_to_display);
-        auto_factor_within(&inputs, rate::AUTO_GPU_SHARE * self.budget_scale())
-    }
-
-    /// FluxScale supplies the monitor period until steady ticks establish the actual rate.
-    pub fn set_host_period(&mut self, period_ms: f64) {
-        self.host_period_ms = (1.0..90.0).contains(&period_ms).then_some(period_ms);
-    }
-
-    /// Expose the automatic policy inputs for FluxScale's diagnostics.
-    pub fn auto_inputs(&self) -> AutoInputs {
-        self.policy_inputs(
-            self.source.auto_source_hz(),
-            self.opts.motion_adaptive,
-            self.opts.max_factor,
-            self.opts.limit_to_display,
+        let display = self.display.policy_measure();
+        auto_factor_within(
+            &AutoInputs {
+                max_factor,
+                mid_cost_ms: self.mid_cost(),
+                pair_cost_ms: self.pair_cost(),
+                source_hz,
+                unique_interval_ms: self.source.unique_ms(),
+                wall_interval_ms: self.source.wall_ms(),
+                display_capacity_hz: display.capacity_hz,
+                display_hz: display.display_hz,
+                even_cadence: self.display.ready() && !self.opts.low_latency,
+                cadence_hz: self.source.source_hz().unwrap_or(source_hz),
+                limit_to_display,
+                queue_capacity_hz: self.queue.capacity_hz(self.delay_ms),
+                headroom: self.opts.display_headroom,
+                motion_avg: self.motion_ceiling,
+                motion_adaptive,
+                penalty: self.control.penalty(),
+            },
+            rate::AUTO_GPU_SHARE * self.budget_scale(),
         )
-    }
-
-    fn policy_inputs(
-        &self,
-        source_hz: f64,
-        motion_adaptive: bool,
-        max_factor: u32,
-        limit_to_display: bool,
-    ) -> AutoInputs {
-        let display = match self.host_period_ms {
-            Some(ms) if self.display.floor_ms() >= 90.0 => {
-                display::measure_display_hz(ms, self.opts.min_present_interval_ms)
-            }
-            _ => self.display.policy_measure(),
-        };
-        AutoInputs {
-            max_factor,
-            mid_cost_ms: self.mid_cost(),
-            pair_cost_ms: self.pair_cost(),
-            source_hz,
-            unique_interval_ms: self.source.unique_ms(),
-            wall_interval_ms: self.source.wall_ms(),
-            display_capacity_hz: display.capacity_hz,
-            display_hz: display.display_hz,
-            even_cadence: self.display.ready() && !self.opts.low_latency,
-            cadence_hz: self.source.source_hz().unwrap_or(source_hz),
-            limit_to_display,
-            queue_capacity_hz: self.queue.capacity_hz(self.delay_ms),
-            headroom: self.opts.display_headroom,
-            motion_avg: self.motion_ceiling,
-            motion_adaptive,
-            penalty: self.control.penalty(),
-        }
     }
 
     fn history_break(&mut self) {

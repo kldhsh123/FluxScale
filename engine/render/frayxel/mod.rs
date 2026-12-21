@@ -1,9 +1,13 @@
-//! Frayxel 0.7.4 V2. All backends use the renderer's queue and GPU textures.
+//! Frayxel 0.7.5 V2. All backends use the renderer's queue and GPU textures.
 mod abi;
 mod dx11;
 mod dx12;
 mod vulkan;
 use super::*;
+
+pub(super) fn open_vulkan_engine(opts: &EngineOptions) -> Result<Engine> {
+    vulkan::open_engine(opts)
+}
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Options {
     pub performance: bool,
@@ -13,16 +17,100 @@ pub(crate) struct Options {
     pub pixel: bool,
 }
 impl Options {
-    pub fn validate(self, vk: bool, factor: u32, hdr: bool) -> Result<()> {
+    pub fn validate(self, vk: bool, factor: u32, hdr: bool, adaptive: bool) -> Result<()> {
         ensure!(
             (2..=6).contains(&factor)
                 && !(self.dx11 && vk)
                 && (self.dx11 || !(self.ai || self.pixel))
-                && (!self.ai || (factor == 2 && !self.performance && !self.wide && !self.pixel && !hdr))
-                && !(hdr && self.pixel),
+                && (!self.ai
+                    || (factor == 2
+                        && !self.performance
+                        && !self.wide
+                        && !self.pixel
+                        && !hdr
+                        && !adaptive))
+                && !(hdr && self.pixel)
+                && !(adaptive && self.pixel),
             "engine.frayxelMode"
         );
         Ok(())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct PhasePlan {
+    pub times: Vec<f32>,
+    pub present_real: bool,
+}
+
+#[derive(Default)]
+pub(super) struct PhaseScheduler {
+    next_ms: f64,
+}
+impl PhaseScheduler {
+    pub fn reset(&mut self) {
+        self.next_ms = 0.;
+    }
+    pub fn plan(&mut self, dt_ms: f64, target_fps: f64, max_outputs: usize) -> PhasePlan {
+        let cap = max_outputs.min(abi::MAX_OUTPUTS);
+        if cap == 0 || !(1.0..=150.).contains(&dt_ms) || !target_fps.is_finite() || target_fps <= 0.
+        {
+            self.reset();
+            return PhasePlan {
+                times: Vec::new(),
+                present_real: true,
+            };
+        }
+        let period = 1000. / target_fps;
+        if dt_ms <= period * 1.02 {
+            self.next_ms = period;
+            return PhasePlan {
+                times: Vec::new(),
+                present_real: true,
+            };
+        }
+        if self.next_ms <= 0. || self.next_ms > period * 1.5 {
+            self.next_ms = period;
+        }
+        let edge = (dt_ms * 0.02).min(period * 0.15);
+        while self.next_ms <= edge {
+            self.next_ms += period;
+        }
+        let mut times = Vec::with_capacity(cap);
+        let mut prev_t = 0.0_f32;
+        let mut present_real = false;
+        while self.next_ms < dt_ms - edge {
+            if times.len() >= cap {
+                // Demand exceeds 6x ceiling: deliver evenly spaced capped phases + real frame.
+                times.clear();
+                for i in 0..cap {
+                    times.push((i + 1) as f32 / (cap + 1) as f32);
+                }
+                self.next_ms = period;
+                return PhasePlan {
+                    times,
+                    present_real: true,
+                };
+            }
+            let t = (self.next_ms / dt_ms) as f32;
+            if t > prev_t + 1e-4 && t < 1.0 - 1e-4 {
+                times.push(t);
+                prev_t = t;
+            }
+            self.next_ms += period;
+        }
+        if self.next_ms <= dt_ms + edge {
+            present_real = true;
+            self.next_ms += period;
+        }
+        self.next_ms = (self.next_ms - dt_ms).max(0.);
+        if times.is_empty() {
+            present_real = true;
+        }
+        PhasePlan {
+            times,
+            present_real,
+        }
     }
 }
 enum Backend {
@@ -36,6 +124,7 @@ pub(super) struct Frayxel {
     pub outputs: Vec<wgpu::Texture>,
     options: Options,
     hdr: bool,
+    adaptive: bool,
     pub ms: [f64; 2],
 }
 impl Frayxel {
@@ -45,11 +134,17 @@ impl Frayxel {
         height: u32,
         factor: u32,
         hdr: bool,
+        adaptive: bool,
         options: Options,
     ) -> Result<Self> {
         let gpu = engine.gpu();
         let vk = gpu.adapter.get_info().backend == wgpu::Backend::Vulkan;
-        options.validate(vk, factor, hdr)?;
+        let alloc_factor = if adaptive {
+            abi::MAX_OUTPUTS as u32 + 1
+        } else {
+            factor
+        };
+        options.validate(vk, alloc_factor, hdr, adaptive)?;
         ensure!(width >= 32 && height >= 32, "Frayxel size");
         let texture = |output: bool| {
             gpu.device.create_texture(&wgpu::TextureDescriptor {
@@ -80,7 +175,7 @@ impl Frayxel {
             })
         };
         let input = texture(false);
-        let outputs: Vec<_> = (1..factor).map(|_| texture(true)).collect();
+        let outputs: Vec<_> = (1..alloc_factor).map(|_| texture(true)).collect();
         // Make wgpu aware that the output textures are initialized before any
         // native writes. Otherwise its first sample may insert a security clear.
         let mut enc = gpu.device.create_command_encoder(&Default::default());
@@ -102,16 +197,31 @@ impl Frayxel {
         gpu.queue.submit([enc.finish()]);
 
         let backend = if vk {
-            Backend::Vk(vulkan::StreamVk::new(engine, &input, &outputs, hdr, options)?)
+            Backend::Vk(vulkan::StreamVk::new(
+                engine,
+                &input,
+                &outputs,
+                hdr,
+                adaptive,
+                options,
+            )?)
         } else if options.dx11 {
-            Backend::Dx11(dx11::Stream11::new(engine, &input, &outputs, hdr, options)?)
+            Backend::Dx11(dx11::Stream11::new(
+                engine,
+                &input,
+                &outputs,
+                hdr,
+                adaptive,
+                options,
+            )?)
         } else {
             Backend::Dx12(dx12::DxStream::new(
                 engine,
                 &input,
                 &outputs,
-                factor,
+                alloc_factor,
                 hdr,
+                adaptive,
                 options,
             )?)
         };
@@ -121,10 +231,11 @@ impl Frayxel {
             outputs,
             options,
             hdr,
+            adaptive,
             ms: [0.; 2],
         })
     }
-    pub fn record(&mut self, engine: &Engine, pts: f64, reset: bool) -> Result<u32> {
+    fn prepare_transitions(&self, engine: &Engine) {
         let gpu = engine.gpu();
         let mut enc = gpu.device.create_command_encoder(&Default::default());
         // Enter and leave the native list in the exact same tracked state.
@@ -146,7 +257,9 @@ impl Frayxel {
                 }),
         );
         gpu.queue.submit([enc.finish()]);
-
+    }
+    pub fn record(&mut self, engine: &Engine, pts: f64, reset: bool) -> Result<u32> {
+        self.prepare_transitions(engine);
         match &mut self.backend {
             Backend::Dx12(d) => {
                 let mask = d.record(pts, reset)?;
@@ -155,6 +268,24 @@ impl Frayxel {
             }
             Backend::Dx11(d) => d.record(pts, reset, &mut self.ms),
             Backend::Vk(d) => d.record(pts, reset, &mut self.ms),
+        }
+    }
+    pub fn record_phases(
+        &mut self,
+        engine: &Engine,
+        pts: f64,
+        reset: bool,
+        times: &[f32],
+    ) -> Result<u32> {
+        self.prepare_transitions(engine);
+        match &mut self.backend {
+            Backend::Dx12(d) => {
+                let mask = d.record_phases(pts, reset, times)?;
+                self.ms = d.ms;
+                Ok(mask)
+            }
+            Backend::Dx11(d) => d.record_phases(pts, reset, times, &mut self.ms),
+            Backend::Vk(d) => d.record_phases(pts, reset, times, &mut self.ms),
         }
     }
     pub fn stats(&self) -> serde_json::Value {
@@ -166,7 +297,7 @@ impl Frayxel {
         };
         json!({"model":if o.ai{"Frayxel AI"}else if o.performance{"Frayxel Performance"}else{"Frayxel Standard"},
             "width":self.input.width(),"height":self.input.height(),"image_bytes":bytes,"engine":"frayxel",
-            "api":api,"wide":o.wide,"pixel":o.pixel,"native_hdr":self.hdr,"factor":self.outputs.len()+1})
+            "api":api,"wide":o.wide,"pixel":o.pixel,"native_hdr":self.hdr,"adaptive":self.adaptive,"factor":self.outputs.len()+1})
     }
 }
 #[test]
@@ -176,21 +307,22 @@ fn validate_modes() {
         dx11: true,
         ..Default::default()
     };
-    assert!(ai.validate(false, 2, false).is_ok());
-    assert!(ai.validate(false, 2, true).is_err());
-    assert!(ai.validate(false, 3, false).is_err());
-    assert!(ai.validate(true, 2, false).is_err());
-    assert!(Options { wide: true, ..ai }.validate(false, 2, false).is_err());
-    assert!(Options { pixel: true, ..ai }.validate(false, 2, false).is_err());
+    assert!(ai.validate(false, 2, false, false).is_ok());
+    assert!(ai.validate(false, 2, true, false).is_err());
+    assert!(ai.validate(false, 2, false, true).is_err());
+    assert!(ai.validate(false, 3, false, false).is_err());
+    assert!(ai.validate(true, 2, false, false).is_err());
+    assert!(Options { wide: true, ..ai }.validate(false, 2, false, false).is_err());
+    assert!(Options { pixel: true, ..ai }.validate(false, 2, false, false).is_err());
     assert!(
         Options {
             performance: true,
             ..ai
         }
-        .validate(false, 2, false)
+        .validate(false, 2, false, false)
         .is_err()
     );
-    assert!(Options { dx11: false, ..ai }.validate(false, 2, false).is_err());
+    assert!(Options { dx11: false, ..ai }.validate(false, 2, false, false).is_err());
     assert!(
         Options {
             ai: false,
@@ -198,7 +330,7 @@ fn validate_modes() {
             pixel: true,
             ..ai
         }
-        .validate(false, 6, false)
+        .validate(false, 6, false, false)
         .is_ok()
     );
     assert!(
@@ -208,17 +340,62 @@ fn validate_modes() {
             pixel: true,
             ..ai
         }
-        .validate(false, 4, true)
+        .validate(false, 4, true, false)
+        .is_err()
+    );
+    assert!(
+        Options {
+            ai: false,
+            wide: true,
+            pixel: true,
+            ..ai
+        }
+        .validate(false, 6, false, true)
         .is_err()
     );
     let flow = Options {
         wide: true,
         ..Default::default()
     };
-    assert!(flow.validate(false, 5, true).is_ok());
-    assert!(flow.validate(false, 6, true).is_ok());
-    assert!(flow.validate(true, 6, true).is_ok());
-    assert!(flow.validate(false, 7, false).is_err());
+    assert!(flow.validate(false, 5, true, false).is_ok());
+    assert!(flow.validate(false, 6, true, true).is_ok());
+    assert!(flow.validate(true, 6, true, true).is_ok());
+    assert!(flow.validate(false, 7, false, false).is_err());
+}
+
+#[test]
+fn adaptive_phase_scheduler_tracks_non_integer_targets() {
+    // 40 FPS (25ms) -> 100 FPS (10ms period): exact 10ms cadence across pairs.
+    let mut s = PhaseScheduler::default();
+    let p1 = s.plan(25., 100., 5);
+    assert_eq!(p1.times.len(), 2);
+    assert!((p1.times[0] - 0.4).abs() < 1e-4);
+    assert!((p1.times[1] - 0.8).abs() < 1e-4);
+    assert!(!p1.present_real);
+    let p2 = s.plan(25., 100., 5);
+    assert_eq!(p2.times.len(), 2);
+    assert!((p2.times[0] - 0.2).abs() < 1e-4);
+    assert!((p2.times[1] - 0.6).abs() < 1e-4);
+    assert!(p2.present_real);
+
+    // 24 FPS (41.667ms) -> 60 FPS (16.667ms period): 2 gen + (2 gen + 1 real) = 5 frames / 83.33ms.
+    let mut v = PhaseScheduler::default();
+    let a = v.plan(1000. / 24., 60., 5);
+    let b = v.plan(1000. / 24., 60., 5);
+    assert_eq!((a.times.len(), a.present_real), (2, false));
+    assert_eq!((b.times.len(), b.present_real), (2, true));
+
+    // Source already >= target: history-only (0 generated) + real passthrough.
+    let mut hi = PhaseScheduler::default();
+    let pass = hi.plan(8., 120., 5);
+    assert!(pass.times.is_empty() && pass.present_real);
+
+    // Demand exceeding 6x ceiling caps cleanly at 5 evenly spaced phases + real.
+    let mut cap = PhaseScheduler::default();
+    let capped = cap.plan(100., 240., 5);
+    assert_eq!(capped.times.len(), 5);
+    assert!(capped.present_real);
+    assert!(capped.times.windows(2).all(|w| w[0] < w[1]));
 }
 
 #[test]
@@ -229,12 +406,16 @@ fn frayxel_phases_and_reset() -> Result<()> {
         (wgpu::Backends::DX12, true),
         (wgpu::Backends::VULKAN, false),
     ] {
-        let engine = Engine::new(&EngineOptions {
+        let engine_opts = EngineOptions {
             backend: Some(backend),
-            vulkan_unformatted_writes: backend == wgpu::Backends::VULKAN,
             autotune: false,
             ..Default::default()
-        })?;
+        };
+        let engine = if backend == wgpu::Backends::VULKAN {
+            open_vulkan_engine(&engine_opts)?
+        } else {
+            Engine::new(&engine_opts)?
+        };
         let gpu = engine.gpu();
         let size = wgpu::Extent3d {
             width: 256,
@@ -262,6 +443,7 @@ fn frayxel_phases_and_reset() -> Result<()> {
                 256,
                 128,
                 if ai { 2 } else { 6 },
+                false,
                 false,
                 Options {
                     performance,

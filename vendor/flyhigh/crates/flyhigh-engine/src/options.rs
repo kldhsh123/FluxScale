@@ -108,9 +108,6 @@ pub struct EngineOptions {
         c = "backend (0 automatic, 1 Vulkan, 2 DX12, 3 Metal, 4 OpenGL)"
     )]
     pub backend: Option<wgpu::Backends>,
-    /// Enable unformatted storage image writes for external Vulkan compute passes.
-    #[option(values = "on, off", c = "Rust only")]
-    pub vulkan_unformatted_writes: bool,
     /// Use the cooperative-matrix kernels on the GPUs they are known to run on: NVIDIA over Vulkan. A GPU of another
     /// vendor gets the portable kernels even when its driver exposes cooperative matrices. Off = the portable
     /// kernels everywhere, the same ones the browser runs.
@@ -169,7 +166,6 @@ impl Default for EngineOptions {
     fn default() -> Self {
         EngineOptions {
             backend: None,
-            vulkan_unformatted_writes: false,
             tensor_cores: true,
             autotune: true,
             adapter: None,
@@ -303,8 +299,8 @@ pub fn precise_internal(w: u32, h: u32) -> (u32, u32) {
         return (w, h);
     }
     let s = (800.0 / w.min(h) as f64).min(1.0);
-    let rw = ((w as f64 * s / 32.0).round() as u32 * 32).max(64);
-    let rh = ((h as f64 * s / 32.0).round() as u32 * 32).max(64);
+    let rw = (((w as f64 * s / 32.0).round() * 32.0) as u32).max(64);
+    let rh = (((h as f64 * s / 32.0).round() * 32.0) as u32).max(64);
     (rw.min(w), rh.min(h))
 }
 /// The internal size of the full precise stage: the frame itself in multiples of 32, for frames above the 800-line rung
@@ -325,8 +321,8 @@ pub const PRECISE_FULL_GROWTH: f64 = 0.2;
 /// more GPU time for the pair; `PreciseMotion::Auto` steps down to two before it gives precise motion up.
 pub const PRECISE_ITERATIONS: u32 = 3;
 /// Pyramid levels and fine iterations of the pair stage: two levels with `iterations` on the lifted one for precise
-/// motion, else the plain graph. FH_CASCADE=<levels> and FH_CASCADE_K=<fine iterations per level, coarse to fine,
-/// comma separated> override both for comparisons.
+/// motion, else the plain graph. `FH_CASCADE` (levels) and `FH_CASCADE_K` (fine iterations per level, coarse to fine,
+/// comma separated) override both for comparisons.
 pub fn cascade_for(precise: bool, iterations: u32) -> (u32, [u32; 3]) {
     match std::env::var_os("FH_CASCADE") {
         Some(_) => cascade_default(),
@@ -492,8 +488,8 @@ pub fn default_internal(w: u32, h: u32) -> (u32, u32) {
         return (w, h);
     }
     let s = (480.0 / w.min(h) as f64).min(1.0);
-    let rw = ((w as f64 * s / 8.0).round() as u32 * 8).max(64);
-    let rh = ((h as f64 * s / 8.0).round() as u32 * 8).max(64);
+    let rw = (((w as f64 * s / 8.0).round() * 8.0) as u32).max(64);
+    let rh = (((h as f64 * s / 8.0).round() * 8.0) as u32).max(64);
     (rw.min(w), rh.min(h))
 }
 

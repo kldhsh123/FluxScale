@@ -49,10 +49,12 @@ impl Scheduler {
         responsive: bool,
         options: &crate::render::model::Options,
     ) -> Result<Self> {
-        let mut pacer = Pacer::new(&PacerOptions {
+        let fps_limit = hz.map_or(Some(target), |h| (target + 0.5 < h).then_some(target));
+        let pacer = Pacer::new(&PacerOptions {
             mode: RateMode::Auto,
             max_factor: 4,
-            min_present_interval_ms: 1000. / hz.map_or(target, |h| h.min(target)),
+            fps_limit,
+            min_present_interval_ms: 0.,
             low_latency: true,
             slice_pair: options.slice_pair,
             half_rate: if options.half_fast {
@@ -85,9 +87,6 @@ impl Scheduler {
             queue_capacity: 6,
             ..Default::default()
         })?;
-        if let Some(hz) = hz {
-            pacer.set_host_period(1000. / hz);
-        }
         Ok(Self {
             detector: Default::default(),
             clock: Instant::now(),
@@ -126,9 +125,6 @@ impl Scheduler {
         self.previous = None;
         self.probe = 0.;
         self.probe_left = 0;
-        if let Some(hz) = self.monitor_hz {
-            self.pacer.set_host_period(1000. / hz);
-        }
         self.input.fill(None);
         self.output.fill(None);
         self.samples.clear();
@@ -332,26 +328,45 @@ impl Scheduler {
         self.pacer.factor() as u64
     }
     pub fn load(&self) -> (f64, f64, f64) {
-        let a = self.pacer.auto_inputs();
-        (self.measured[0], self.measured[1], a.source_hz)
+        let r = self.pacer.report();
+        let src = r
+            .source_hz
+            .unwrap_or_else(|| 1000. / r.source_interval_ms.max(1.));
+        (self.measured[0], self.measured[1], src)
     }
     pub fn stats(&self) -> serde_json::Value {
         let r = self.pacer.report();
-        let a = self.pacer.auto_inputs();
-        let budget = source::auto_display_budget_hz(a.source_hz, a.display_capacity_hz, a.headroom);
+        let opts = self.pacer.options();
+        let source_hz = r
+            .source_hz
+            .unwrap_or_else(|| 1000. / r.source_interval_ms.max(1.));
+        let display_hz = if r.display_ready {
+            r.display.display_hz
+        } else {
+            self.monitor_hz.unwrap_or(r.display.display_hz)
+        };
+        let display_cap = if r.display_ready {
+            r.display.capacity_hz
+        } else {
+            self.monitor_hz.unwrap_or(r.display.capacity_hz)
+        };
+        let cap = display_cap.min(self.target);
+        let budget = source::auto_display_budget_hz(source_hz, cap, opts.display_headroom);
+        let queue_capacity_hz = opts.queue_capacity as f64 * 1000. / r.delay_ms.max(16.);
+        let penalty = r.penalty.max(r.strain_penalty);
         let reason = if !r.source_ready {
             "measuring"
-        } else if source::cap_factor_for_display(2, a.source_hz, a.source_hz, budget) < 2 {
-            if self.target < a.display_hz {
+        } else if source::cap_factor_for_display(2, source_hz, source_hz, budget) < 2 {
+            if self.target < display_hz {
                 "target"
             } else {
                 "display"
             }
-        } else if a.queue_capacity_hz < a.source_hz * 2. {
+        } else if queue_capacity_hz < source_hz * 2. {
             "queue"
-        } else if a.penalty > 0 {
+        } else if penalty > 0 {
             "pressure"
-        } else if a.pair_cost_ms + a.mid_cost_ms > 1100. / a.source_hz.max(1.) {
+        } else if r.pair_cost_ms + r.mid_cost_ms > 1100. / source_hz.max(1.) {
             "gpu"
         } else if r.factor <= 1 {
             "settling"
@@ -360,9 +375,9 @@ impl Scheduler {
         };
         serde_json::json!({
             "display_ms":r.display_ready.then_some(r.display_floor_ms),
-            "monitor_hz":self.monitor_hz,"capacity_hz":a.display_capacity_hz,"policy_source_hz":a.source_hz,
+            "monitor_hz":self.monitor_hz,"capacity_hz":cap,"policy_source_hz":source_hz,
             "reason":reason,"pressure":r.pressure,"source_ms":r.source_interval_ms,
-            "penalty":a.penalty,"held":self.held,"dropped":self.dropped,"submitted":self.submitted,
+            "penalty":penalty,"held":self.held,"dropped":self.dropped,"submitted":self.submitted,
             "factor":r.factor,"pair_ms":r.pair_cost_ms,"mid_ms":r.mid_cost_ms,"delay_ms":r.delay_ms
         })
     }
@@ -397,12 +412,60 @@ fn irregular_ticks_use_monitor_until_confirmed() {
         scheduler.pacer.display_tick(t);
     }
     assert!(scheduler.stats()["display_ms"].is_null());
-    assert_eq!(scheduler.pacer.auto_inputs().display_capacity_hz, 120.);
+    assert_eq!(scheduler.stats()["capacity_hz"].as_f64(), Some(120.));
     for i in 1..80 {
         scheduler.pacer.display_tick(85. + i as f64 * 1000. / 60.);
     }
     assert!(scheduler.pacer.report().display_ready);
-    assert!((scheduler.pacer.auto_inputs().display_capacity_hz - 60.).abs() < 1.);
+    assert!((scheduler.stats()["capacity_hz"].as_f64().unwrap() - 60.).abs() < 1.);
+}
+
+#[test]
+fn source_above_target_passes_through_without_dropping_frames() {
+    let opts = crate::render::model::Options::parse(&serde_json::json!({}));
+    let mut scheduler = Scheduler::new(Some(120.), 60., false, &opts).unwrap();
+    let tick_ms = 1000. / 120.;
+    let src_ms = 1000. / 64.;
+    let mut next_tick = 0.;
+    let mut next_src = 0.;
+    let mut id = 0u32;
+    let mut presented = 0usize;
+    let mut total_dropped = 0u32;
+    let mut t = 0.;
+    while t < 2000. {
+        if next_src <= next_tick {
+            t = next_src;
+            next_src += src_ms;
+            id += 1;
+            let _ = scheduler.pacer.source_frame(
+                t,
+                SourceFrame {
+                    id,
+                    pts_ms: t,
+                    kind: IntervalKind::Motion,
+                    motion: Some(0.1),
+                    skipped: 0,
+                },
+            );
+            let tick = scheduler.pacer.poll(t);
+            if t >= 500. {
+                presented += usize::from(tick.present.is_some());
+                total_dropped += tick.dropped;
+            }
+        } else {
+            t = next_tick;
+            next_tick += tick_ms;
+            let tick = scheduler.pacer.display_tick(t);
+            if t >= 500. {
+                presented += usize::from(tick.present.is_some());
+                total_dropped += tick.dropped;
+            }
+        }
+    }
+    assert_eq!(scheduler.factor(), 1);
+    assert_eq!(scheduler.stats()["capacity_hz"].as_f64(), Some(60.));
+    assert_eq!(total_dropped, 0);
+    assert!(presented >= 90, "expected ~96 frames in 1.5s at 64 FPS, got {presented}");
 }
 
 #[test]

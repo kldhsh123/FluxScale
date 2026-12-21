@@ -63,11 +63,12 @@ pub fn run(
     let use_rife = fg && opt.rife.is_some();
     let custom = fx || use_rife;
     if fx {
-        ensure!(!opt.pacer && !opt.adaptive, "engine.frayxelMode");
+        ensure!(!opt.pacer, "engine.frayxelMode");
         opt.frayxel.unwrap().validate(
             opt.backend == Some(wgpu::Backends::VULKAN),
             opt.factor as u32,
             opt.hdr,
+            opt.adaptive,
         )?;
         opt.warp = false;
         opt.autotune = false;
@@ -102,14 +103,18 @@ pub fn run(
     let adaptive = opt.adaptive;
     let depth = opt.queue;
     let source = HWND(handle as _);
-    let engine = Engine::new(&EngineOptions {
+    let engine_opts = EngineOptions {
         backend: opt.backend,
-        vulkan_unformatted_writes: fx && opt.backend == Some(wgpu::Backends::VULKAN),
         adapter: opt.gpu.as_deref().map(crate::capture::adapter::resolve_selector),
         autotune: opt.autotune,
         tune_cache: opt.autotune.then(|| opt.tune_cache.clone()).flatten(),
         ..Default::default()
-    })
+    };
+    let engine = if fx && opt.backend == Some(wgpu::Backends::VULKAN) {
+        frayxel::open_vulkan_engine(&engine_opts)
+    } else {
+        Engine::new(&engine_opts)
+    }
     .context("engine.gpuInit")?;
     let gpu = engine.gpu();
     let info = gpu.adapter.get_info();
@@ -189,11 +194,13 @@ pub fn run(
             h,
             factor as u32,
             hdr,
+            adaptive,
             opt.frayxel.unwrap(),
         )?)
     } else {
         None
     };
+    let mut fx_phases = frayxel::PhaseScheduler::default();
     let mut rife_engine = if let Some(variant) = opt.rife.filter(|_| use_rife) {
         Some(rife::Rife::new(
             &engine,
@@ -433,6 +440,7 @@ pub fn run(
                 if let Some(r) = rife_engine.as_mut() {
                     r.reset();
                 }
+                fx_phases.reset();
                 rife_last_pts = 0.;
                 guard = Default::default();
                 passthrough = Default::default();
@@ -904,6 +912,7 @@ pub fn run(
                 if let Some(r) = rife_engine.as_mut() {
                     r.reset();
                 }
+                fx_phases.reset();
                 rife_last_pts = 0.;
                 if let Some(old) = pinned.take() {
                     cap.release_slot(old, &gpu.queue);
@@ -924,38 +933,89 @@ pub fn run(
             if has_prev && did_reset {
                 resets += 1;
             }
-            let mask = f.record(&engine, pts, did_reset)?;
-            meter.borrow_mut().ms = f.ms;
             let fraction = if responsive { 0.55 } else { 1.0 };
-            let interval = dt.clamp(0., 40.) * fraction / factor as f64;
-            for (i, texture) in f.outputs.iter().enumerate() {
-                if stop.load(Ordering::Acquire) {
-                    break;
+            if adaptive {
+                if did_reset {
+                    fx_phases.reset();
                 }
-                let due = Duration::from_secs_f64(interval * (i + 1) as f64 / 1000.);
-                if mask & (1 << i) == 0 || (i > 0 && now.elapsed() > due) {
-                    continue;
+                let plan = if did_reset {
+                    frayxel::PhasePlan {
+                        times: Vec::new(),
+                        present_real: true,
+                    }
+                } else {
+                    fx_phases.plan(dt, target, f.outputs.len())
+                };
+                let mask = f.record_phases(&engine, pts, did_reset, &plan.times)?;
+                meter.borrow_mut().ms = f.ms;
+                let span_ms = dt.clamp(0., 60.) * fraction;
+                for (i, &t) in plan.times.iter().enumerate() {
+                    if stop.load(Ordering::Acquire) {
+                        break;
+                    }
+                    let due = Duration::from_secs_f64(span_ms * t as f64 / 1000.);
+                    if mask & (1 << i) == 0 || (i > 0 && now.elapsed() > due) {
+                        continue;
+                    }
+                    present(&f.outputs[i], None, &mut motion)?;
+                    generated += 1;
+                    if responsive && cap.has_newer_frame() {
+                        break;
+                    }
+                    if plan.present_real || i + 1 < plan.times.len() {
+                        let credit = if responsive { age.max(0.) } else { 0. };
+                        let wait = due
+                            .saturating_sub(now.elapsed() + Duration::from_secs_f64(credit / 1000.));
+                        if !wait.is_zero() {
+                            let wt = Instant::now();
+                            std::thread::sleep(wait);
+                            slept += wt.elapsed();
+                        }
+                    }
                 }
-                present(texture, None, &mut motion)?;
-                generated += 1;
-                if responsive && cap.has_newer_frame() {
-                    break;
+                if generated > before {
+                    reasons.success += 1;
+                } else if plan.times.is_empty() && !did_reset {
+                    reasons.target += 1;
+                } else {
+                    reasons.no_pair += 1;
                 }
-                let credit = if responsive { age.max(0.) } else { 0. };
-                let wait =
-                    due.saturating_sub(now.elapsed() + Duration::from_secs_f64(credit / 1000.));
-                if !wait.is_zero() {
-                    let t = Instant::now();
-                    std::thread::sleep(wait);
-                    slept += t.elapsed();
+                if plan.present_real || generated == before {
+                    present(&f.input, None, &mut motion)?;
                 }
-            }
-            if generated > before {
-                reasons.success += 1;
             } else {
-                reasons.no_pair += 1;
+                let mask = f.record(&engine, pts, did_reset)?;
+                meter.borrow_mut().ms = f.ms;
+                let interval = dt.clamp(0., 40.) * fraction / factor as f64;
+                for (i, texture) in f.outputs.iter().enumerate() {
+                    if stop.load(Ordering::Acquire) {
+                        break;
+                    }
+                    let due = Duration::from_secs_f64(interval * (i + 1) as f64 / 1000.);
+                    if mask & (1 << i) == 0 || (i > 0 && now.elapsed() > due) {
+                        continue;
+                    }
+                    present(texture, None, &mut motion)?;
+                    generated += 1;
+                    if responsive && cap.has_newer_frame() {
+                        break;
+                    }
+                    let credit = if responsive { age.max(0.) } else { 0. };
+                    let wait = due
+                        .saturating_sub(now.elapsed() + Duration::from_secs_f64(credit / 1000.));
+                    if !wait.is_zero() {
+                        let t = Instant::now();
+                        std::thread::sleep(wait);
+                        slept += t.elapsed();
+                    }
+                }
+                if generated > before {
+                    reasons.success += 1;
+                } else {
+                    reasons.no_pair += 1;
+                }
+                present(&f.input, None, &mut motion)?;
             }
-            present(&f.input, None, &mut motion)?;
         } else if let Some(r) = rife_engine.as_mut() {
             scaling
                 .convert

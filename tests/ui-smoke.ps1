@@ -138,7 +138,7 @@ try{
     if((Find-Control LicenseText).Current.Name -notmatch 'GNU GENERAL PUBLIC LICENSE'){throw "License missing"}
     if((Find-Control Credits).Current.Name -notmatch 'shiquc.*Frayxel'){throw "Frayxel credits missing"}
     $licenses=(Find-Control LicensePicker).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
-    foreach($entry in @{"Frayxel $([char]183) NOTICE"='Frayxel Frame Generation';"Frayxel $([char]183) MPL 2.0"='Mozilla Public License Version 2.0'}.GetEnumerator()){
+    foreach($entry in @{"Frayxel $([char]183) NOTICE"='Frayxel Frame Generation';"Frayxel $([char]183) MIT"='MIT License'}.GetEnumerator()){
         $licenses.Expand()
         Wait-Pattern 10
         $item=$root.FindFirst([Windows.Automation.TreeScope]::Descendants,(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$entry.Key)))
@@ -197,12 +197,18 @@ try{
     Select-TestWindow
     (Find-Control AddProfile).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     Wait-Pattern 10
-    $file=Join-Path $env:LOCALAPPDATA "FluxScale\Test-$($p.Id)\game-powershell.json"
+    $hostProc=(Get-Process -Id $PID).ProcessName
+    $file=Join-Path $env:LOCALAPPDATA "FluxScale\Test-$($p.Id)\game-$($hostProc.ToLowerInvariant()).json"
     if(!(Test-Path $file)){throw "profile missing"}
     $cfg=Get-Content -Raw $file|ConvertFrom-Json
     if($cfg.ToggleEnabled -or $cfg.PauseEnabled -or $cfg.Latency -ne 1 -or $cfg.ToggleKey -ne 'F8' -or $cfg.PauseKey -ne 'F9'){throw "unexpected defaults"}
     function Profile-Command($id){
-        $menu=Find-Control Manage
+        for($w=0;$w -lt 40;$w++){
+            $menu=Find-Control Manage
+            if($menu -and $menu.Current.IsEnabled){break}
+            Wait-Pattern 4
+        }
+        if(!$menu -or !$menu.Current.IsEnabled){throw "Manage menu disabled"}
         $popup=$menu.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
         $label=@{Menurename=$english.rename;Unbind=$english.unbind;BindCurrent=$english.bindCurrent}[$id]
         $condition=New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$label)
@@ -210,30 +216,57 @@ try{
             if($popup.Current.ExpandCollapseState -eq 'Collapsed'){$popup.Expand()}
             Wait-Pattern 8
             $entry=$root.FindFirst([Windows.Automation.TreeScope]::Descendants,$condition)
-            if($entry){break}
+            if($entry -and $entry.Current.IsEnabled){break}
         }
-        if(!$entry){throw "Missing menu action $label"}
+        if(!$entry -or !$entry.Current.IsEnabled){throw "Missing or disabled menu action $label"}
         $entry.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
         Wait-Pattern 12
     }
+    function Find-InApp($id){
+        $found=Find-Control $id
+        if($found){return $found}
+        $cond=New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::AutomationIdProperty,$id)
+        $wins=[Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children,(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ProcessIdProperty,$p.Id)))
+        foreach($w in $wins){
+            $found=$w.FindFirst([Windows.Automation.TreeScope]::Descendants,$cond)
+            if($found){return $found}
+        }
+        return $null
+    }
     Profile-Command Menurename
-    (Find-Control ProfileNameInput).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue("Night session")
+    $nameInput=$null
+    for($attempt=0;$attempt -lt 25;$attempt++){
+        $nameInput=Find-InApp ProfileNameInput
+        if($nameInput){break}
+        Wait-Pattern 4
+    }
+    if(!$nameInput){
+        $sel=@((Find-Control Profiles).GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()|ForEach-Object {$_.Current.Name}) -join ','
+        throw "Rename dialog missing (Status=$((Find-Control Status).Current.Name), ProfilesSel='$sel', ManageEnabled=$((Find-Control Manage).Current.IsEnabled))"
+    }
+    $nameInput.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue("Night session")
     Wait-Pattern 6
-    $confirm=$root.FindFirst([Windows.Automation.TreeScope]::Descendants,(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$english.save)))
-    if(Find-Control PrimaryButton){$confirm=Find-Control PrimaryButton}
+    $confirm=$null
+    for($attempt=0;$attempt -lt 15;$attempt++){
+        $confirm=Find-InApp PrimaryButton
+        if(!$confirm){$confirm=$root.FindFirst([Windows.Automation.TreeScope]::Descendants,(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$english.save)))}
+        if($confirm){break}
+        Wait-Pattern 4
+    }
+    if(!$confirm){throw "Rename confirm button missing"}
     $confirm.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     Wait-Pattern 15
     if(Test-Path $file){throw "Rename failed"}
     $file=Join-Path (Split-Path $file) "game-Night session.json"
     $renamed=Get-Content -Raw $file|ConvertFrom-Json
-    if($renamed.ProcessName -ne "powershell" -or $renamed.Executable -ne $cfg.Executable){throw "Rename lost binding"}
+    if($renamed.ProcessName -ne $hostProc -or $renamed.Executable -ne $cfg.Executable){throw "Rename lost binding"}
     Profile-Command Unbind
     if((Get-Content -Raw $file|ConvertFrom-Json).ProcessName -ne ""){throw "Detach failed"}
     Select-TestWindow
     (Find-Control SaveProfile).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     Wait-Pattern 10
     if(!(Get-Content -Raw $file|ConvertFrom-Json).WindowKey){throw "Missing window key"}
-    if((Get-Content -Raw $file|ConvertFrom-Json).ProcessName -ne "powershell"){throw "Rebind failed"}
+    if((Get-Content -Raw $file|ConvertFrom-Json).ProcessName -ne $hostProc){throw "Rebind failed"}
     function Select-Preview($id="Full",$option="preview") {
         $control=Find-Control $id
         $scroll=$null
@@ -259,7 +292,7 @@ try{
     Check-Choices "FluxModel" @($english.fsfgBaseModel,$english.fsfgLiteModel,$english.fsfgProModel)
     Select-Preview FrameEngine frayxelEngine
     Select-Preview FxVersion frayxelPerformance
-    Check-Choices "FxMode" @($english.fixed2,$english.fixed3,$english.fixed4,$english.fixed5,$english.fixed6)
+    Check-Choices "FxMode" @($english.fixed2,$english.fixed3,$english.fixed4,$english.fixed5,$english.fixed6,$english.fxAdaptive)
     Select-Preview FxMode fixed4
     Select-Preview FxBackend fxDx11
     foreach($name in 'FxWide','FxPixel'){
@@ -268,7 +301,7 @@ try{
     Select-Preview FxVersion frayxelAi
     if((Find-Control FxMode) -or (Find-Control FxWide)){throw 'Invalid AI settings visible'}
     Select-Preview FxVersion frayxelPerformance
-    Check-Choices "FxMode" @($english.fixed4,$english.fixed2,$english.fixed3,$english.fixed5,$english.fixed6)
+    Check-Choices "FxMode" @($english.fixed4,$english.fixed2,$english.fixed3,$english.fixed5,$english.fixed6,$english.fxAdaptive)
     if((Find-Control RenderBackend).Current.IsEnabled -or (Find-Control Warp).Current.IsEnabled){throw 'Frayxel constraints inactive'}
     (Find-Control SaveProfile).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     Wait-Pattern 10
@@ -323,8 +356,10 @@ try{
     $other.Text="Another source $PID"
     $other.Show()
     foreach($entry in $selections){
+        for($w=0;$w -lt 40 -and !((Find-Control Profiles).Current.IsEnabled);$w++){Wait-Pattern 4}
         $entry.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
         Wait-Pattern 15
+        for($w=0;$w -lt 40 -and !((Find-Control Profiles).Current.IsEnabled);$w++){Wait-Pattern 4}
     }
     $selected=(Find-Control Targets).GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()
     if($selected.Count -ne 1 -or $selected[0].Current.Name -notlike "FluxScale UI Test $PID*"){throw "Wrong program restored"}

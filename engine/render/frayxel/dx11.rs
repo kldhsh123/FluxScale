@@ -40,8 +40,11 @@ struct Api {
     timing: Option<unsafe extern "C" fn(Ptr, *mut Timing) -> i32>,
 }
 const _: () = assert!(size_of::<Input>() == 80 && size_of::<Api>() == 72);
+type SubmitPhases11 =
+    unsafe extern "C" fn(Ptr, *const Input, *const abi::Phases, *mut Output) -> i32;
 pub(super) struct Stream11 {
     api: Api,
+    submit_phases: Option<SubmitPhases11>,
     stream: Ptr,
     serial: u64,
     bridge: ID3D11On12Device,
@@ -82,6 +85,7 @@ impl Stream11 {
         input: &wgpu::Texture,
         outputs: &[wgpu::Texture],
         hdr: bool,
+        adaptive: bool,
         o: Options,
     ) -> Result<Self> {
         let (lib, addr) = abi::load("frayxel_gpu.dll", s!("fxGetRealtimeApiD3D11"))
@@ -145,6 +149,15 @@ impl Stream11 {
             );
             if hdr {
                 ensure!(caps.flags & abi::CAP_SCRGB != 0, "engine.hdrUnsupported");
+            }
+            let submit_phases: Option<SubmitPhases11> = if caps.flags & abi::CAP_PHASES != 0 {
+                lib.symbol(s!("fxSubmitPhasesD3D11"))
+                    .map(|addr| std::mem::transmute(addr))
+            } else {
+                None
+            };
+            if adaptive {
+                ensure!(submit_phases.is_some(), "engine.frayxelMode");
             }
             let mut resources = Vec::new();
             for (i, t) in std::iter::once(input).chain(outputs).enumerate() {
@@ -225,6 +238,7 @@ impl Stream11 {
             ensure!(!stream.is_null(), "Frayxel DX11 stream");
             let this = Self {
                 api,
+                submit_phases,
                 stream,
                 serial: 0,
                 bridge,
@@ -250,19 +264,29 @@ impl Stream11 {
             Ok(this)
         }
     }
-    pub fn record(&mut self, pts: f64, reset: bool, ms: &mut [f64; 2]) -> Result<u32> {
+    fn submit_frame(
+        &mut self,
+        pts: f64,
+        reset: bool,
+        phases: Option<&[f32]>,
+        ms: &mut [f64; 2],
+    ) -> Result<u32> {
         self.serial += 1;
+        let count = phases.map_or(self.outputs.len(), |t| {
+            t.len().min(self.outputs.len()).min(abi::MAX_OUTPUTS)
+        });
+        let expected_mask = if count == 0 { 0 } else { (1u32 << count) - 1 };
         let mut frame = Input {
             size: size_of::<Input>() as u32,
             reset: reset as u32,
-            factor: self.outputs.len() as u32 + 1,
-            mask: (1 << self.outputs.len()) - 1,
+            factor: if phases.is_some() { 0 } else { count as u32 + 1 },
+            mask: if phases.is_some() { 0 } else { expected_mask },
             serial: self.serial,
             timestamp: (pts * 1e6) as u64,
             current: self.input.as_raw(),
             ..Default::default()
         };
-        for (dst, v) in frame.outputs.iter_mut().zip(&self.outputs) {
+        for (dst, v) in frame.outputs.iter_mut().zip(&self.outputs[..count]) {
             *dst = v.as_raw();
         }
         let mut out = Output {
@@ -271,7 +295,13 @@ impl Stream11 {
         };
         unsafe {
             self.bridge.AcquireWrappedResources(&self.resources);
-            let status = self.api.submit.unwrap()(self.stream, &frame, &mut out);
+            let status = if let Some(times) = phases {
+                let p = abi::Phases::from_slice(&times[..count]);
+                let f = self.submit_phases.context("engine.frayxelMode")?;
+                f(self.stream, &frame, &p, &mut out)
+            } else {
+                self.api.submit.unwrap()(self.stream, &frame, &mut out)
+            };
             self.bridge.ReleaseWrappedResources(&self.resources);
             self.ctx.Flush();
             if !(0..=2).contains(&status) {
@@ -292,7 +322,19 @@ impl Stream11 {
                 }
             }
         }
-        Ok(out.mask & frame.mask)
+        Ok(out.mask & expected_mask)
+    }
+    pub fn record(&mut self, pts: f64, reset: bool, ms: &mut [f64; 2]) -> Result<u32> {
+        self.submit_frame(pts, reset, None, ms)
+    }
+    pub fn record_phases(
+        &mut self,
+        pts: f64,
+        reset: bool,
+        times: &[f32],
+        ms: &mut [f64; 2],
+    ) -> Result<u32> {
+        self.submit_frame(pts, reset, Some(times), ms)
     }
 }
 impl Drop for Stream11 {

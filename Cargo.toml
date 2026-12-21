@@ -12,6 +12,7 @@ path = "engine/main.rs"
 anyhow = "1"
 ash = "0.38"
 flyhigh-engine = { path = "vendor/flyhigh/crates/flyhigh-engine" }
+pollster = "1"
 serde_json = "1"
 wgpu = "30"
 raw-window-handle = "0.6"

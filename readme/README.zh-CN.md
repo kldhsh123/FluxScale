@@ -45,9 +45,9 @@ FluxScale 为 Windows 上任意窗口化游戏、视频和应用提供实时 GPU
 | 预设 | 适用场景 | 主要设置 |
 | --- | --- | --- |
 | 平衡 | 初次使用或日常游戏 | FG2，480p 运动估计，固定 2× 插帧，开启性能模式和边缘自适应锐化 |
-| 竞技游戏 | 需要快速转动视角，优先考虑操作响应 | FG2，360p 运动估计，固定 2× 插帧，调度设为响应优先，最大帧延迟为 1。关闭垂直同步，画面可能撕裂。 |
+| 竞技游戏 | 需要快速转动视角，优先考虑操作响应 | Frayxel Standard，固定 2× 插帧，调度设为响应优先，最大帧延迟为 1，线性缩放。关闭垂直同步，画面可能撕裂。 |
 | 休闲游戏 | 节奏较慢、更看重画面细节的游戏 | FG2，自动选择运动估计分辨率，自适应插帧以 120 FPS 为目标，使用 FSR 1 放大，关闭性能模式。 |
-| 视频 | 观看电影或直播 | FG2，自动选择运动估计分辨率，固定 2× 插帧，使用 Lanczos 缩放。以 24 FPS 片源为例，目标输出为 48 FPS。 |
+| 视频 | 观看电影或直播 | RIFE v4.22-lite，自适应插帧以 60 FPS 为目标（含重复帧跳过与切镜保护），使用 Lanczos 缩放。 |
 
 ## 高级插帧设置
 
@@ -77,7 +77,7 @@ FluxScale 由 [kldhsh123](https://github.com/kldhsh123) 开发，按 [GPL v3](..
 
 **FluxScale（FSFG）模型权重**托管于 [FluxScale-Models](https://github.com/kldhsh123/FluxScale-Models)，单独采用[知识共享署名-非商业性使用 4.0 国际许可协议（CC BY-NC 4.0）](https://creativecommons.org/licenses/by-nc/4.0/deed.zh-hans)发布。商业使用需要另行授权。
 
-感谢 [shiquc](https://github.com/shiquc) 提供 [Frayxel Frame Generation](https://github.com/shiquc/Frayxel-Frame-Generation)。随附的 DirectX 11、DirectX 12、Vulkan SDK 和 AI 运动融合模型采用 [MPL 2.0](../vendor/frayxel/LICENSE-Frayxel.txt) 许可。对应源码和模型的获取方式见 [Frayxel 分发声明](../vendor/frayxel/NOTICE-Frayxel.txt)。
+感谢 [shiquc](https://github.com/shiquc) 提供 [Frayxel Frame Generation](https://github.com/shiquc/Frayxel-Frame-Generation)。随附的 DirectX 11、DirectX 12、Vulkan SDK 和 AI 运动融合模型采用 [MIT 许可](../vendor/frayxel/LICENSE-Frayxel.txt)。对应源码和模型的获取方式见 [Frayxel 分发声明](../vendor/frayxel/NOTICE-Frayxel.txt)。
 
 感谢 Megvii Research / [hzwer](https://github.com/hzwer) 提供 [Practical-RIFE](https://github.com/hzwer/Practical-RIFE)。随附的 RIFE v4.22-lite 与 v4.26 视频插帧权重采用 [MIT 许可](../models/rife-v4.22-lite/LICENSE-RIFE.txt)。
 

@@ -61,7 +61,7 @@ function Test-Stream($folder,$label,$opts,$count=2){
         if($Frayxel -and ($g.engine -ne 'frayxel' -or $g.model -ne $label -or $s.generated -le $samples[0].generated)){throw 'Frayxel stream mismatch or stalled'}
         if($Frayxel){
             $api=if($FxDx11){'dx11'}else{$Backend}
-            if($g.api -ne $api -or $g.factor -ne $opts.factor -or $g.wide -ne [bool]$opts.fx_wide -or $g.pixel -ne [bool]$opts.fx_pixel -or $g.native_hdr -ne [bool]$opts.hdr -or $s.hdr -ne [bool]$opts.hdr){throw "Wrong Frayxel settings"}
+            if($g.api -ne $api -or $g.factor -ne $opts.factor -or $g.wide -ne [bool]$opts.fx_wide -or $g.pixel -ne [bool]$opts.fx_pixel -or $g.native_hdr -ne [bool]$opts.hdr -or $g.adaptive -ne [bool]$opts.adaptive -or $s.hdr -ne [bool]$opts.hdr){throw "Wrong Frayxel settings"}
         }
         if($opts.anchor -and $g.anchor -ne $opts.anchor){throw 'Anchor mode mismatch'}
         if($label -eq 'budget' -and !$g.warmup_pair_ms){throw 'Missing warm-up timing'}
@@ -93,11 +93,15 @@ try {
                 Test-Stream $BuildFolder $label @{fg_engine='frayxel';fx_dx11=[bool]$FxDx11;fx_performance=$performance;factor=$factor}
             }
         }
+        Write-Host 'Testing Frayxel Adaptive 100 FPS'
+        Test-Stream $BuildFolder 'Frayxel Standard' @{fg_engine='frayxel';fx_dx11=[bool]$FxDx11;adaptive=$true;target=100;factor=6}
+        Test-Stream $BuildFolder 'Frayxel Performance' @{fg_engine='frayxel';fx_dx11=[bool]$FxDx11;fx_performance=$true;adaptive=$true;target=120;factor=6}
         if(!$SkipHdr -and $Backend -eq 'dx12'){
-            Write-Host 'Testing Frayxel HDR scRGB 2x/5x/6x'
+            Write-Host 'Testing Frayxel HDR scRGB 2x/5x/6x/Adaptive'
             Test-Stream $BuildFolder 'Frayxel Standard' @{fg_engine='frayxel';fx_dx11=[bool]$FxDx11;hdr=$true;factor=2}
             Test-Stream $BuildFolder 'Frayxel Performance' @{fg_engine='frayxel';fx_dx11=[bool]$FxDx11;fx_performance=$true;hdr=$true;factor=5}
             Test-Stream $BuildFolder 'Frayxel Standard' @{fg_engine='frayxel';fx_dx11=[bool]$FxDx11;hdr=$true;factor=6}
+            Test-Stream $BuildFolder 'Frayxel Standard' @{fg_engine='frayxel';fx_dx11=[bool]$FxDx11;hdr=$true;adaptive=$true;target=120;factor=6}
         }
         return
     }

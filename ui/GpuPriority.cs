@@ -34,7 +34,6 @@ internal static class GpuScheduling
     public const int Idle = 0;
     public const int Normal = 2;
     public const int High = 4;
-    // D3DKMT_SCHEDULINGPRIORITYCLASS_REALTIME: HIGH (4) does not reliably preempt a GPU-saturated game.
     public const int Realtime = 5;
     public const string Switch = "--boost-renderer";
     private const int StatusPrivilegeNotHeld = unchecked((int)0xC0000061);
@@ -72,7 +71,7 @@ internal static class GpuScheduling
             if (args.Length is not (3 or 4) || args[0] != Switch ||
                 !int.TryParse(args[1], out var pid) ||
                 !long.TryParse(args[2], out var created)) return 1;
-            int priority = Realtime;
+            int priority = High;
             if (args.Length == 4 && (!int.TryParse(args[3], out priority) || priority is < Idle or > Realtime))
                 return 1;
             using var process = Process.GetProcessById(pid);
@@ -92,13 +91,32 @@ internal static class GpuScheduling
 public sealed partial class MainWindow
 {
     private int? originalGpuPriority;
+    private int appliedGpuPriority = GpuScheduling.High;
     private bool changingGpuPriority;
     private bool syncingGpuSwitch;
+
+    private int SelectedGpuPriority() => GpuPriorityLevel.SelectedIndex == 1 ? GpuScheduling.Realtime : GpuScheduling.High;
+
+    private string GpuPriorityName(int level) => level switch
+    {
+        0 => T("gpuPriorityIdle"),
+        1 => T("gpuPriorityBelowNormal"),
+        2 => T("gpuPriorityNormal"),
+        3 => T("gpuPriorityAboveNormal"),
+        4 => T("gpuPriorityHigh"),
+        5 => T("gpuPriorityRealtime"),
+        _ => level.ToString()
+    };
 
     private void SyncGpuSwitch()
     {
         syncingGpuSwitch = true;
-        try { GpuPriority.IsOn = originalGpuPriority.HasValue; }
+        try
+        {
+            GpuPriority.IsOn = originalGpuPriority.HasValue;
+            if (originalGpuPriority.HasValue)
+                GpuPriorityLevel.SelectedIndex = appliedGpuPriority == GpuScheduling.Realtime ? 1 : 0;
+        }
         finally { syncingGpuSwitch = false; }
     }
 
@@ -108,18 +126,7 @@ public sealed partial class MainWindow
         if (process == null || process.HasExited) return null;
         try
         {
-            int level = GpuScheduling.Read(process);
-            string name = level switch
-            {
-                0 => T("gpuPriorityIdle"),
-                1 => T("gpuPriorityBelowNormal"),
-                2 => T("gpuPriorityNormal"),
-                3 => T("gpuPriorityAboveNormal"),
-                4 => T("gpuPriorityHigh"),
-                5 => T("gpuPriorityRealtime"),
-                _ => level.ToString()
-            };
-            return T("gpuPriorityBadge", name);
+            return T("gpuPriorityBadge", GpuPriorityName(GpuScheduling.Read(process)));
         }
         catch { return null; }
     }
@@ -156,20 +163,22 @@ public sealed partial class MainWindow
         SyncGpuSwitch();
         if (changingGpuPriority || process == null || process.HasExited) return;
         changingGpuPriority = true;
-        GpuPriority.IsEnabled = false;
+        GpuPriority.IsEnabled = GpuPriorityLevel.IsEnabled = false;
         try
         {
             if (enable)
             {
+                int target = SelectedGpuPriority();
                 int previous = GpuScheduling.Read(process);
-                if (previous >= GpuScheduling.Realtime)
+                if (previous >= target)
                 {
-                    Status.Text = T("gpuAlreadyHigh");
+                    Status.Text = T("gpuAlreadyHigh", GpuPriorityName(target));
                     return;
                 }
-                if (!await SetGpuPriorityAsync(process, GpuScheduling.Realtime)) return;
+                if (!await SetGpuPriorityAsync(process, target)) return;
                 originalGpuPriority = previous;
-                if (!running) Status.Text = T("gpuPriorityEnabled");
+                appliedGpuPriority = target;
+                if (!running) Status.Text = T("gpuPriorityEnabled", GpuPriorityName(target));
             }
             else if (originalGpuPriority is int restore)
             {
@@ -177,6 +186,42 @@ public sealed partial class MainWindow
                 originalGpuPriority = null;
                 if (!running) Status.Text = T("gpuPriorityRestored");
             }
+            LogEngine($"GPU scheduling class: {GpuScheduling.Read(process)}");
+            refreshDiagnostics?.Invoke();
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            Status.Text = T("gpuPriorityCancelled");
+        }
+        catch (Exception ex)
+        {
+            LogEngine(ex.ToString());
+            if (!closed) Status.Text = T("gpuPriorityFailed", ex.Message);
+        }
+        finally
+        {
+            changingGpuPriority = false;
+            if (!closed)
+            {
+                SyncGpuSwitch();
+                UpdateButtons();
+            }
+        }
+    }
+
+    private async void GpuPriorityLevel_Changed(object sender, Microsoft.UI.Xaml.Controls.SelectionChangedEventArgs e)
+    {
+        if (applying || syncingGpuSwitch || !originalGpuPriority.HasValue) return;
+        var process = engine;
+        int target = SelectedGpuPriority();
+        if (changingGpuPriority || process == null || process.HasExited || target == appliedGpuPriority) return;
+        changingGpuPriority = true;
+        GpuPriority.IsEnabled = GpuPriorityLevel.IsEnabled = false;
+        try
+        {
+            if (!await SetGpuPriorityAsync(process, target)) return;
+            appliedGpuPriority = target;
+            if (!running) Status.Text = T("gpuPriorityEnabled", GpuPriorityName(target));
             LogEngine($"GPU scheduling class: {GpuScheduling.Read(process)}");
             refreshDiagnostics?.Invoke();
         }

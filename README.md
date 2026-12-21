@@ -45,9 +45,9 @@ Start with **Balanced** in the **All settings** tab. Switch presets to try a dif
 | Preset | When to use it | What changes |
 | --- | --- | --- |
 | Balanced | First run or everyday play | FG2 with 480p motion estimation, fixed 2× generation, performance mode and edge-adaptive sharpening |
-| Competitive | Fast camera movement where input response matters | FG2 with 360p motion estimation, fixed 2× generation, responsive scheduling and a one-frame presentation queue. VSync is off, so tearing is possible. |
+| Competitive | Fast camera movement where input response matters | Frayxel Standard with fixed 2× generation, responsive scheduling, a one-frame presentation queue and linear scaling. VSync is off, so tearing is possible. |
 | Casual | Slower games where image detail matters more than latency | FG2 uses automatic motion resolution. Adaptive generation targets 120 FPS with FSR 1 upscaling and performance mode off. |
-| Video | Watching a movie or stream | FG2 with automatic motion resolution, fixed 2× generation and Lanczos scaling. A 24 FPS source targets 48 FPS. |
+| Video | Watching a movie or stream | RIFE v4.22-lite with adaptive generation targeting 60 FPS (duplicate-frame skipping and scene-cut protection) and Lanczos scaling. |
 
 ## Advanced frame generation
 
@@ -77,7 +77,7 @@ FluxScale by [kldhsh123](https://github.com/kldhsh123) is distributed under [GPL
 
 The **FluxScale (FSFG) model weights** are hosted in [FluxScale-Models](https://github.com/kldhsh123/FluxScale-Models) and licensed separately under [Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)](https://creativecommons.org/licenses/by-nc/4.0/). Commercial use requires separate permission.
 
-Thanks to [shiquc](https://github.com/shiquc) for [Frayxel Frame Generation](https://github.com/shiquc/Frayxel-Frame-Generation). The bundled DirectX 11, DirectX 12 and Vulkan SDKs and the AI motion fusion model use [MPL 2.0](vendor/frayxel/LICENSE-Frayxel.txt). See the [Frayxel notice](vendor/frayxel/NOTICE-Frayxel.txt) for corresponding source code and model links.
+Thanks to [shiquc](https://github.com/shiquc) for [Frayxel Frame Generation](https://github.com/shiquc/Frayxel-Frame-Generation). The bundled DirectX 11, DirectX 12 and Vulkan SDKs and the AI motion fusion model use the [MIT License](vendor/frayxel/LICENSE-Frayxel.txt). See the [Frayxel notice](vendor/frayxel/NOTICE-Frayxel.txt) for corresponding source code and model links.
 
 Thanks to Megvii Research / [hzwer](https://github.com/hzwer) for [Practical-RIFE](https://github.com/hzwer/Practical-RIFE). The bundled RIFE v4.22-lite and v4.26 video interpolation weights are distributed under the [MIT License](models/rife-v4.22-lite/LICENSE-RIFE.txt).
 

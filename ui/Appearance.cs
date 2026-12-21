@@ -16,7 +16,7 @@ public sealed partial class MainWindow
         ("FlyHigh Engine · Apache 2.0", "LICENSE"),
         ("FlyHighFG · CC BY-NC 4.0", "models/WEIGHTS_LICENSE.md"),
         ("Frayxel · NOTICE", "NOTICE-Frayxel.txt"),
-        ("Frayxel · MPL 2.0", "LICENSE-Frayxel.txt"),
+        ("Frayxel · MIT", "LICENSE-Frayxel.txt"),
         ("Practical-RIFE · MIT", "models/rife-v4.22-lite/LICENSE-RIFE.txt"),
         ("AMD FSR 1 / NVIDIA NIS · MIT", "LICENSE-Scaling.txt"),
         ("DirectX Shader Compiler", "LICENSE-dxcompiler.txt"),

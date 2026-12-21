@@ -170,6 +170,7 @@ dependencies = [
  "anyhow",
  "ash",
  "flyhigh-engine",
+ "pollster",
  "raw-window-handle",
  "serde_json",
  "wgpu",
@@ -178,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "flyhigh-engine"
-version = "0.25.0"
+version = "0.25.1"
 dependencies = [
  "anyhow",
  "ash",
@@ -195,7 +196,7 @@ dependencies = [
 
 [[package]]
 name = "flyhigh-options"
-version = "0.25.0"
+version = "0.25.1"
 dependencies = [
  "proc-macro2",
  "quote",

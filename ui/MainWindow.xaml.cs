@@ -288,7 +288,7 @@ public sealed partial class MainWindow : Window
         FxBackend.SelectedIndex = Math.Clamp(s.FxBackend,0,2);
         FxWide.IsChecked=s.FxWide;
         FxPixel.IsChecked=s.FxPixel;
-        FxMode.SelectedIndex = Math.Clamp(s.FxMode,0,4);
+        FxMode.SelectedIndex = Math.Clamp(s.FxMode,0,5);
         FrameModel.SelectedIndex = Math.Clamp(s.FrameModel,0,2);
         MotionSize.SelectedIndex = Math.Clamp(s.MotionSize,0,9);
         BlendMode.SelectedIndex = Math.Clamp(s.BlendMode,0,2);
@@ -405,7 +405,7 @@ public sealed partial class MainWindow : Window
         engine = null;
         originalGpuPriority = null;
         SyncGpuSwitch();
-        GpuPriority.IsEnabled = false;
+        GpuPriority.IsEnabled = GpuPriorityLevel.IsEnabled = false;
         if (p == null) return;
         try
         {
@@ -427,7 +427,7 @@ public sealed partial class MainWindow : Window
         AutoGrabStart.IsEnabled=Refresh.IsEnabled=Targets.IsEnabled=GameOptions.IsEnabled=!busy && !running && !editing;
         AutoStart.IsEnabled=!busy && !running && !editing && Profiles.SelectedIndex>0 && (gameName!=null || processName.Length>0);
         Action.IsEnabled = !busy && !editing && (running || Targets.SelectedItem != null);
-        GpuPriority.IsEnabled = !busy && !editing && !changingGpuPriority && engine is { HasExited: false };
+        GpuPriority.IsEnabled = GpuPriorityLevel.IsEnabled = !busy && !editing && !changingGpuPriority && engine is { HasExited: false };
         PauseButton.IsEnabled = running && !busy;
         UpdateCropSummary();
         if(countdownCancel!=null){Action.IsEnabled=true;Action.Content=T("cancel");return;}
@@ -565,9 +565,10 @@ public sealed partial class MainWindow : Window
         bool rife = cfg.Generate && cfg.FrameEngine==4;
         bool ai = fx && cfg.FxVersion==2;
         bool dx11 = fx && (ai || cfg.FxBackend==1);
+        bool fxAdaptive = fx && !ai && cfg.FxMode == 5;
         bool fxHdr = fx && cfg.Hdr && !cfg.Dxgi && !ai && cfg.FxBackend != 2;
         if (fx) cfg = cfg with { Backend=!ai && cfg.FxBackend==2 ? 1 : 0, Hdr=fxHdr, Warp=false, Autotune=false, Smart=false,
-            Mode=0, FollowRefresh=false };
+            Mode=fxAdaptive ? 1 : 0, FollowRefresh=fxAdaptive && cfg.FollowRefresh };
         if (rife) cfg = cfg with { Hdr=false, Warp=false, Autotune=false, Smart=false, Mode=cfg.Mode==4 ? 1 : cfg.Mode };
         if (!cfg.SuperResolutionEnabled) cfg = cfg with { Filter=1, Sharp=false, Nearest=false, Strength=0 };
         if(command=="start" && cfg.Countdown>0 && !await WaitToStart(cfg.Countdown))
@@ -579,10 +580,10 @@ public sealed partial class MainWindow : Window
             id, command, preview = new[]{T("previewTitle"),T("input"),T("output")}, hwnd = target?.GetProperty("hwnd").GetString(), pid = target?.GetProperty("pid").GetInt32(),
             hdr=cfg.Hdr && !cfg.Dxgi && cfg.Backend != 1,dxgi=cfg.Dxgi,screen=cfg.Screen,osd=cfg.Osd,osd_rows=cfg.Rows,static_hud=cfg.StaticHud,corner=cfg.Corner,color=cfg.Color,font=cfg.Font,opacity=cfg.Alpha,
             strength=cfg.Strength/100.0,filter=cfg.Filter,warp_strength=cfg.WarpStrength/100.0,
-            responsive = cfg.Responsive, nearest = cfg.Nearest, factor = fx ? (ai ? 2 : Math.Clamp(cfg.FxMode, 0, 4) + 2) : cfg.Mode switch { 2 => 3, 3 => 4, _ => 2 },
+            responsive = cfg.Responsive, nearest = cfg.Nearest, factor = fx ? (ai ? 2 : fxAdaptive ? 6 : Math.Clamp(cfg.FxMode, 0, 4) + 2) : cfg.Mode switch { 2 => 3, 3 => 4, _ => 2 },
             warp = cfg.Warp, fov = cfg.Fov, pacer = cfg.Mode == 4, fg = cfg.Generate, sharp = cfg.Sharp, full = cfg.Full, adaptive = cfg.Mode == 1,
             fg_engine = fx ? "frayxel" : rife ? "rife" : flux ? "fluxscale" : "flyhigh", fx_performance = fx && (cfg.FrameEngine==2 || cfg.FxVersion==1),
-            fx_dx11=dx11, fx_ai=ai, fx_wide=fx && !ai && cfg.FxWide, fx_pixel=dx11 && !ai && !fxHdr && cfg.FxPixel,
+            fx_dx11=dx11, fx_ai=ai, fx_wide=fx && !ai && cfg.FxWide, fx_pixel=dx11 && !ai && !fxHdr && !fxAdaptive && cfg.FxPixel,
             model = rife ? RifeModels[cfg.RifeModel] : flux ? FluxModels[cfg.FluxModel] : new[]{"flyhighfg","flyhighfg2","flyhighfg2s"}[cfg.FrameModel],
             @internal = new[]{0,2,360,480,600,800,1,288,240,192}[cfg.MotionSize],
             blend = new[]{"fh_v1","soft","decisive"}[cfg.BlendMode],
@@ -611,6 +612,7 @@ public sealed partial class MainWindow : Window
         if (command == "start")
         {
             samples.Clear();lastSample=-1;loggedFrame=-1;
+            liveData=""; metrics=""; sessionInfo=""; resolutionInfo="";
             LogNotice.Text = "";
             var options = System.Text.Json.Nodes.JsonNode.Parse(request)!.AsObject();
             foreach (var key in new[] { "hwnd", "pid", "preview", "tune_cache" }) options.Remove(key);
@@ -708,10 +710,15 @@ public sealed partial class MainWindow : Window
             resolutionInfo = T("resolutionInfo", w, h, MathF.Round(w*k, MidpointRounding.AwayFromZero),
                 MathF.Round(h*k, MidpointRounding.AwayFromZero), k);
         }
-        else resolutionInfo = T("resolutionHint");
-        if(state!="running") { liveData=""; metrics=""; sessionInfo=""; resolutionInfo=""; }
+        else if (state == "starting")
+        {
+            liveData = ""; metrics = ""; sessionInfo = ""; resolutionInfo = "";
+        }
+        else if (sessionInfo.Length == 0)
+        {
+            resolutionInfo = T("resolutionHint");
+        }
         if(!running){loadCounter?.Dispose();loadCounter=null;}
-        if (state == "error") metrics = "";
         if (state == "running")
         {
             string M(string key) => data.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number
@@ -731,7 +738,8 @@ public sealed partial class MainWindow : Window
             if(data.TryGetProperty("generation",out var g) && g.ValueKind==JsonValueKind.Object)
             {
                 if(g.TryGetProperty("engine",out var fgEngine) && fgEngine.GetString()=="frayxel")
-                    resolutionInfo += " · "+g.GetProperty("model")+" · "+g.GetProperty("api").GetString()?.ToUpperInvariant()+" ×"+g.GetProperty("factor");
+                    resolutionInfo += " · "+g.GetProperty("model")+" · "+g.GetProperty("api").GetString()?.ToUpperInvariant()
+                        +(g.TryGetProperty("adaptive",out var fxAd)&&fxAd.ValueKind==JsonValueKind.True ? " · "+T("fxAdaptive") : " ×"+g.GetProperty("factor"));
                 else
                     resolutionInfo += " · "+T("motionStats",g.GetProperty("model"),g.GetProperty("width"),g.GetProperty("height"));
                 if(g.TryGetProperty("memory_mib",out var mib))

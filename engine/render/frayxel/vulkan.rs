@@ -54,13 +54,17 @@ struct Slot {
     fence: vk::Fence,
     busy: bool,
 }
+type RecordPhasesVk =
+    unsafe extern "C" fn(Ptr, *const Input, *const abi::Phases, *mut Output) -> i32;
 pub(super) struct StreamVk {
     api: Api,
+    record_phases: Option<RecordPhasesVk>,
     stream: Ptr,
     device: ash::Device,
     queue: vk::Queue,
     pool: vk::CommandPool,
     slots: Vec<Slot>,
+    all_outputs: Vec<vk::Image>,
     frame: Input,
     _lib: abi::Library,
 }
@@ -70,6 +74,7 @@ impl StreamVk {
         input: &wgpu::Texture,
         outputs: &[wgpu::Texture],
         hdr: bool,
+        adaptive: bool,
         o: Options,
     ) -> Result<Self> {
         let (lib, addr) = abi::load("frayxel_vk.dll", s!("fxGetRealtimeApiVulkan"))
@@ -119,6 +124,15 @@ impl StreamVk {
             if hdr {
                 ensure!(caps.flags & abi::CAP_SCRGB != 0, "engine.hdrUnsupported");
             }
+            let record_phases: Option<RecordPhasesVk> = if caps.flags & abi::CAP_PHASES != 0 {
+                lib.symbol(s!("fxRecordPhasesVulkan"))
+                    .map(|addr| std::mem::transmute(addr))
+            } else {
+                None
+            };
+            if adaptive {
+                ensure!(record_phases.is_some(), "engine.frayxelMode");
+            }
             let config = Config {
                 size: size_of::<Config>() as u32,
                 variant: o.performance as u32,
@@ -131,6 +145,10 @@ impl StreamVk {
             let image = |t: &wgpu::Texture| -> Result<_> {
                 Ok(t.as_hal::<Vulkan>().context("engine.dx")?.raw_handle())
             };
+            let all_outputs = outputs
+                .iter()
+                .map(image)
+                .collect::<Result<Vec<_>>>()?;
             let mut frame = Input {
                 size: size_of::<Input>() as u32,
                 width: input.width(),
@@ -145,8 +163,8 @@ impl StreamVk {
                 mask: (1 << outputs.len()) - 1,
                 ..Default::default()
             };
-            for (dst, t) in frame.outputs.iter_mut().zip(outputs) {
-                *dst = image(t)?;
+            for (dst, &img) in frame.outputs.iter_mut().zip(&all_outputs) {
+                *dst = img;
             }
             let mut stream = std::ptr::null_mut();
             abi::check(
@@ -156,11 +174,13 @@ impl StreamVk {
             ensure!(!stream.is_null(), "Frayxel Vulkan stream");
             let mut this = Self {
                 api,
+                record_phases,
                 stream,
                 device,
                 queue,
                 pool: vk::CommandPool::null(),
                 slots: Vec::new(),
+                all_outputs,
                 frame,
                 _lib: lib,
             };
@@ -223,15 +243,31 @@ impl StreamVk {
         }
         Ok(())
     }
-    pub fn record(&mut self, pts: f64, reset: bool, ms: &mut [f64; 2]) -> Result<u32> {
+    fn submit_frame(
+        &mut self,
+        pts: f64,
+        reset: bool,
+        phases: Option<&[f32]>,
+        ms: &mut [f64; 2],
+    ) -> Result<u32> {
         let i = (self.frame.serial % 3) as usize;
         self.retire(i, ms)?;
         let slot = &mut self.slots[i];
         let cmd = slot.cmd;
+        let count = phases.map_or(self.all_outputs.len(), |t| {
+            t.len().min(self.all_outputs.len()).min(abi::MAX_OUTPUTS)
+        });
+        let expected_mask = if count == 0 { 0 } else { (1u32 << count) - 1 };
         let f = &mut self.frame;
         f.slot = i as u32;
         f.commands = cmd;
         f.reset = reset as u32;
+        f.factor = if phases.is_some() { 0 } else { count as u32 + 1 };
+        f.mask = if phases.is_some() { 0 } else { expected_mask };
+        f.outputs = [vk::Image::null(); abi::MAX_OUTPUTS];
+        for (dst, &img) in f.outputs.iter_mut().zip(&self.all_outputs[..count]) {
+            *dst = img;
+        }
         f.timestamp = (pts * 1e6) as u64;
         f.serial += 1;
         let mut out = Output {
@@ -264,7 +300,13 @@ impl StreamVk {
                 );
             };
             barrier();
-            let status = self.api.record.unwrap()(self.stream, f, &mut out);
+            let status = if let Some(times) = phases {
+                let p = abi::Phases::from_slice(&times[..count]);
+                let func = self.record_phases.context("engine.frayxelMode")?;
+                func(self.stream, f, &p, &mut out)
+            } else {
+                self.api.record.unwrap()(self.stream, f, &mut out)
+            };
             if !(0..=2).contains(&status) {
                 abi::check(status, self.api.error)?;
             }
@@ -285,7 +327,19 @@ impl StreamVk {
                 self.api.error,
             )?;
         }
-        Ok(out.mask & f.mask)
+        Ok(out.mask & expected_mask)
+    }
+    pub fn record(&mut self, pts: f64, reset: bool, ms: &mut [f64; 2]) -> Result<u32> {
+        self.submit_frame(pts, reset, None, ms)
+    }
+    pub fn record_phases(
+        &mut self,
+        pts: f64,
+        reset: bool,
+        times: &[f32],
+        ms: &mut [f64; 2],
+    ) -> Result<u32> {
+        self.submit_frame(pts, reset, Some(times), ms)
     }
     pub fn bytes(&self) -> u64 {
         self.api.bytes.map_or(0, |get| unsafe { get(self.stream) })
@@ -304,4 +358,212 @@ impl Drop for StreamVk {
             self.device.destroy_command_pool(self.pool, None);
         }
     }
+}
+
+const VK_INTEROP_EXTENSIONS: [&std::ffi::CStr; 2] = [
+    ash::khr::external_memory_win32::NAME,
+    ash::khr::external_semaphore_win32::NAME,
+];
+
+fn adapter_identity(adapter: &wgpu::Adapter) -> (Option<u64>, Option<[u8; 16]>) {
+    let Some(hal) = (unsafe { adapter.as_hal::<Vulkan>() }) else {
+        return (None, None);
+    };
+    let shared = hal.shared_instance();
+    let device_version = hal.physical_device_capabilities().properties().api_version;
+    if shared.instance_api_version() < vk::API_VERSION_1_1 || device_version < vk::API_VERSION_1_1 {
+        return (None, None);
+    }
+    let mut id = vk::PhysicalDeviceIDProperties::default();
+    let mut props = vk::PhysicalDeviceProperties2::default().push_next(&mut id);
+    unsafe {
+        shared
+            .raw_instance()
+            .get_physical_device_properties2(hal.raw_physical_device(), &mut props);
+    }
+    (
+        (id.device_luid_valid == vk::TRUE).then(|| u64::from_le_bytes(id.device_luid)),
+        Some(id.device_uuid),
+    )
+}
+
+fn hex_bytes<const N: usize>(s: &str) -> Option<[u8; N]> {
+    if s.len() != 2 * N {
+        return None;
+    }
+    let mut out = [0u8; N];
+    for (i, b) in out.iter_mut().enumerate() {
+        *b = u8::from_str_radix(s.get(2 * i..2 * i + 2)?, 16).ok()?;
+    }
+    Some(out)
+}
+
+fn preference(kind: wgpu::DeviceType, low_power: bool) -> u8 {
+    match (kind, low_power) {
+        (wgpu::DeviceType::IntegratedGpu, true) => 0,
+        (wgpu::DeviceType::DiscreteGpu, false) => 0,
+        (wgpu::DeviceType::DiscreteGpu, true) => 1,
+        (wgpu::DeviceType::IntegratedGpu, false) => 1,
+        (wgpu::DeviceType::VirtualGpu, _) => 2,
+        (wgpu::DeviceType::Cpu, _) => 3,
+        (wgpu::DeviceType::Other, _) => 4,
+    }
+}
+
+unsafe fn open_compute_device(
+    adapter: &wgpu::Adapter,
+    opts: &EngineOptions,
+) -> Result<(wgpu::Device, wgpu::Queue)> {
+    let f = adapter.features();
+    let alim = adapter.limits();
+    let mut feats = wgpu::Features::empty();
+    for flag in [
+        wgpu::Features::SHADER_F16,
+        wgpu::Features::TIMESTAMP_QUERY,
+        wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS,
+        wgpu::Features::BGRA8UNORM_STORAGE,
+        wgpu::Features::VULKAN_EXTERNAL_MEMORY_WIN32,
+        wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES,
+    ] {
+        if f.contains(flag) {
+            feats |= flag;
+        }
+    }
+    let desc = wgpu::DeviceDescriptor {
+        label: Some("frayxel-vk"),
+        required_features: feats,
+        required_limits: wgpu::Limits {
+            max_compute_workgroup_storage_size: alim
+                .max_compute_workgroup_storage_size
+                .clamp(16384, 32768),
+            max_texture_dimension_2d: alim.max_texture_dimension_2d,
+            max_storage_buffer_binding_size: alim.max_storage_buffer_binding_size,
+            max_buffer_size: alim.max_buffer_size,
+            ..wgpu::Limits::default()
+        },
+        memory_hints: if opts.compact_memory {
+            wgpu::MemoryHints::Manual {
+                suballocated_device_memory_block_size: 4 << 20..4 << 20,
+            }
+        } else {
+            wgpu::MemoryHints::Performance
+        },
+        experimental_features: unsafe { wgpu::ExperimentalFeatures::enabled() },
+        trace: wgpu::Trace::Off,
+    };
+    unsafe {
+        let hal = adapter.as_hal::<Vulkan>().context("Expected Vulkan")?;
+        ensure!(
+            hal.get_physical_device_features()
+                .get_core()
+                .shader_storage_image_write_without_format
+                != 0,
+            "Vulkan shaderStorageImageWriteWithoutFormat unavailable"
+        );
+        let mut extensions = hal.required_device_extensions(desc.required_features);
+        if VK_INTEROP_EXTENSIONS
+            .iter()
+            .all(|e| hal.physical_device_capabilities().supports_extension(e))
+        {
+            for e in VK_INTEROP_EXTENSIONS {
+                if !extensions.contains(&e) {
+                    extensions.push(e);
+                }
+            }
+        }
+        let names = extensions.iter().map(|e| e.as_ptr()).collect::<Vec<_>>();
+        let mut features = hal.physical_device_features(&extensions, desc.required_features);
+        let core = features
+            .get_core()
+            .shader_storage_image_write_without_format(true);
+        let queues = [vk::DeviceQueueCreateInfo::default()
+            .queue_family_index(0)
+            .queue_priorities(&[1.0])];
+        let info = features
+            .add_to_device_create(
+                vk::DeviceCreateInfo::default()
+                    .queue_create_infos(&queues)
+                    .enabled_extension_names(&names),
+            )
+            .enabled_features(&core);
+        let raw = hal
+            .shared_instance()
+            .raw_instance()
+            .create_device(hal.raw_physical_device(), &info, None)?;
+        let open = hal.device_from_raw(
+            raw,
+            None,
+            &extensions,
+            desc.required_features,
+            &desc.required_limits,
+            &desc.memory_hints,
+            0,
+            0,
+        )?;
+        drop(hal);
+        Ok(adapter.create_device_from_hal(open, &desc)?)
+    }
+}
+
+/// Opens a Vulkan `Engine` with `shaderStorageImageWriteWithoutFormat` enabled
+/// for Frayxel Vulkan compute passes without patching FlyHigh Engine.
+pub(super) fn open_engine(opts: &EngineOptions) -> Result<Engine> {
+    let mut inst_desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+    inst_desc.backends = wgpu::Backends::VULKAN;
+    let instance = wgpu::Instance::new(inst_desc);
+    let list = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN));
+    ensure!(!list.is_empty(), "No Vulkan adapter available");
+    let sel = opts.adapter.as_deref();
+    let low_power = sel == Some("low-power");
+    let mut candidates: Vec<wgpu::Adapter> = match sel {
+        None | Some("") | Some("high-performance") | Some("low-power") => list,
+        Some(sel) => {
+            let lower = sel.to_lowercase();
+            let ids = sel.split_once(':').and_then(|(v, d)| {
+                Some((
+                    u32::from_str_radix(v, 16).ok()?,
+                    u32::from_str_radix(d, 16).ok()?,
+                ))
+            });
+            if let Some(l) = lower.strip_prefix("luid:") {
+                let luid = u64::from_str_radix(l, 16)
+                    .map_err(|_| anyhow::anyhow!("adapter '{sel}': invalid luid"))?;
+                list.into_iter()
+                    .filter(|a| adapter_identity(a).0 == Some(luid))
+                    .collect()
+            } else if let Some(u) = lower.strip_prefix("uuid:") {
+                let uuid = hex_bytes::<16>(u)
+                    .ok_or_else(|| anyhow::anyhow!("adapter '{sel}': invalid uuid"))?;
+                list.into_iter()
+                    .filter(|a| adapter_identity(a).1 == Some(uuid))
+                    .collect()
+            } else if let Some(n) = sel.strip_prefix('#').and_then(|n| n.parse::<usize>().ok()) {
+                list.into_iter().nth(n).into_iter().collect()
+            } else if let Some((v, d)) = ids {
+                list.into_iter()
+                    .filter(|a| {
+                        let info = a.get_info();
+                        info.vendor == v && info.device == d
+                    })
+                    .collect()
+            } else {
+                list.into_iter()
+                    .filter(|a| a.get_info().name.to_lowercase().contains(&lower))
+                    .collect()
+            }
+        }
+    };
+    ensure!(!candidates.is_empty(), "No Vulkan adapter matches selector");
+    candidates.sort_by_key(|a| preference(a.get_info().device_type, low_power));
+    let mut errors = Vec::new();
+    for adapter in candidates {
+        let name = adapter.get_info().name;
+        match unsafe { open_compute_device(&adapter, opts) } {
+            Ok((device, queue)) => {
+                return Engine::with_device(instance, adapter, device, queue, opts);
+            }
+            Err(e) => errors.push(format!("{name}: {e:#}")),
+        }
+    }
+    anyhow::bail!("No Vulkan adapter opened: {}", errors.join("; "))
 }

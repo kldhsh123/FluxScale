@@ -3,9 +3,9 @@
 use crate::gpu::memory::Buffer;
 use crate::model::graph::count_uses;
 use crate::{
-    build, cand_list, cand_name, wino_list, Blob, BuildCtx, ConvArgs, Gpu, OpOutput, Tensor, TiledOpts, TuneTable,
-    CAND_DIRECT, CAND_DIRECT2, CAND_DIRECT64, CAND_TC, CAND_TILED, CAND_TILED16, CAND_TILED8, CAND_TILED88,
-    CAND_TILED8P, CAND_TILEDM32, CAND_TILEDN8, CAND_WINO, CAND_WINO64,
+    build, cand_list, cand_name, patch_list, wino_list, Blob, BuildCtx, ConvArgs, Gpu, OpOutput, Tensor, TiledOpts,
+    TuneTable, CAND_DIRECT, CAND_DIRECT2, CAND_DIRECT64, CAND_PATCH, CAND_TC, CAND_TILED, CAND_TILED16, CAND_TILED8,
+    CAND_TILED88, CAND_TILED8P, CAND_TILEDM32, CAND_TILEDN8, CAND_WINO, CAND_WINO64,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -73,6 +73,7 @@ impl<'a> BuildCtx<'a> {
             CAND_TILED88 => (2, 32),
             CAND_TILEDM32 => (3, 32),
             CAND_TILED8P => (4, 32),
+            CAND_PATCH => (5, 32),
             _ => (0, 32),
         };
         let args = ConvArgs { x, weights: &bb, bias, slope, cin, cout, kp, np, cinp: 0, stride };
@@ -107,7 +108,14 @@ impl<'a> BuildCtx<'a> {
                 zero,
             });
         }
-        let cand = if let Some(&c) = self.tune.get(&key) {
+        let (hout, wout) = ((x.h + 2 - 3) / stride + 1, (x.w + 2 - 3) / stride + 1);
+        let cands: Vec<u8> = cand_list(g.coop, cout, hout, wout, direct_ok)
+            .into_iter()
+            .chain(wino_list(stride))
+            .chain(patch_list(stride))
+            .collect();
+        // a host's table or a damaged cache file can name a kernel this device lacks or its switches leave out
+        let cand = if let Some(&c) = self.tune.get(&key).filter(|c| cands.contains(c)) {
             c
         } else {
             // the autotuner needs blocking GPU timing: native only (the browser pre-tunes via async `autotune`)
@@ -123,12 +131,11 @@ impl<'a> BuildCtx<'a> {
             } else {
                 let mut best = (f64::INFINITY, if g.coop { CAND_TC } else { CAND_TILED });
                 let mut line = String::new();
-                let (hout, wout) = ((x.h + 2 - 3) / stride + 1, (x.w + 2 - 3) / stride + 1);
                 // the trials allocate outside the plan's arena and workspace: a trial's buffer handed on to a plan
                 // tensor stays live at its larger size, and a cold build would no longer allocate as a tuned one does
                 let arena = g.arena.borrow_mut().take();
                 let workspace = g.workspace.borrow_mut().take();
-                for cand in cand_list(g.coop, cout, hout, wout, direct_ok).into_iter().chain(wino_list(stride)) {
+                for &cand in &cands {
                     let (_, steps) = self.conv_cand(op, cand, res);
                     #[cfg(not(target_arch = "wasm32"))]
                     let ms = g.gpu_time_ms_n(&steps, 15);
@@ -138,8 +145,8 @@ impl<'a> BuildCtx<'a> {
                         f64::NAN
                     };
                     line += &format!(" {} {:.3}", cand_name(cand), ms);
-                    if ms < best.0 {
-                        best = (ms, cand);
+                    if ms * margin(cand) < best.0 {
+                        best = (ms * margin(cand), cand);
                     }
                 }
                 *g.arena.borrow_mut() = arena;
@@ -158,10 +165,26 @@ impl<'a> BuildCtx<'a> {
                 }
                 best.1
             };
-            self.tune.insert(key, c);
+            // a fixed choice kept in the cache would keep a later run with autotune from timing the shape
+            if !fixed {
+                self.tune.insert(key, c);
+            }
             c
         };
         self.conv_cand(op, cand, res)
+    }
+}
+
+/// How much faster than the others the patch kernel must time to be taken: its time counts this much more against
+/// theirs, before and after it in the list. Timed alone it beats them by a few percent on shapes where it loses in the
+/// plan (FlyHighFG2s 24->24 at 240x132 against Winograd on an RTX 5070 Ti: 3% ahead alone, behind in the plan).
+const PATCH_MARGIN: f64 = 1.05;
+
+fn margin(cand: u8) -> f64 {
+    if cand & 15 == CAND_PATCH {
+        PATCH_MARGIN
+    } else {
+        1.0
     }
 }
 
@@ -242,7 +265,11 @@ pub async fn autotune(gpu: &Gpu, blob: &Blob, ops: &[Value], req: &TuneRequest) 
         let direct_ok = gpu.coop && s.stride == 1 && s.w % 16 == 0 && s.cout > 32;
         let (hout, wout) = ((s.h + 2 - 3) / s.stride + 1, (s.w + 2 - 3) / s.stride + 1);
         let mut best = (f64::INFINITY, if gpu.coop { CAND_TC } else { CAND_TILED });
-        for cand in cand_list(gpu.coop, s.cout, hout, wout, direct_ok).into_iter().chain(wino_list(s.stride)) {
+        let cands = cand_list(gpu.coop, s.cout, hout, wout, direct_ok)
+            .into_iter()
+            .chain(wino_list(s.stride))
+            .chain(patch_list(s.stride));
+        for cand in cands {
             let op = ConvOp {
                 x: &x,
                 weight: &s.w0,
@@ -255,8 +282,8 @@ pub async fn autotune(gpu: &Gpu, blob: &Blob, ops: &[Value], req: &TuneRequest) 
             };
             let (_, steps) = cx.conv_cand(&op, cand, None);
             let ms = gpu.gpu_time_ms_async(&steps, reps).await;
-            if ms < best.0 {
-                best = (ms, cand);
+            if ms * margin(cand) < best.0 {
+                best = (ms * margin(cand), cand);
             }
         }
         table.insert(key, best.1);

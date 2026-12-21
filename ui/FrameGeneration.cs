@@ -17,7 +17,7 @@ public sealed partial class MainWindow
         FxPixel.Content=T("fxPixel");
         FxAiHint.Text=T("fxAiHint");
         FxMode.Header = T("mode");
-        Choices(FxMode,"fixed2","fixed3","fixed4","fixed5","fixed6");
+        Choices(FxMode,"fixed2","fixed3","fixed4","fixed5","fixed6","fxAdaptive");
         FrayxelHint.Text = T("frayxelHint");
         FrameModel.Header = T("frameModel");
         Choices(FrameModel,"classicModel","fullModel","lightModel");
@@ -85,6 +85,7 @@ public sealed partial class MainWindow
         FrameEngine.IsEnabled = Generation.IsOn;
         bool ai = fx && FxVersion.SelectedIndex == 2;
         bool fxDx11 = fx && !ai && FxBackend.SelectedIndex == 1;
+        bool fxAdaptive = fx && !ai && FxMode.SelectedIndex == 5;
         bool fxHdrAllowed = fx && !ai && FxBackend.SelectedIndex != 2;
         FxSettings.Visibility = FrayxelHint.Visibility = fx ? Visibility.Visible : Visibility.Collapsed;
         FxBackendRow.Visibility = FxModeRow.Visibility = fx && !ai ? Visibility.Visible : Visibility.Collapsed;
@@ -94,14 +95,14 @@ public sealed partial class MainWindow
         FrameModelRow.Visibility = fx || fsfg || rife ? Visibility.Collapsed : Visibility.Visible;
         FluxModelRow.Visibility = fsfg ? Visibility.Visible : Visibility.Collapsed;
         RifeModelRow.Visibility = rife ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var row in new[]{ModeRow,TargetRow,FastRow,FollowRefreshRow})
-            row.Visibility = fx ? Visibility.Collapsed : Visibility.Visible;
+        ModeRow.Visibility = FastRow.Visibility = fx ? Visibility.Collapsed : Visibility.Visible;
+        TargetRow.Visibility = FollowRefreshRow.Visibility = !fx || fxAdaptive ? Visibility.Visible : Visibility.Collapsed;
         SmartRow.Visibility = fx || rife ? Visibility.Collapsed : Visibility.Visible;
         AdvancedFrames.Visibility = fx ? Visibility.Collapsed : Visibility.Visible;
         Warp.IsEnabled = WarpStrength.IsEnabled = Fov.IsEnabled = Autotune.IsEnabled = !fx && !rife;
         RenderBackend.IsEnabled = !fx;
         HdrOutput.IsEnabled = !rife && CaptureApi.SelectedIndex != 1 && (fx ? fxHdrAllowed : RenderBackend.SelectedIndex != 1);
-        FxPixel.IsEnabled = fxDx11 && !(HdrOutput.IsEnabled && HdrOutput.IsChecked == true);
+        FxPixel.IsEnabled = fxDx11 && !fxAdaptive && !(HdrOutput.IsEnabled && HdrOutput.IsChecked == true);
         RifeModel.IsEnabled = FluxModel.IsEnabled = FrameModel.IsEnabled = AdvancedFrames.IsEnabled = Generation.IsOn;
         Trajectory.IsEnabled = !fsfg && !rife && FrameModel.SelectedIndex is 1 or 2;
         RenderPath.IsEnabled = RepairMode.IsEnabled = BlendMode.IsEnabled = !fsfg && !rife;
@@ -117,7 +118,7 @@ public sealed partial class MainWindow
         LinearTime.IsEnabled = !rife && quick;
         Smart.IsEnabled=Generation.IsOn && !rife;
         MotionSize.IsEnabled=rife || Smart.IsChecked!=true;
-        FollowRefresh.IsEnabled=Mode.SelectedIndex is 1 or 4;
+        FollowRefresh.IsEnabled=fx ? fxAdaptive : Mode.SelectedIndex is 1 or 4;
         Target.IsEnabled=FollowRefresh.IsEnabled && FollowRefresh.IsChecked!=true;
         MiddleWarp.IsEnabled = !fx && !rife && Generation.IsOn && quick && Warp.IsChecked == true;
     }

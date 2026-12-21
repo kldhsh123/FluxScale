@@ -124,7 +124,7 @@
        </StackPanel>
        <TextBlock x:Name="FrayxelHint" TextWrapping="Wrap" Visibility="Collapsed" Style="{StaticResource CaptionTextBlockStyle}"/>
        <Grid x:Name="FxModeRow" Visibility="Collapsed" Background="Transparent" Loaded="HelpRowLoaded">
-        <ComboBox x:Name="FxMode" HorizontalAlignment="Stretch"/>
+        <ComboBox x:Name="FxMode" HorizontalAlignment="Stretch" SelectionChanged="RefreshGeneration"/>
        </Grid>
        <Grid x:Name="FluxModelRow" Visibility="Collapsed" Background="Transparent" Loaded="HelpRowLoaded">
         <ComboBox x:Name="FluxModel" HorizontalAlignment="Stretch"/>
@@ -460,6 +460,7 @@
    </StackPanel>
    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
    <TextBlock x:Name="GpuPriorityLabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+   <ComboBox x:Name="GpuPriorityLevel" MinWidth="92" VerticalAlignment="Center" IsEnabled="False" SelectionChanged="GpuPriorityLevel_Changed"/>
    <ToggleSwitch x:Name="GpuPriority" MinWidth="0" Padding="0" Margin="0,0,4,0" IsOn="False" IsEnabled="False" VerticalAlignment="Center" Toggled="GpuPriority_Toggled"/>
    <Button x:Name="TrayButton" Click="HideToTray"><FontIcon Glyph="&#xE896;"/></Button>
    <Button x:Name="PauseButton"  Click="Pause_Click" IsEnabled="False"/>

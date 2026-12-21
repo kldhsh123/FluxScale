@@ -6,7 +6,7 @@ use windows::{
         Direct3D12::*,
         Dxgi::Common::{DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT},
     },
-    core::Interface,
+    core::{Interface, s},
 };
 
 struct Slot {
@@ -16,6 +16,7 @@ struct Slot {
 }
 pub(super) struct DxStream {
     api: abi::Api,
+    record_phases: Option<abi::RecordPhases12>,
     stream: abi::Ptr,
     queue: ID3D12CommandQueue,
     fence: ID3D12Fence,
@@ -58,6 +59,7 @@ impl DxStream {
         outputs: &[wgpu::Texture],
         factor: u32,
         hdr: bool,
+        adaptive: bool,
         o: Options,
     ) -> Result<Self> {
         let gpu = engine.gpu();
@@ -89,6 +91,15 @@ impl DxStream {
         );
         if hdr {
             ensure!(caps.flags & abi::CAP_SCRGB != 0, "engine.hdrUnsupported");
+        }
+        let record_phases: Option<abi::RecordPhases12> = if caps.flags & abi::CAP_PHASES != 0 {
+            lib.symbol(s!("fxRecordPhasesD3D12"))
+                .map(|addr| unsafe { std::mem::transmute(addr) })
+        } else {
+            None
+        };
+        if adaptive {
+            ensure!(record_phases.is_some(), "engine.frayxelMode");
         }
         let config = abi::Config {
             size: size_of::<abi::Config>() as u32,
@@ -131,6 +142,7 @@ impl DxStream {
         ensure!(!stream.is_null(), "Frayxel stream missing");
         let this = Self {
             api,
+            record_phases,
             stream,
             queue,
             fence,
@@ -208,17 +220,26 @@ impl DxStream {
         Ok(())
     }
 
-    pub fn record(&mut self, pts: f64, reset: bool) -> Result<u32> {
+    fn submit_frame(
+        &mut self,
+        pts: f64,
+        reset: bool,
+        phases: Option<&[f32]>,
+    ) -> Result<u32> {
         let index = (self.serial % 3) as usize;
         self.retire(index)?;
         let slot = &self.slots[index];
         let cmd = &slot.cmd;
         let serial = self.serial + 1;
+        let count = phases.map_or(self.resources.len() - 1, |t| {
+            t.len().min(self.resources.len() - 1).min(abi::MAX_OUTPUTS)
+        });
+        let expected_mask = if count == 0 { 0 } else { (1u32 << count) - 1 };
         let mut frame = abi::Input {
             size: size_of::<abi::Input>() as u32,
             reset: reset as u32,
-            factor: (self.resources.len() - 1) as u32 + 1,
-            mask: (1 << (self.resources.len() - 1)) - 1,
+            factor: if phases.is_some() { 0 } else { count as u32 + 1 },
+            mask: if phases.is_some() { 0 } else { expected_mask },
             frame: serial,
             timestamp: (pts * 1e6) as u64,
             slot: index as u32,
@@ -226,7 +247,7 @@ impl DxStream {
             current: self.resources[0].as_raw(),
             ..Default::default()
         };
-        for (dst, r) in frame.outputs.iter_mut().zip(&self.resources[1..]) {
+        for (dst, r) in frame.outputs.iter_mut().zip(&self.resources[1..=count]) {
             *dst = r.as_raw();
         }
         let mut result = abi::Output {
@@ -238,7 +259,13 @@ impl DxStream {
             slot.alloc.Reset()?;
             cmd.Reset(&slot.alloc, None)?;
             self.barriers(cmd, false);
-            let status = self.api.record.unwrap()(self.stream, &frame, &mut result);
+            let status = if let Some(times) = phases {
+                let p = abi::Phases::from_slice(&times[..count]);
+                let f = self.record_phases.context("engine.frayxelMode")?;
+                f(self.stream, &frame, &p, &mut result)
+            } else {
+                self.api.record.unwrap()(self.stream, &frame, &mut result)
+            };
             if !(0..=2).contains(&status) {
                 self.api.check(status)?;
             }
@@ -260,7 +287,15 @@ impl DxStream {
                 serial,
             ))?;
         }
-        Ok(result.mask & frame.mask)
+        Ok(result.mask & expected_mask)
+    }
+
+    pub fn record(&mut self, pts: f64, reset: bool) -> Result<u32> {
+        self.submit_frame(pts, reset, None)
+    }
+
+    pub fn record_phases(&mut self, pts: f64, reset: bool, times: &[f32]) -> Result<u32> {
+        self.submit_frame(pts, reset, Some(times))
     }
     pub fn bytes(&self) -> u64 {
         self.api

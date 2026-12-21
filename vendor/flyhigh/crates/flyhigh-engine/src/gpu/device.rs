@@ -399,7 +399,7 @@ impl Gpu {
             trace: wgpu::Trace::Off,
         };
         #[cfg(all(any(windows, target_os = "linux"), not(target_arch = "wasm32")))]
-        let opened = crate::vulkan_interop::open_device(adapter, &desc, opts.vulkan_unformatted_writes);
+        let opened = crate::vulkan_interop::open_device(adapter, &desc);
         #[cfg(not(all(any(windows, target_os = "linux"), not(target_arch = "wasm32"))))]
         let opened: Option<Result<(wgpu::Device, wgpu::Queue)>> = None;
         let (device, queue) = match opened {
