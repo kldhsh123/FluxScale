@@ -201,7 +201,7 @@ try{
     $file=Join-Path $env:LOCALAPPDATA "FluxScale\Test-$($p.Id)\game-$($hostProc.ToLowerInvariant()).json"
     if(!(Test-Path $file)){throw "profile missing"}
     $cfg=Get-Content -Raw $file|ConvertFrom-Json
-    if($cfg.ToggleEnabled -or $cfg.PauseEnabled -or $cfg.Latency -ne 1 -or $cfg.ToggleKey -ne 'F8' -or $cfg.PauseKey -ne 'F9'){throw "unexpected defaults"}
+    if($cfg.ToggleEnabled -or $cfg.PauseEnabled -or $cfg.AutoGrabEnabled -or $cfg.Latency -ne 1 -or $cfg.ToggleKey -ne 'F8' -or $cfg.PauseKey -ne 'F9' -or $cfg.AutoGrabKey -ne 'F11'){throw "unexpected defaults"}
     function Profile-Command($id){
         for($w=0;$w -lt 40;$w++){
             $menu=Find-Control Manage

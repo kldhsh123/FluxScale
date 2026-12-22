@@ -29,10 +29,10 @@ This document records the upstream repositories, last merged versions, commit ha
 
 - **SDK version**: `0.7.5` (D3D11 / D3D12 / Vulkan Win64 SDKs + AI `motion.json`)
 - **Last synced commit**: `40be0bc8d3a07b5ec9baa494b97ce639125f2532` (2026-12-21, relicensed from MPL 2.0 to MIT; the v0.7.5 DLL binaries were built at `f64ddcf2c3aea10bc0d9db290cdfe72a75bc5641` with identical SHA-256 checksums).
-- **No local binary modifications**. When upgrading the SDK, update the DLL SHA-256 checksums in `build.ps1`, `build-stability.ps1`, `build46.ps1`, and `build4x.ps1`, as well as `vendor/frayxel/NOTICE-Frayxel.txt`.
+- **No local binary modifications**. When upgrading the SDK, update the DLL SHA-256 checksums in `build.ps1` and `vendor/frayxel/NOTICE-Frayxel.txt`.
 
 ### 3. FluxScale Models (`models/fsfg-*`) & Practical-RIFE (`models/rife-*`)
 
 - **FluxScale (FSFG)**: `fsfg-lite` (Lite R3), `fsfg-base` (Base R3), and `fsfg-pro` (Pro R3) model bundles loaded by `engine/render/model.rs`.
 - **Practical-RIFE**: Converted `rife-v4.22-lite` and `rife-v4.26` weights executed by the native wgpu pipeline in `engine/render/rife/`.
-- When updating model weights, update the manifest checksums in the build scripts (`build*.ps1`).
+- When updating model weights, update the manifest checksums in `build.ps1`.

@@ -79,7 +79,7 @@ public sealed partial class MainWindow : Window
         bool Smart=false,bool FollowRefresh=false,bool SceneGuard=true,int Countdown=0,int[][]? Regions=null,int Schema=1,int[]? Rows=null,bool StaticHud=false,
         string? GpuId=null,int CaptureCard=0,int Transfer=0,int TransferLimit=0,bool FallbackEnabled=true,int[]? Crop=null,int Backend=0,bool Autotune=false,
         int AnchorMode=0,bool Crosswind=false,bool Vernier=false,bool NativeHdr=false,bool Ladder=false,bool Warmup=false,bool SlicePair=false,bool EvenSource=false,bool HalfFast=false,bool AutoSpread=false,bool Arrival=false,int FrameEngine=0,int FxMode=0,
-        int FxVersion=0,int FxBackend=0,bool FxWide=false,bool FxPixel=false,int FluxModel=0,int RifeModel=0);
+        int FxVersion=0,int FxBackend=0,bool FxWide=false,bool FxPixel=false,int FluxModel=0,int RifeModel=0,bool AutoGrabEnabled=false,string AutoGrabKey="F11");
 
     private static readonly string[] FluxModels = { "fsfg-base", "fsfg-lite", "fsfg-pro" };
     private static readonly string[] RifeModels = { "rife-v4.22-lite", "rife-v4.26" };
@@ -166,7 +166,7 @@ public sealed partial class MainWindow : Window
         AnchorMode.SelectedIndex,Crosswind.IsChecked==true,Vernier.IsChecked==true,NativeHdr.IsChecked==true,Ladder.IsChecked==true,Warmup.IsChecked==true,SlicePair.IsChecked==true,EvenSource.IsChecked==true,HalfFast.IsChecked==true,AutoSpread.IsChecked==true,Arrival.IsChecked==true,
         // Stored engine 2 belongs to legacy Frayxel Performance profiles.
         FrameEngine.SelectedIndex switch { 2 => 3, 3 => 4, var i => i },FxMode.SelectedIndex,
-        FxVersion.SelectedIndex,FxBackend.SelectedIndex,FxWide.IsChecked==true,FxPixel.IsChecked==true,FluxModel.SelectedIndex,RifeModel.SelectedIndex);
+        FxVersion.SelectedIndex,FxBackend.SelectedIndex,FxWide.IsChecked==true,FxPixel.IsChecked==true,FluxModel.SelectedIndex,RifeModel.SelectedIndex,AutoGrabEnabled.IsChecked==true,AutoGrabKey.Text.Trim());
 
     private void PointerChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -253,6 +253,8 @@ public sealed partial class MainWindow : Window
         Csv.IsChecked=s.Csv;
         OsdEnabled.IsChecked=s.OsdEnabled;
         OsdKey.Text=s.OsdKey ?? "F10";
+        AutoGrabEnabled.IsChecked=s.AutoGrabEnabled;
+        AutoGrabKey.Text=s.AutoGrabKey ?? "F11";
         Sharp.SelectedIndex = s.Filter is >=0 and <=6 ? s.Filter : s.Nearest ? 2 : s.Sharp ? 0 : 1;
         Pacing.SelectedIndex = s.Responsive ? 1 : 0;
         Full.SelectedIndex = s.Full ? 1 : 0;
@@ -329,7 +331,8 @@ public sealed partial class MainWindow : Window
     {
         if (keys == null || applying || closed) return;
         KeyStatus.Text = keys.Bind(ToggleEnabled.IsChecked == true,ToggleKey.Text.Trim(),
-            PauseEnabled.IsChecked == true,PauseKey.Text.Trim(),OsdEnabled.IsChecked==true,OsdKey.Text.Trim());
+            PauseEnabled.IsChecked == true,PauseKey.Text.Trim(),OsdEnabled.IsChecked==true,OsdKey.Text.Trim(),
+            AutoGrabEnabled.IsChecked==true,AutoGrabKey.Text.Trim());
     }
 
     private void KeysChanged(object sender,RoutedEventArgs e) => BindKeys();
@@ -338,7 +341,28 @@ public sealed partial class MainWindow : Window
     private async void Shortcut(string command)
     {
         if(command=="restore"){if(tray.Window!=0)RestoreTray();return;}
-        if (closed || Targets.SelectedItem == null || (command != "toggle" && !running)) return;
+        if (closed || editing) return;
+        if (command == "auto_grab")
+        {
+            if (countdownCancel != null) { countdownCancel.Cancel(); return; }
+            if (busy) return;
+            if (running)
+            {
+                await Execute(async () => Display(await Request("stop")));
+                return;
+            }
+            nint fg = GetForegroundWindow();
+            if (fg != 0)
+            {
+                nint root = GetAncestor(fg, 2);
+                if (root != 0) fg = root;
+            }
+            GetWindowThreadProcessId(fg, out uint fgPid);
+            bool externalForeground = fg != 0 && fgPid != 0 && fgPid != (uint)Environment.ProcessId;
+            await RunAutoGrabStart(externalForeground ? 0 : 5);
+            return;
+        }
+        if (Targets.SelectedItem == null || (command != "toggle" && !running)) return;
         if (busy) return;
         await Execute(async () => Display(await Request(command != "toggle" ? command : running ? "stop" : "start")));
     }
@@ -785,9 +809,14 @@ public sealed partial class MainWindow : Window
     private async void AutoGrabStart_Click(object sender, RoutedEventArgs e)
     {
         if (countdownCancel != null) { countdownCancel.Cancel(); return; }
+        await RunAutoGrabStart(5);
+    }
+
+    private async Task RunAutoGrabStart(int countdownSeconds)
+    {
         await Execute(async () =>
         {
-            if (!await WaitToStart(5, "autoGrabCounting"))
+            if (countdownSeconds > 0 && !await WaitToStart(countdownSeconds, "autoGrabCounting"))
             {
                 Status.Text = T("autoGrabCancelled");
                 return;

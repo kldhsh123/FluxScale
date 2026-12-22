@@ -8,7 +8,7 @@ public sealed partial class MainWindow
     private sealed record Archive(int Schema,Dictionary<string,Settings> Profiles);
     private static Settings Shared(Settings s)=>s with{
         AutoStart=false,Executable=null,WindowKey=null,ProcessName="",Screen=null,Dxgi=false,Backend=0,GpuId=null,CaptureCard=0,Transfer=0,TransferLimit=0,FallbackEnabled=true,
-        PauseEnabled=false,ToggleEnabled=false,OsdEnabled=false,Csv=false
+        PauseEnabled=false,ToggleEnabled=false,OsdEnabled=false,AutoGrabEnabled=false,Csv=false
     };
     private static Settings Validate(Settings? s){
         if(s==null || s.Schema!=1 || s.FrameEngine is <0 or >4 || s.FluxModel<0 || s.FluxModel>=FluxModels.Length || s.RifeModel<0 || s.RifeModel>=RifeModels.Length || s.FxMode is <0 or >5 || s.FxVersion is <0 or >2 || s.FxBackend is <0 or >2 || s.Mode is <0 or >4 || s.FrameModel is <0 or >2 ||
@@ -85,7 +85,7 @@ public sealed partial class MainWindow
                     var stem=name.Length>0?name:"Default";
                     string next=stem;
                     for(int i=2;File.Exists(Path.Combine(ProfileDir,$"game-{next}.json"));i++)next=$"{stem} ({i})";
-                    WriteProfile(Path.Combine(ProfileDir,$"game-{next}.json"),s with{AutoStart=false,PauseEnabled=false,ToggleEnabled=false,OsdEnabled=false});
+                    WriteProfile(Path.Combine(ProfileDir,$"game-{next}.json"),s with{AutoStart=false,PauseEnabled=false,ToggleEnabled=false,OsdEnabled=false,AutoGrabEnabled=false});
                     Profiles.Items.Add(next);
                 }
             }

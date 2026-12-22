@@ -15,7 +15,7 @@ internal sealed class Hotkeys : IDisposable
     private readonly nint hwnd;
     private readonly Subclass callback;
     private readonly HashSet<int> registered = new();
-    private const int Toggle = 0x4651, Pause = 0x4652, Monitor=0x4653;
+    private const int Toggle = 0x4651, Pause = 0x4652, Monitor = 0x4653, AutoGrab = 0x4654;
 
     internal const uint TrayMessage=0x8000+109;
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]
@@ -30,7 +30,7 @@ internal sealed class Hotkeys : IDisposable
                 post("restore");return 0;
             }
             if (msg != 0x312 || !registered.Contains((int)w)) return DefSubclassProc(h,msg,w,l);
-            post((int)w switch { Pause => "toggle_pause", Monitor => "toggle_osd", _ => "toggle" });
+            post((int)w switch { Pause => "toggle_pause", Monitor => "toggle_osd", AutoGrab => "auto_grab", _ => "toggle" });
             return 0;
         };
         if (!SetWindowSubclass(hwnd, callback, 1, 0)) throw new InvalidOperationException(T("initKeys"));
@@ -53,7 +53,7 @@ internal sealed class Hotkeys : IDisposable
         return default;
     }
 
-    public string Bind(bool toggle,string first,bool pause,string second,bool monitor,string third)
+    public string Bind(bool toggle,string first,bool pause,string second,bool monitor,string third,bool autoGrab,string fourth)
     {
         Clear();
         var warnings = new List<string>();
@@ -67,6 +67,7 @@ internal sealed class Hotkeys : IDisposable
         if (toggle) Add(Toggle,first);
         if (pause) Add(Pause,second);
         if (monitor) Add(Monitor,third);
+        if (autoGrab) Add(AutoGrab,fourth);
         if (warnings.Count>0) { Clear(); return string.Join(" · ",warnings)+" · "+T("disabled"); }
         return registered.Count==0 ? T("disabled") : T("registered", registered.Count);
     }
