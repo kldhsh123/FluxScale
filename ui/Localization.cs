@@ -249,6 +249,12 @@ public sealed partial class MainWindow
         foreach (var row in helpRows) TranslateHelp(row);
         foreach (var field in new FrameworkElement[] { Targets, AutoGrabStart, AutoStart, SaveProfile, ToggleKey, PauseKey, OsdKey, AutoGrabKey, ThemePicker, SettingsLanguage })
             ToolTipService.SetToolTip(field, T("help" + field.Name));
+        if (IsChristmasWeek(DateTime.Now))
+        {
+            var greeting = T("christmasGreeting");
+            ToolTipService.SetToolTip(BrandIcon, greeting);
+            ToolTipService.SetToolTip(AboutIcon, greeting);
+        }
         applying = previousApplying;
         UpdateScaling();
         UpdateGeneration();

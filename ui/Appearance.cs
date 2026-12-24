@@ -22,12 +22,18 @@ public sealed partial class MainWindow
         ("DirectX Shader Compiler", "LICENSE-dxcompiler.txt"),
         ("DXIL", "LICENSE-dxil.txt")
     ];
+    private static bool IsChristmasWeek(DateTime now) =>
+        (now.Month == 12 && now.Day >= 24) || (now.Month == 1 && now.Day <= 2);
+    private static string BrandLogoUri() =>
+        IsChristmasWeek(DateTime.Now) && File.Exists(Path.Combine(AppContext.BaseDirectory, "Assets", "FluxScale-Christmas.png"))
+            ? "ms-appx:///Assets/FluxScale-Christmas.png"
+            : "ms-appx:///Assets/FluxScale.png";
     private void InitAppearance()
     {
         var version=typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
         VersionLabel.Text="v"+version;
         AboutTitle.Text="FluxScale  "+version;
-        BrandIcon.Source=AboutIcon.Source=new BitmapImage(new Uri("ms-appx:///Assets/FluxScale.png"));
+        BrandIcon.Source=AboutIcon.Source=new BitmapImage(new Uri(BrandLogoUri()));
         if(AppWindowTitleBar.IsCustomizationSupported())
         {
             ExtendsContentIntoTitleBar=true;
