@@ -90,6 +90,34 @@ $slimCargo = $slimCargo -replace '(?m)^#\s*flyhigh-web.*\r?\n', ''
 $slimCargo = $slimCargo -replace '(?m)^default-members\s*=\s*\[[^\]]*\]\r?\n', ''
 [IO.File]::WriteAllText((Join-Path $vendor 'Cargo.toml'), $slimCargo, [Text.UTF8Encoding]::new($false))
 
+# Normalize WGSL shaders to LF (build.ps1 enforces LF-only WGSL files)
+Get-ChildItem -LiteralPath (Join-Path $vendor 'shaders') -Recurse -Filter *.wgsl -File | ForEach-Object {
+    $raw = [IO.File]::ReadAllText($_.FullName)
+    if ($raw.Contains("`r")) {
+        [IO.File]::WriteAllText($_.FullName, $raw.Replace("`r`n", "`n").Replace("`r", "`n"), [Text.UTF8Encoding]::new($false))
+    }
+}
+
+# Sync FlyHigh model checksums in packaging/models.ps1
+$modelsPs1Path = Join-Path $root 'packaging\models.ps1'
+if (Test-Path -LiteralPath $modelsPs1Path) {
+    $modelsPs1 = Get-Content -LiteralPath $modelsPs1Path -Raw -Encoding UTF8
+    $modelsRoot = Join-Path $vendor 'models'
+    Get-ChildItem -LiteralPath $modelsRoot -Recurse -File | ForEach-Object {
+        $rel = $_.FullName.Substring($modelsRoot.Length + 1).Replace('\', '/')
+        if ($rel.EndsWith('.json')) {
+            $bytes = [Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText($_.FullName).Replace("`r`n", "`n"))
+            $ms = [IO.MemoryStream]::new($bytes)
+            try { $hash = (Get-FileHash -InputStream $ms -Algorithm SHA256).Hash.ToLowerInvariant() } finally { $ms.Dispose() }
+        } else {
+            $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+        $escaped = [regex]::Escape($rel)
+        $modelsPs1 = [regex]::Replace($modelsPs1, "('$escaped'\s*=\s*')[0-9a-fA-F]{64}(')", "`${1}$hash`${2}")
+    }
+    [IO.File]::WriteAllText($modelsPs1Path, $modelsPs1, [Text.UTF8Encoding]::new($false))
+}
+
 # Sync Cargo.lock package versions for flyhigh-engine and flyhigh-options
 $lockPath = Join-Path $root 'Cargo.lock'
 if (Test-Path -LiteralPath $lockPath) {

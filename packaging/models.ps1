@@ -22,7 +22,7 @@ $expected = @{
     'flyhighfg2/flyhighfg.json' = 'aea723f2587ee531f4bc643fea47b7b96ea0815d8739ed74da6b1c612efb0ea6'
     'flyhighfg2/graph.json' = '21773ee4dd02f81d8d1edae806e7032462ef53f4a842b95170ffcbb1ed7eca71'
     'flyhighfg2s/flyhighfg.bin' = 'a1dce13a0baefa372647a6516cf0af334788127f6053d99908687129051de549'
-    'flyhighfg2s/flyhighfg.json' = '643f25332e433a6c9a47eeca7fb04c9880c2c755a7a787fdaa89fc4443c0537e'
+    'flyhighfg2s/flyhighfg.json' = 'b05c9d8ff129fed922a99c0fbb761f16770d92db363537ce1c5ceb42050d6fd9'
     'flyhighfg2s/graph.json' = '3e6e878b427d76c5632d9cf22013254c1091721ca2d3f484780514b900f80ff6'
  }
 foreach($file in $expected.Keys){
