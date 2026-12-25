@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.2.10
+
+### Added
+
+- Upgraded **FlyHigh Engine** to [0.26.0](https://github.com/getflyhigh/flyhigh-engine/commit/3355f6728e8886ddd49ecb9ab4ff87df5fb06132) (`main` `3355f67`, zero local patches), bringing faster DX12/Vulkan shaders, bitset static-HUD protection with lower VRAM usage, faster pair and intermediate frame rendering, `FH_Anchor` support for `FlyHighFG2s` with linear time, and Pacer/HDR/device-loss stability fixes.
+- Upgraded **Frayxel** to SDK **0.8.1** ([`c521d94`](https://github.com/shiquc/Frayxel-Frame-Generation/commit/c521d94e5938d9e748e6fac88414f76c2985f93e)), adding the new **Balanced** mode (`FXRT_BALANCED`) across DirectX 12, DirectX 11, and Vulkan (~1.17× faster near Standard quality, with automatic fallback to Standard if unsupported) and UNORM8-accelerated SDR Performance mode (~1.62× faster).
+- Added a configurable **Auto-grab start / stop** global hotkey (`F11` by default, disabled by default) that immediately grabs and starts the foreground game window externally, runs a 5-second countdown from inside FluxScale, or stops an active session (#12).
+- Added a seasonal Christmas Santa-hat logo easter egg displayed from December 24 through January 2.
+- Added **GPU priority level** (`High (4)` / `Realtime (5)`) persistence to profiles (auto-saved when changed, while keeping the elevation toggle off by default on startup).
+
+### Changed
+
+- Switched the **Competitive** quick preset from Frayxel Standard to **Frayxel Balanced · 2×**.
+- Changed the default **Boost GPU priority** target level to **Realtime (5)** (toggle remains off by default).
+- Hidden engine-unsupported controls instead of greying them out across **FlyHigh**, **Frayxel**, **FluxScale**, and **RIFE** for a cleaner settings layout.
+- Removed obsolete root test build scripts (`build4x.ps1`, `build46.ps1`, `build-stability.ps1`).
+- Updated [UPSTREAM.md](UPSTREAM.md), READMEs, localizations, and smoke test suites to cover Frayxel Balanced and UI visibility rules.
+
+### Fixed
+
+- Fixed the default profile (`default.json`) retaining stale game process/window bindings across restarts and showing residual "No window found for *.exe" notices.
+- Fixed border crop settings not persisting across restarts by automatically saving crop changes on **Apply crop** and **Restore**.
+- Fixed `Scheduler::factor()` reporting `2×` instead of `1×` when FlyHigh Pacer passes through a source already running at or above the target FPS limit.
+
 ## 0.2.9
 
 ### Added

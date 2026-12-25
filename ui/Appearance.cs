@@ -22,12 +22,18 @@ public sealed partial class MainWindow
         ("DirectX Shader Compiler", "LICENSE-dxcompiler.txt"),
         ("DXIL", "LICENSE-dxil.txt")
     ];
+    private static bool IsChristmasWeek(DateTime now) =>
+        (now.Month == 12 && now.Day >= 24) || (now.Month == 1 && now.Day <= 2);
+    private static string BrandLogoUri() =>
+        IsChristmasWeek(DateTime.Now) && File.Exists(Path.Combine(AppContext.BaseDirectory, "Assets", "FluxScale-Christmas.png"))
+            ? "ms-appx:///Assets/FluxScale-Christmas.png"
+            : "ms-appx:///Assets/FluxScale.png";
     private void InitAppearance()
     {
         var version=typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
         VersionLabel.Text="v"+version;
         AboutTitle.Text="FluxScale  "+version;
-        BrandIcon.Source=AboutIcon.Source=new BitmapImage(new Uri("ms-appx:///Assets/FluxScale.png"));
+        BrandIcon.Source=AboutIcon.Source=new BitmapImage(new Uri(BrandLogoUri()));
         if(AppWindowTitleBar.IsCustomizationSupported())
         {
             ExtendsContentIntoTitleBar=true;
@@ -97,7 +103,7 @@ public sealed partial class MainWindow
         };
         var preset=(string)((Button)sender).Tag;
         Apply(preset switch {
-            "Competitive"=>settings with {FrameEngine=1,FxVersion=0,FxMode=0,FrameModel=1,MotionSize=2,Mode=0,Target=144,Fast=true,Responsive=true,Latency=1,Depth=2,Sync=1,Filter=1,Strength=0},
+            "Competitive"=>settings with {FrameEngine=1,FxVersion=3,FxMode=0,FrameModel=1,MotionSize=2,Mode=0,Target=144,Fast=true,Responsive=true,Latency=1,Depth=2,Sync=1,Filter=1,Strength=0},
             "Balanced"=>settings with {FrameModel=1,MotionSize=3,Mode=0,Target=120,Fast=true,Responsive=false,Latency=1,Depth=3,Sync=0,Filter=0,Sharp=true,Strength=85},
             "Casual"=>settings with {FrameModel=1,MotionSize=1,Mode=1,Target=120,Fast=false,Responsive=false,Latency=2,Depth=3,Sync=0,Filter=4,Strength=60},
             "Video"=>settings with {FrameEngine=4,RifeModel=0,FrameModel=1,MotionSize=0,Trajectory=1,HudPin=false,Mode=1,Target=60,Fast=true,Responsive=false,Latency=3,Depth=3,Sync=0,Filter=3,Strength=0},

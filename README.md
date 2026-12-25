@@ -45,7 +45,7 @@ Start with **Balanced** in the **All settings** tab. Switch presets to try a dif
 | Preset | When to use it | What changes |
 | --- | --- | --- |
 | Balanced | First run or everyday play | FG2 with 480p motion estimation, fixed 2× generation, performance mode and edge-adaptive sharpening |
-| Competitive | Fast camera movement where input response matters | Frayxel Standard with fixed 2× generation, responsive scheduling, a one-frame presentation queue and linear scaling. VSync is off, so tearing is possible. |
+| Competitive | Fast camera movement where input response matters | Frayxel Balanced with fixed 2× generation, responsive scheduling, a one-frame presentation queue and linear scaling. VSync is off, so tearing is possible. |
 | Casual | Slower games where image detail matters more than latency | FG2 uses automatic motion resolution. Adaptive generation targets 120 FPS with FSR 1 upscaling and performance mode off. |
 | Video | Watching a movie or stream | RIFE v4.22-lite with adaptive generation targeting 60 FPS (duplicate-frame skipping and scene-cut protection) and Lanczos scaling. |
 

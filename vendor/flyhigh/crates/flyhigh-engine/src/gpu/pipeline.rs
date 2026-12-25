@@ -40,16 +40,6 @@ fn on_static(gx: f32, gy: f32) -> bool {\n\
         .replace(out_old, out_new)
 }
 
-// pack_maps.wgsl with the coherent pick in the residual layer's free fourth channel
-fn pack_maps_pick_src() -> String {
-    let src = shader!("pack_maps.wgsl");
-    let anchor = "@group(0) @binding(4) var<uniform> p: P;\n";
-    let old = "f32(R_t[o + 2u * plane]), 0.0));";
-    assert!(src.contains(anchor) && src.contains(old), "pack_maps.wgsl changed: update pack_maps_pick_src");
-    src.replace(anchor, &format!("{anchor}@group(0) @binding(5) var<storage, read> pick: array<f16>;\n"))
-        .replace(old, "f32(R_t[o + 2u * plane]), f32(pick[o])));")
-}
-
 // near_apply.wgsl under static protection: a pixel it holds, or the nearer source's sample of one, stays as rendered
 pub(crate) fn near_apply_static_src() -> String {
     let src = shader!("near_apply.wgsl");
@@ -76,7 +66,8 @@ fn held(gx: f32, gy: f32) -> bool {
 }
 
 /// The f32 variant of a shader: tensors are f16 everywhere in the sources, so the type is swapped as a whole word and
-/// `enable f16` dropped; chcopy moves f16 pairs as packed u32 and becomes a `vec2<f32>` copy.
+/// `enable f16` dropped; chcopy moves f16 pairs as packed u32 and becomes a `vec2<f32>` copy, fine_b writes such pairs,
+/// and nothing is rounded to f16 on the way (fine_a, fine_b).
 pub fn shader_f32(src: &str) -> String {
     let src = src.replace("enable f16;", "");
     let (b, mut out, mut i) = (src.as_bytes(), String::with_capacity(src.len()), 0);
@@ -98,11 +89,98 @@ pub fn shader_f32(src: &str) -> String {
             .replace("fn scl(v: u32, s: f32) -> u32 {", "fn scl(v: vec2<f32>, s: f32) -> vec2<f32> {")
             .replace("return pack2x16float(unpack2x16float(v) * s);", "return v * s;");
     }
+    if out.contains("unpack2x16float(pack2x16float(vec2<f32>(v * s, 0.0))).x") {
+        out = out
+            .replace("array<u32>", "array<vec2<f32>>")
+            .replace("unpack2x16float(pack2x16float(vec2<f32>(v * s, 0.0))).x", "v * s")
+            .replace("pack2x16float(", "(");
+    }
+    out = out.replace("quantizeToF16(", "(");
     out
 }
 
+/// Kernels that keep the guard naga puts in every loop because one of their loops is not a counted `for`. The guard is
+/// a counter that ends a loop that would never end, since a driver may miscompile one. It costs GPU time in the hot
+/// kernels, so `Gpu::pipeline` compiles the kernels with counted loops only without it. A counted loop steps its
+/// counter by a constant towards a bound its body leaves alone, so it ends for any bound a step or more below the
+/// integer range, as the engine's sizes and counts all are. A test holds this list to exactly the kernels with any
+/// other loop.
+const LOOPS_NEED_THE_GUARD: &[&str] = &[
+    "render",
+    "render_static",
+    "anchor_hold",
+    "pick_rows",
+    "pick_cols",
+    "near_k",
+    "crosswind_votes",
+    "crosswind_box",
+    "gm_fit_reduce",
+    "gm_box_h",
+    "gm_box_v",
+    "gm_stats",
+    "keep_static_age",
+];
+
+/// Kernels with counted loops that keep the guard all the same: without it a compiler rounds their sums differently
+/// and the output changes in its low bits (`gmatch` on DX12 on an RTX 5070 Ti; `tex_down_sep`, `fine_a` and
+/// `contrail_feats` on Vulkan and `contrail_feats`, `anchor_edges`, `convex`, `keep_static_change_pin` and
+/// `photo_stats` on DX12 on a Radeon 890M; `near_d`, `warp_cells` and `anchor_spread` on Vulkan on an RTX 4090).
+/// Every other kernel gives the same bits either way on all three.
+const BITS_NEED_THE_GUARD: &[&str] = &[
+    "gmatch",
+    "tex_down_sep",
+    "fine_a",
+    "contrail_feats",
+    "anchor_edges",
+    "convex",
+    "keep_static_change_pin",
+    "keep_static_change_pin_hold",
+    "photo_stats",
+    "near_d",
+    "warp_cells",
+    "anchor_spread",
+];
+
+/// Kernels that write every element of their workgroup memory before any invocation reads it, so the zero fill wgpu
+/// gives that memory before each workgroup runs is dead work. On DX12 wgpu writes those zeros from one invocation
+/// while the rest of the workgroup waits: about three quarters of `tex_down_sep`'s time at 1080p on a Radeon 890M.
+/// Vulkan drivers zero it natively at no measured cost, and a browser's WebGPU always zeroes. A kernel goes here only
+/// once its source shows the property: one that counts on the zeros (`classify_exact`, `classify_move`) would read
+/// stale memory. The tiled, patch and Winograd convs restage all of `As` / `Xs` / `Bs` for every K tile, whatever
+/// their tile size.
+const FILLS_ITS_WORKGROUP_MEMORY: &[&str] = &[
+    "tex_down_sep",
+    "keep_static_change_tex",
+    "keep_static_change_pin",
+    "keep_static_change_pin_hold",
+    "keep_static_age_bits",
+    "gmatch",
+    "photo_stats",
+    "tconv",
+    "tconv8",
+    "tconv88",
+    "tconv8p",
+    "tconv32",
+    "tconv16",
+    "tconvn8",
+    "tconvm32",
+    "tconvp",
+    "tconvps2",
+    "tconvp8",
+    "tconvp8s2",
+    "tconvp32",
+    "tconvp32s2",
+    "wino_gemm",
+    "wino_gemm64",
+];
+
 /// Compile one compute pipeline from WGSL; `f32` = the device runs the f32 path, so the f16 source is rewritten first.
 pub fn make_pipe(device: &wgpu::Device, f32: bool, label: &str, src: &str, ep: &str) -> wgpu::ComputePipeline {
+    pipe(device, f32, label, src, ep, true)
+}
+
+/// `make_pipe`, with or without naga's loop guard. Without it is for a source whose loops all end by themselves.
+fn pipe(device: &wgpu::Device, f32: bool, label: &str, src: &str, ep: &str, loop_guard: bool) -> wgpu::ComputePipeline {
     let f32_src;
     let src = if f32 {
         f32_src = shader_f32(src);
@@ -110,16 +188,21 @@ pub fn make_pipe(device: &wgpu::Device, f32: bool, label: &str, src: &str, ep: &
     } else {
         src
     };
-    let m = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some(label),
-        source: wgpu::ShaderSource::Wgsl(src.into()),
-    });
+    let desc = wgpu::ShaderModuleDescriptor { label: Some(label), source: wgpu::ShaderSource::Wgsl(src.into()) };
+    let mut checks = wgpu::ShaderRuntimeChecks::checked();
+    checks.force_loop_bounding = loop_guard;
+    // SAFETY: every check stays on but the loop guard, and the one caller that drops it does so only for the engine's
+    // own kernels whose loops are counted `for` loops (`a_kernel_keeps_its_loop_guard_unless_its_loops_are_counted`).
+    let m = unsafe { device.create_shader_module_trusted(desc, checks) };
     device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: Some(label),
         layout: None,
         module: &m,
         entry_point: Some(ep),
-        compilation_options: Default::default(),
+        compilation_options: wgpu::PipelineCompilationOptions {
+            zero_initialize_workgroup_memory: !FILLS_ITS_WORKGROUP_MEMORY.contains(&label),
+            ..Default::default()
+        },
         cache: None,
     })
 }
@@ -153,7 +236,6 @@ const KERNELS: &[&str] = &[
     "anchor_motion",
     "anchor_edges",
     "anchor_spread",
-    "anchor_raise",
     "anchor_hold",
     "photo_stats",
     "pack_maps",
@@ -162,13 +244,15 @@ const KERNELS: &[&str] = &[
     "tex_down_v",
     "tex_down_h",
     "gmatch",
-    "keep_static_age_tex",
+    "keep_static_age_bits",
+    "keep_static_raise",
     "age_tiles",
     "keep_static_age",
     "keep_static_lock",
     "keep_static_change",
     "keep_static_change_tex",
     "keep_static_change_pin",
+    "keep_static_change_pin_hold",
     "keep_static_near",
     "tex_in",
     "tex_out",
@@ -210,7 +294,6 @@ const KERNELS: &[&str] = &[
     "render_static",
     "pick_rows",
     "pick_cols",
-    "pack_maps_pick",
     "contrail_save",
     "contrail_cadence",
     "contrail_k",
@@ -258,6 +341,15 @@ fn kernel_name(name: &str) -> Option<&'static str> {
         .find(|k| *k == name)
 }
 
+/// `kernel_source` for a device on the f32 path (`f32`) or with shader-f16, before `shader_f32` rewrites it. The bindings
+/// are the same in both.
+fn kernel_source_for(name: &str, f32: bool) -> Option<(String, &'static str)> {
+    match name {
+        "gmatch" if f32 => Some((shader!("gmatch.wgsl").to_string(), "main")),
+        _ => kernel_source(name),
+    }
+}
+
 pub(crate) fn kernel_source(name: &str) -> Option<(String, &'static str)> {
     fn plain(src: &str, ep: &'static str) -> Option<(String, &'static str)> {
         Some((src.to_string(), ep))
@@ -292,7 +384,6 @@ pub(crate) fn kernel_source(name: &str) -> Option<(String, &'static str)> {
         "anchor_motion" => plain(shader!("anchor_motion.wgsl"), "main"),
         "anchor_edges" => plain(shader!("anchor_edges.wgsl"), "main"),
         "anchor_spread" => plain(shader!("anchor_spread.wgsl"), "main"),
-        "anchor_raise" => plain(shader!("anchor_raise.wgsl"), "main"),
         "anchor_hold" => plain(shader!("anchor_hold.wgsl"), "main"),
         "photo_stats" => plain(shader!("photo_stats.wgsl"), "main"),
         "pack_maps" => plain(shader!("pack_maps.wgsl"), "main"),
@@ -300,13 +391,20 @@ pub(crate) fn kernel_source(name: &str) -> Option<(String, &'static str)> {
         "tex_down_sep" => plain(shader!("tex_down_sep.wgsl"), "main"),
         "tex_down_h" => plain(shader!("tex_down_h.wgsl"), "main"),
         "tex_down_v" => plain(shader!("tex_down_v.wgsl"), "main"),
-        "keep_static_age_tex" => plain(shader!("keep_static_age_tex.wgsl"), "main"),
+        "keep_static_age_bits" => plain(shader!("keep_static_age_bits.wgsl"), "main"),
+        "keep_static_raise" => plain(shader!("keep_static_raise.wgsl"), "main"),
         "age_tiles" => plain(shader!("age_tiles.wgsl"), "main"),
         "keep_static_age" => plain(shader!("keep_static_age.wgsl"), "age"),
         "keep_static_lock" => plain(shader!("keep_static_lock.wgsl"), "main"),
         "keep_static_change" => plain(shader!("keep_static_change.wgsl"), "main"),
         "keep_static_change_tex" => plain(shader!("keep_static_change_tex.wgsl"), "main"),
         "keep_static_change_pin" => plain(shader!("keep_static_change_tex.wgsl"), "pinned"),
+        "keep_static_change_pin_hold" => {
+            let (off, on) = ("const PIXEL_CELLS: bool = false;", "const PIXEL_CELLS: bool = true;");
+            let src = shader!("keep_static_change_tex.wgsl");
+            assert!(src.contains(off), "keep_static_change_tex.wgsl changed: update keep_static_change_pin_hold");
+            Some((src.replace(off, on), "pinned"))
+        }
         "keep_static_near" => plain(shader!("keep_static_near.wgsl"), "main"),
         "tex_in" => plain(shader!("tex_in.wgsl"), "main"),
         "tex_out" => plain(shader!("tex_out.wgsl"), "main"),
@@ -349,7 +447,7 @@ pub(crate) fn kernel_source(name: &str) -> Option<(String, &'static str)> {
         "skreduce" => plain(shader!("splitk_reduce.wgsl"), "main"),
         "wino4_in" => plain(shader!("wino4_in.wgsl"), "main"),
         "static_mask_bits" => plain(shader!("static_mask_bits.wgsl"), "main"),
-        "gmatch" => plain(shader!("gmatch.wgsl"), "main"),
+        "gmatch" => plain(shader!("gmatch_f16.wgsl"), "main"),
         "wino4_out" => plain(shader!("wino4_out.wgsl"), "main"),
         "wino_gemm" => plain(WINO_GEMM, "main"),
         "wino_gemm64" => {
@@ -399,7 +497,6 @@ pub(crate) fn kernel_source(name: &str) -> Option<(String, &'static str)> {
             Some((PATCH.replace(a1, &tile).replace(a2, &format!("const S: u32 = {s}u;")), "main"))
         }
         "render_static" => Some((render_static_src(), "main")),
-        "pack_maps_pick" => Some((pack_maps_pick_src(), "main")),
         "contrail_save" => plain(shader!("contrail.wgsl"), "save"),
         "contrail_cadence" => plain(shader!("contrail.wgsl"), "cadence"),
         "contrail_tau" => plain(shader!("contrail.wgsl"), "tau"),
@@ -430,10 +527,13 @@ impl Gpu {
         if let Some(p) = self.p.borrow().get(name) {
             return p.clone();
         }
-        let (src, ep) = kernel_source(name).unwrap_or_else(|| panic!("unknown kernel {name}"));
+        let (src, ep) = kernel_source_for(name, self.f32_mode).unwrap_or_else(|| panic!("unknown kernel {name}"));
         #[cfg(not(target_arch = "wasm32"))]
         let t0 = std::time::Instant::now();
-        let p = Rc::new(make_pipe(&self.device, self.f32_mode, name, &src, ep));
+        // a name outside the lists the loop test walks keeps the guard
+        let loop_guard =
+            LOOPS_NEED_THE_GUARD.contains(&name) || BITS_NEED_THE_GUARD.contains(&name) || kernel_name(name).is_none();
+        let p = Rc::new(pipe(&self.device, self.f32_mode, name, &src, ep, loop_guard));
         #[cfg(not(target_arch = "wasm32"))]
         if std::env::var_os("FH_PIPE_TIMES").is_some() {
             eprintln!("pipeline {name}: {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0);
@@ -447,7 +547,7 @@ impl Gpu {
     /// `createComputePipelineAsync` all at once: the browser compiles them in parallel off the thread that composites
     /// the page, and the engine's own creation of the same pipelines then finds them in its cache.
     pub fn kernel_wgsl(&self, name: &str) -> Option<(String, &'static str)> {
-        let (src, ep) = kernel_source(kernel_name(name)?)?;
+        let (src, ep) = kernel_source_for(kernel_name(name)?, self.f32_mode)?;
         Some((if self.f32_mode { shader_f32(&src) } else { src }, ep))
     }
 
@@ -484,55 +584,232 @@ mod tests {
         assert_eq!(super::kernel_name("classify"), Some("classify"));
     }
 
+    /// `Ok` when every loop of a WGSL source is a counted `for`: its counter steps up by a constant below a bound that
+    /// is plain arithmetic, or up to a constant, or shifts right down to zero, and its body assigns neither the counter
+    /// nor a name its bound uses. A constant is a literal or a product of `UPPER_CASE` names and literals. The check is
+    /// textual and strict: it does not follow calls, and a loop in a form it does not know is not counted.
+    fn counted_loops_only(src: &str) -> Result<(), String> {
+        let code: String = src.lines().map(|l| l.split("//").next().unwrap()).collect::<Vec<_>>().join("\n");
+        let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        let constant = |k: &str| {
+            !k.is_empty() && k.chars().all(|c| c.is_ascii_digit() || c.is_ascii_uppercase() || "u_* ".contains(c))
+        };
+        let arithmetic = |b: &str| !b.is_empty() && b.chars().all(|c| word(c) || " .*+-/(),".contains(c));
+        // whether `body` assigns `name`, or a field or an element of it, or takes its address
+        let writes = |body: &str, name: &str| {
+            body.match_indices(name).any(|(at, _)| {
+                let (head, mut rest) = (&body[..at], &body[at + name.len()..]);
+                if head.ends_with(word) || rest.starts_with(word) || head.trim_end().ends_with('.') {
+                    return false; // part of a longer name, or a field of something else
+                }
+                if head.trim_end().ends_with('&') && !head.trim_end().ends_with("&&") {
+                    return true;
+                }
+                loop {
+                    rest = rest.trim_start();
+                    if let Some(field) = rest.strip_prefix('.') {
+                        rest = field.trim_start_matches(word);
+                    } else if rest.starts_with('[') {
+                        let mut depth = 0;
+                        let close = rest.char_indices().find(|&(_, c)| {
+                            depth += (c == '[') as i32 - (c == ']') as i32;
+                            depth == 0
+                        });
+                        match close {
+                            Some((i, _)) => rest = &rest[i + 1..],
+                            None => return true,
+                        }
+                    } else {
+                        break;
+                    }
+                }
+                let ops = ["++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", ">>=", "<<="];
+                ops.iter().any(|op| rest.starts_with(op)) || (rest.starts_with('=') && !rest.starts_with("=="))
+            })
+        };
+        let mut at = 0;
+        for w in code.split(|c: char| !word(c)) {
+            let end = at + w.len();
+            if w == "loop" || w == "while" {
+                return Err(format!("a `{w}` statement"));
+            }
+            if w == "for" {
+                let rest = code[end..].trim_start();
+                let mut depth = 0;
+                let close = rest.char_indices().find(|&(_, c)| {
+                    depth += (c == '(') as i32 - (c == ')') as i32;
+                    depth == 0
+                });
+                let close = match close {
+                    Some((i, _)) if rest.starts_with('(') => i,
+                    _ => return Err("a `for` without a header".into()),
+                };
+                let head = &rest[1..close];
+                let block = rest[close + 1..].trim_start();
+                let mut depth = 0;
+                let close = block.char_indices().find(|&(_, c)| {
+                    depth += (c == '{') as i32 - (c == '}') as i32;
+                    depth == 0
+                });
+                let body = match close {
+                    Some((i, _)) if block.starts_with('{') => &block[..i],
+                    _ => return Err(format!("`for ({head})` without a block")),
+                };
+                let part: Vec<&str> = head.split(';').map(str::trim).collect();
+                let &[init, cond, step] = part.as_slice() else { return Err(format!("`for ({head})`")) };
+                let v = init.strip_prefix("var ").unwrap_or("").split(|c: char| !word(c)).next().unwrap();
+                let tail = |s: &str, lead: String| s.strip_prefix(lead.as_str()).map(|r| r.trim().to_string());
+                let k = tail(step, format!("{v} +=")).or_else(|| tail(step, format!("{v} = {v} +")));
+                let up = step == format!("{v}++") || k.as_deref().is_some_and(constant);
+                let shift = tail(step, format!("{v} >>=")).or_else(|| tail(step, format!("{v} = {v} >>")));
+                let down = shift.as_deref().is_some_and(constant);
+                let le = tail(cond, format!("{v} <="));
+                let lt = if le.is_some() { None } else { tail(cond, format!("{v} <")) };
+                let ends = (up && (lt.as_deref().is_some_and(arithmetic) || le.as_deref().is_some_and(constant)))
+                    || (down && (cond == format!("{v} > 0u") || cond == format!("{v} > 0")));
+                let bound = lt.or(le).unwrap_or_default();
+                let names = bound.split(|c: char| !word(c)).filter(|n| n.starts_with(|c: char| !c.is_ascii_digit()));
+                if v.is_empty() || !ends || std::iter::once(v).chain(names).any(|n| !n.is_empty() && writes(body, n)) {
+                    return Err(format!("`for ({head})`"));
+                }
+            }
+            at = end + code[end..].chars().next().map_or(0, char::len_utf8);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn the_loop_form_check_tells_counted_loops_from_the_rest() {
+        for ok in [
+            "for (var i = 0u; i < n; i++) { x[i] = n; }",
+            "for (var kt: u32 = sg * half; kt < min(count, (sg + 1u) * half); kt = kt + 1u) { acc += w[kt]; }",
+            "for (var e: u32 = lid.x; e < KS * AW; e = e + TX * TY) {}",
+            "for (var i = li; i < n; i += 256u) {}",
+            "for (var dy = -1; dy <= 1; dy++) { if (dy == 0) { continue; } }",
+            "for (var dx = -REACH; dx <= REACH; dx++) {}",
+            "for (var off = 128u; off > 0u; off >>= 1u) {}",
+            "for (var s = 4u; s > 0u; s = s >> 1u) {}",
+            "// loop { }\nlet looped = 1;",
+        ] {
+            assert_eq!(counted_loops_only(ok), Ok(()), "{ok}");
+        }
+        for bad in [
+            "loop { if (done) { break; } }",
+            "while (x < 3) { x++; }",
+            "for (var s = 1u; s <= p.reach; s++) {}",
+            "for (var i = 0u; i < n; i += step) {}",
+            "for (var i = n; i >= 0u; i--) {}",
+            "for (var dy = -1; dy <= 1 && open; dy++) {}",
+            "for (var i = 0u; i < n || more; i++) {}",
+            "for (var i = 0u; i < n; i++) { i = 0u; }",
+            "for (var i = 0u; i < n; i++) { if (grow) { n += 1u; } }",
+            "for (var i = 0u; i < p.n; i++) { p.n = i + 2u; }",
+            "for (var i = 0u; i < n; i++) { bump(&n); }",
+        ] {
+            assert!(counted_loops_only(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_kernel_keeps_its_loop_guard_unless_its_loops_are_counted() {
+        let kernels = super::KERNELS.iter().chain(crate::gmhs::PIPES.iter().map(|(k, _, _)| k));
+        let mut wrong = Vec::new();
+        for name in kernels.chain(crate::hdr::KERNELS) {
+            let counted = [false, true]
+                .iter()
+                .try_for_each(|f32| counted_loops_only(&super::kernel_source_for(name, *f32).unwrap().0));
+            match (counted, super::LOOPS_NEED_THE_GUARD.contains(name)) {
+                (Err(e), false) => wrong.push(format!("{name} needs the loop guard: {e}")),
+                (Ok(()), true) => wrong.push(format!("{name} has counted loops only and is on the list")),
+                _ => {}
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        for k in super::LOOPS_NEED_THE_GUARD.iter().chain(super::BITS_NEED_THE_GUARD) {
+            assert_eq!(super::kernel_name(k), Some(*k));
+        }
+        assert!(super::BITS_NEED_THE_GUARD.iter().all(|k| !super::LOOPS_NEED_THE_GUARD.contains(k)));
+    }
+
+    #[test]
+    fn a_kernel_spared_the_zero_fill_is_a_kernel_with_workgroup_memory() {
+        for k in super::FILLS_ITS_WORKGROUP_MEMORY {
+            assert_eq!(super::kernel_name(k), Some(*k));
+            let (src, _) = super::kernel_source(k).unwrap();
+            assert!(src.contains("var<workgroup>"), "{k} has no workgroup memory");
+        }
+    }
+
+    /// What is wrong with a kernel's source on the f32 path or with shader-f16.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn invalid(name: &str, (src, ep): (String, &str), f32: bool) -> Option<String> {
+        use wgpu::naga::front::wgsl::{Frontend, Options};
+        use wgpu::naga::valid::{Capabilities, ValidationFlags, Validator};
+        // tensor cores need the f16 path (`caps_of`)
+        let coop = src.contains("enable wgpu_cooperative_matrix;");
+        if f32 && coop {
+            return None;
+        }
+        let src = if f32 { super::shader_f32(&src) } else { src };
+        let mut caps = Capabilities::SHADER_FLOAT16_IN_FLOAT32;
+        caps.set(Capabilities::SHADER_FLOAT16, !f32);
+        caps.set(Capabilities::COOPERATIVE_MATRIX, coop);
+        let mut options = Options::new();
+        options.capabilities = caps;
+        let module = Frontend::new_with_options(options).parse(&src).map_err(|e| e.emit_to_string(&src));
+        let checked = module.and_then(|m| {
+            Validator::new(ValidationFlags::all(), caps).validate(&m).map_err(|e| e.emit_to_string(&src))?;
+            Ok(m.entry_points.iter().any(|e| e.name == ep))
+        });
+        match checked {
+            Ok(true) => None,
+            Ok(false) => Some(format!("{name} (f32 {f32}): no entry point {ep}")),
+            Err(e) => Some(format!("{name} (f32 {f32}): {e}")),
+        }
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn every_kernel_validates_in_the_precisions_it_runs_in() {
-        use wgpu::naga::front::wgsl::{Frontend, Options};
-        use wgpu::naga::valid::{Capabilities, ValidationFlags, Validator};
         let kernels = super::KERNELS.iter().chain(crate::gmhs::PIPES.iter().map(|(k, _, _)| k));
         let mut failed = Vec::new();
         for name in kernels.chain(crate::hdr::KERNELS) {
-            let (src, ep) = super::kernel_source(name).unwrap();
-            // tensor cores need the f16 path (`caps_of`)
-            let coop = src.contains("enable wgpu_cooperative_matrix;");
-            for f32 in [false, true].into_iter().filter(|&f32| !(f32 && coop)) {
-                let src = if f32 { super::shader_f32(&src) } else { src.clone() };
-                let mut caps = Capabilities::SHADER_FLOAT16_IN_FLOAT32;
-                caps.set(Capabilities::SHADER_FLOAT16, !f32);
-                caps.set(Capabilities::COOPERATIVE_MATRIX, coop);
-                let mut options = Options::new();
-                options.capabilities = caps;
-                let module = Frontend::new_with_options(options).parse(&src).map_err(|e| e.emit_to_string(&src));
-                let checked = module.and_then(|m| {
-                    Validator::new(ValidationFlags::all(), caps).validate(&m).map_err(|e| e.emit_to_string(&src))?;
-                    Ok(m.entry_points.iter().any(|e| e.name == ep))
-                });
-                match checked {
-                    Ok(true) => {}
-                    Ok(false) => failed.push(format!("{name} (f32 {f32}): no entry point {ep}")),
-                    Err(e) => failed.push(format!("{name} (f32 {f32}): {e}")),
-                }
+            for f32 in [false, true] {
+                failed.extend(invalid(name, super::kernel_source_for(name, f32).unwrap(), f32));
             }
         }
         assert!(failed.is_empty(), "{}", failed.join("\n"));
+    }
+
+    /// The bytes of workgroup memory a source declares.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn workgroup_memory(name: &str, src: &str) -> u32 {
+        use wgpu::naga;
+        let m = naga::front::wgsl::parse_str(src).unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(src)));
+        let shared = m.global_variables.iter().filter(|(_, g)| g.space == naga::AddressSpace::WorkGroup);
+        shared.map(|(_, g)| m.types[g.ty].inner.size(m.to_ctx())).sum()
+    }
+
+    // f16 keys only where the device has the type, and either match within WebGPU's default 16 KiB of workgroup memory
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn the_global_match_fits_in_workgroup_memory_in_both_precisions() {
+        let source = |f32| super::kernel_source_for("gmatch", f32).unwrap().0;
+        assert!(source(false).contains("array<vec4<f16>, 544>") && source(true).contains("array<vec4<f32>, 544>"));
+        for src in [source(false), super::shader_f32(&source(true))] {
+            let shared = workgroup_memory("gmatch", &src);
+            assert!(shared <= 16384, "{shared} bytes of workgroup memory");
+        }
     }
 
     // the patch kernels stay within WebGPU's default 16 KiB of workgroup memory, in both precisions
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn patch_kernels_fit_in_workgroup_memory() {
-        use wgpu::naga;
         for k in ["tconvp", "tconvps2", "tconvp8", "tconvp8s2", "tconvp32", "tconvp32s2"] {
             let (src, _) = super::kernel_source(k).unwrap();
             for src in [src.clone(), super::shader_f32(&src)] {
-                let m =
-                    naga::front::wgsl::parse_str(&src).unwrap_or_else(|e| panic!("{k}: {}", e.emit_to_string(&src)));
-                let shared: u32 = m
-                    .global_variables
-                    .iter()
-                    .filter(|(_, g)| g.space == naga::AddressSpace::WorkGroup)
-                    .map(|(_, g)| m.types[g.ty].inner.size(m.to_ctx()))
-                    .sum();
+                let shared = workgroup_memory(k, &src);
                 assert!(shared <= 16384, "{k}: {shared} bytes of workgroup memory");
             }
         }

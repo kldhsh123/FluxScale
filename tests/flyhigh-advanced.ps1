@@ -93,6 +93,9 @@ try {
                 Test-Stream $BuildFolder $label @{fg_engine='frayxel';fx_dx11=[bool]$FxDx11;fx_performance=$performance;factor=$factor}
             }
         }
+        Write-Host 'Testing Frayxel Balanced 2x & Adaptive 100 FPS'
+        Test-Stream $BuildFolder 'Frayxel Balanced' @{fg_engine='frayxel';fx_dx11=[bool]$FxDx11;fx_balanced=$true;factor=2}
+        Test-Stream $BuildFolder 'Frayxel Balanced' @{fg_engine='frayxel';fx_dx11=[bool]$FxDx11;fx_balanced=$true;adaptive=$true;target=100;factor=6}
         Write-Host 'Testing Frayxel Adaptive 100 FPS'
         Test-Stream $BuildFolder 'Frayxel Standard' @{fg_engine='frayxel';fx_dx11=[bool]$FxDx11;adaptive=$true;target=100;factor=6}
         Test-Stream $BuildFolder 'Frayxel Performance' @{fg_engine='frayxel';fx_dx11=[bool]$FxDx11;fx_performance=$true;adaptive=$true;target=120;factor=6}

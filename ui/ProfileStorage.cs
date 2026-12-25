@@ -8,10 +8,10 @@ public sealed partial class MainWindow
     private sealed record Archive(int Schema,Dictionary<string,Settings> Profiles);
     private static Settings Shared(Settings s)=>s with{
         AutoStart=false,Executable=null,WindowKey=null,ProcessName="",Screen=null,Dxgi=false,Backend=0,GpuId=null,CaptureCard=0,Transfer=0,TransferLimit=0,FallbackEnabled=true,
-        PauseEnabled=false,ToggleEnabled=false,OsdEnabled=false,Csv=false
+        PauseEnabled=false,ToggleEnabled=false,OsdEnabled=false,AutoGrabEnabled=false,Csv=false,GpuPriorityLevel=1
     };
     private static Settings Validate(Settings? s){
-        if(s==null || s.Schema!=1 || s.FrameEngine is <0 or >4 || s.FluxModel<0 || s.FluxModel>=FluxModels.Length || s.RifeModel<0 || s.RifeModel>=RifeModels.Length || s.FxMode is <0 or >5 || s.FxVersion is <0 or >2 || s.FxBackend is <0 or >2 || s.Mode is <0 or >4 || s.FrameModel is <0 or >2 ||
+        if(s==null || s.Schema!=1 || s.FrameEngine is <0 or >4 || s.FluxModel<0 || s.FluxModel>=FluxModels.Length || s.RifeModel<0 || s.RifeModel>=RifeModels.Length || s.FxMode is <0 or >5 || s.FxVersion is <0 or >3 || s.FxBackend is <0 or >2 || s.Mode is <0 or >4 || s.FrameModel is <0 or >2 ||
             s.MotionSize is <0 or >9 || s.Filter is < -1 or >6 || s.Target is <24 or >360 ||
             s.Depth is <1 or >3 || s.Latency is <1 or >3 || s.Osd is <0 or >2 ||
             s.Font is <12 or >36 || s.Alpha is <0 or >100 || s.Fov is <10 or >170 ||
@@ -19,7 +19,7 @@ public sealed partial class MainWindow
             s.AnchorMode is <0 or >3 || s.MotionPasses is <0 or >4 || s.RepairMode is <0 or >3 || s.Trajectory is <0 or >2 ||
             s.RenderPath is <0 or >2 || s.LinearTime is <0 or >2 || s.BlendMode is <0 or >2 ||
             s.Strength is <0 or >100 || s.WarpStrength is <0 or >100 || s.PointerScale is <50 or >300 ||
-            s.CaptureCard is <0 or >2 || s.Transfer is <0 or >2 || s.TransferLimit is <0 or >2 || s.Backend is <0 or >1 ||
+            s.CaptureCard is <0 or >2 || s.Transfer is <0 or >2 || s.TransferLimit is <0 or >2 || s.Backend is <0 or >1 || s.GpuPriorityLevel is <0 or >1 ||
             s.GpuId!=null && !System.Text.RegularExpressions.Regex.IsMatch(s.GpuId,@"\A(?:[0-9a-f]{4,8}:[0-9a-f]{4,8}(?:#[1-9][0-9]*)?|luid:[0-9a-f]{16})\z") ||
             s.Gpu is <0 or >2 || s.Corner is <0 or >3 || s.Color is <0 or >2 ||
             s.Rows is {Length:>4} || s.Rows?.Any(x=>x<0||x>7)==true ||
@@ -85,7 +85,7 @@ public sealed partial class MainWindow
                     var stem=name.Length>0?name:"Default";
                     string next=stem;
                     for(int i=2;File.Exists(Path.Combine(ProfileDir,$"game-{next}.json"));i++)next=$"{stem} ({i})";
-                    WriteProfile(Path.Combine(ProfileDir,$"game-{next}.json"),s with{AutoStart=false,PauseEnabled=false,ToggleEnabled=false,OsdEnabled=false});
+                    WriteProfile(Path.Combine(ProfileDir,$"game-{next}.json"),s with{AutoStart=false,PauseEnabled=false,ToggleEnabled=false,OsdEnabled=false,AutoGrabEnabled=false});
                     Profiles.Items.Add(next);
                 }
             }

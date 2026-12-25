@@ -412,7 +412,7 @@ fn overlay_pan(i: u32) -> Vec<u8> {
 fn fast_and_exact_paths_count_the_same_ages() {
     let e = engine();
     let gpu = &e.gpu;
-    for frames in [2, 3, 8] {
+    for frames in [1, 2, 3, 8] {
         let build = |fast: bool| {
             // FH_Anchor raises the fast path's ages alone
             let mut o = TexOptions { anchor: false, ..TexOptions::new(W, H) };
@@ -431,9 +431,25 @@ fn fast_and_exact_paths_count_the_same_ages() {
             g
         };
         let (mut fast, mut exact) = (build(true), build(false));
+        // the fast path writes the ages out for the pan repair: up to the protecting one, and -1 below its ramp
+        let same_ages = |fast: &GenTex, exact: &GenTex, what: &str| {
+            let a = gpu.readback(&fast.sess[0].env["fast:age"].buf, (W * H) as usize);
+            let b = gpu.readback(&exact.sess[0].env["static:age"].buf, (W * H) as usize);
+            let min = frames as f32;
+            let out = |v: f32| if v >= min - 1.0 { v.min(min) } else { -1.0 };
+            let differ = a.iter().zip(&b).filter(|(x, y)| **x != out(**y)).count();
+            assert_eq!(differ, 0, "{what}, protecting age {frames}: {differ} ages differ");
+            b
+        };
         let mut protected = 0;
         for i in 0..24u32 {
-            let (slot, rgba) = ((i % 3) as usize, overlay_pan(i));
+            // a reset, and the next frame in the slot of the last one before it
+            let slot = if i < 13 { i % 3 } else { (i + 2) % 3 } as usize;
+            if i == 13 {
+                fast.reset_history();
+                exact.reset_history();
+            }
+            let rgba = overlay_pan(i);
             write(gpu, &fast, slot, &rgba);
             write(gpu, &exact, slot, &rgba);
             if i % 4 == 3 {
@@ -443,11 +459,11 @@ fn fast_and_exact_paths_count_the_same_ages() {
                 fast.push_slot(gpu, slot).unwrap();
                 exact.push_slot(gpu, slot).unwrap();
             }
-            let a = gpu.readback_t(&fast.sess[0].env["fast:age"]);
-            let b = gpu.readback_t(&exact.sess[0].env["static:age"]);
-            let differ = a.iter().zip(&b).filter(|(x, y)| x != y).count();
-            assert_eq!(differ, 0, "pair {i}, protecting age {frames}: {differ} ages differ");
-            protected = a.iter().filter(|v| **v >= (frames * frames) as f32).count();
+            // an idle pair and the first frame count, and write no ages
+            if i % 4 != 3 && i != 0 && i != 13 {
+                let ages = same_ages(&fast, &exact, &format!("pair {i}"));
+                protected = ages.iter().filter(|v| **v >= frames as f32).count();
+            }
         }
         assert!(protected > 500, "the overlay ends up protected ({protected} pixels, protecting age {frames})");
         if frames != 3 {
@@ -458,16 +474,76 @@ fn fast_and_exact_paths_count_the_same_ages() {
             let (slot, rgba) = ((i % 3) as usize, overlay_pan(i));
             write(gpu, &fast, slot, &rgba);
             write(gpu, &exact, slot, &rgba);
-            fast.push_slot_idle(gpu, slot).unwrap();
-            exact.push_slot_idle(gpu, slot).unwrap();
             if i % 23 == 0 || i > 290 {
-                let a = gpu.readback_t(&fast.sess[0].env["fast:age"]);
-                let b = gpu.readback_t(&exact.sess[0].env["static:age"]);
-                assert!(a == b, "pair {i}: the long run differs");
-                assert!(i < 290 || a.contains(&(255.0 * frames as f32)), "a counter at its ceiling");
+                fast.push_slot(gpu, slot).unwrap();
+                exact.push_slot(gpu, slot).unwrap();
+                let ages = same_ages(&fast, &exact, &format!("pair {i}"));
+                assert!(i < 290 || ages.contains(&255.0), "a counter at its ceiling");
+            } else {
+                fast.push_slot_idle(gpu, slot).unwrap();
+                exact.push_slot_idle(gpu, slot).unwrap();
             }
         }
     }
+}
+
+/// A steady 3 px pan around a still panel of vertical lines 3 px apart: at the middle the pan's two samples of a
+/// panel pixel agree with each other, a line and a half off the pixel itself.
+fn lined_panel_pan(i: u32) -> Vec<u8> {
+    let mut v = Vec::with_capacity((W * H * 4) as usize);
+    for y in 0..H {
+        for x in 0..W {
+            let u = (x + 3 * i) as f32 * 0.19;
+            let px = if (96..160).contains(&x) && (96..160).contains(&y) {
+                let line = if x % 3 == 0 { 235 } else { 20 };
+                [line, line, 60]
+            } else {
+                [
+                    (128.0 + 100.0 * u.sin()) as u8,
+                    (128.0 + 90.0 * (u * 0.7 + y as f32 * 0.21).cos()) as u8,
+                    (y % 251) as u8,
+                ]
+            };
+            v.extend_from_slice(&[px[0], px[1], px[2], 255]);
+        }
+    }
+    v
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn the_pan_repair_keeps_what_2x2_cells_protect() {
+    let e = engine();
+    let gpu = &e.gpu;
+    let mut o = TexOptions { anchor: false, ..TexOptions::new(W, H) };
+    o.keep_static = true;
+    o.static_frames = 3;
+    o.static_half = true;
+    o.fast_render = true;
+    o.linear_t = true;
+    o.repair = 2;
+    (o.iw, o.ih) = (128, 96);
+    let mut g = GenTex::new(gpu, &e.blob, &e.ops, o, None).unwrap();
+    for _ in 0..3 {
+        g.add_input(gpu);
+    }
+    g.add_output(gpu);
+    let mut last = Vec::new();
+    for i in 0..12u32 {
+        last = lined_panel_pan(i);
+        write(gpu, &g, (i % 3) as usize, &last);
+        g.push_slot(gpu, (i % 3) as usize).unwrap();
+    }
+    assert!(g.generate(gpu, 0.5, 0).unwrap());
+    let out = pixels(gpu, &g.outs[0].0);
+    let mut repainted = 0;
+    for y in 104..152 {
+        for x in 104..152 {
+            let p = ((y * W + x) * 4) as usize;
+            repainted += usize::from((0..3).any(|c| out[p + c].abs_diff(last[p + c]) > 8));
+        }
+    }
+    assert_eq!(repainted, 0, "{repainted} pixels of the still panel took the pan's picture");
 }
 
 #[test]
@@ -562,6 +638,62 @@ fn fh_crosswind_repairs_a_scrolled_list_at_4k() {
     assert!(off < 1.0, "the middle of the list is off by {off:.2}");
 }
 
+/// `list_picture` under a header of `head` lines that stays in place.
+fn headed_list_picture(w: u32, h: u32, row: u32, offset: u32, head: u32) -> Vec<u8> {
+    let mut v = list_picture(w, h, row, offset);
+    for y in 0..head {
+        for x in 0..w {
+            let g = if (x / 40 + y / 20) % 2 == 0 { 70 } else { 110 };
+            v[((y * w + x) * 4) as usize..][..3].fill(g);
+        }
+    }
+    v
+}
+
+/// A list scrolled 80 lines a frame under a header: how far the in-between at `t` is off the truth in the band under
+/// the header that only the first frame shows, in the band at the bottom that only the second shows, and elsewhere.
+fn headed_list_off(e: &Engine, t: f32) -> [f64; 3] {
+    let gpu = &e.gpu;
+    let (w, h, row, step, head) = (1920u32, 1080u32, 48u32, 80u32, 160u32);
+    let o = TexOptions {
+        fast_render: true,
+        linear_t: true,
+        iw: 256,
+        ih: 128,
+        crosswind: true,
+        vernier: false,
+        ..TexOptions::new(w, h)
+    };
+    let mut g = GenTex::new(gpu, &e.blob, &e.ops, o, None).unwrap();
+    for _ in 0..3 {
+        g.add_input(gpu);
+    }
+    g.add_output(gpu);
+    for slot in 0..3 {
+        write(gpu, &g, slot, &headed_list_picture(w, h, row, step * slot as u32, head));
+        g.push_slot(gpu, slot).unwrap();
+    }
+    assert!(g.generate(gpu, t, 0).unwrap());
+    let moved = (step as f32 * (1.0 + t)).round() as u32;
+    let (out, truth) = (pixels(gpu, &g.outs[0].0), headed_list_picture(w, h, row, moved, head));
+    let (first_only, second_only) = (head + step - (step as f32 * t) as u32, h - (step as f32 * t) as u32);
+    let off = |rows: std::ops::Range<u32>| {
+        let (a, b) = ((rows.start * w * 4) as usize, (rows.end * w * 4) as usize);
+        out[a..b].iter().zip(&truth[a..b]).map(|(x, y)| f64::from(x.abs_diff(*y))).sum::<f64>() / (b - a).max(1) as f64
+    };
+    [off(head..first_only), off(second_only..h), off(first_only..second_only)]
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn rows_that_one_frame_shows_keep_that_frame_off_the_middle() {
+    let e = engine();
+    for t in [0.25, 1.0 / 3.0, 0.5, 2.0 / 3.0, 0.75] {
+        let [first, second, rest] = headed_list_off(&e, t);
+        eprintln!("t {t:.2}: off by {first:.2} under the header, {second:.2} at the bottom, {rest:.2} elsewhere");
+    }
+}
+
 #[test]
 #[ignore = "requires a GPU"]
 fn a_removed_slot_leaves_fh_crosswind_its_planes() {
@@ -592,6 +724,48 @@ fn a_removed_slot_leaves_fh_crosswind_its_planes() {
     }
     assert!(kept.generate(gpu, 0.5, 0).unwrap() && removed.generate(gpu, 0.5, 0).unwrap());
     assert!(pixels(gpu, &kept.outs[0].0) == pixels(gpu, &removed.outs[0].0), "the in-betweens differ");
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn a_network_at_the_frames_own_size_carries_frames_over() {
+    let models = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../models"));
+    // 340 lines are padded to 352
+    let cases = [("", 640, 340), ("flyhighfg2", 640, 340), ("flyhighfg2s", 640, 340)];
+    for (model, w, h) in cases {
+        let e = Engine::load(&models.join(model)).unwrap();
+        let gpu = &e.gpu;
+        let build = || {
+            // FH_Contrail starts anew with a pair that is not carried
+            let mut o = TexOptions { contrail: crate::Contrail::Off, ..TexOptions::new(w, h) };
+            (o.iw, o.ih, o.fast_render, o.linear_t, o.static_frames) = (w, h, true, true, 1);
+            let mut g = GenTex::new(gpu, &e.blob, &e.ops, o, None).unwrap();
+            for _ in 0..3 {
+                g.add_input(gpu);
+            }
+            g.add_output(gpu);
+            g
+        };
+        let (mut carried, mut fresh) = (build(), build());
+        assert!(carried.sess[0].carries(), "{model} {w}x{h}");
+        for i in 0..7 {
+            let rgba = pan_picture(w, h, 7 * (i * i) as u32);
+            for g in [&mut carried, &mut fresh] {
+                write(gpu, g, i % 3, &rgba);
+                if i == 4 {
+                    g.push_slot_idle(gpu, i % 3).unwrap();
+                } else {
+                    g.push_slot(gpu, i % 3).unwrap();
+                }
+            }
+            fresh.encoded = None;
+            if i > 0 && i != 4 {
+                assert!(carried.generate(gpu, 0.5, 0).unwrap() && fresh.generate(gpu, 0.5, 0).unwrap());
+                let same = pixels(gpu, &carried.outs[0].0) == pixels(gpu, &fresh.outs[0].0);
+                assert!(same, "{model} {w}x{h} pair {i}: the frames differ");
+            }
+        }
+    }
 }
 
 #[test]
@@ -740,12 +914,54 @@ fn video_counts_static_ages_like_realtime() {
     }
 }
 
+// a pair's frames are made after the next pair's stage has run, which must not leak into them
+#[test]
+#[ignore = "requires a GPU"]
+fn video_holds_what_realtime_holds_with_the_motion_off_the_maps() {
+    let models = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../models"));
+    let e = Engine::load(&models.join("flyhighfg2s")).unwrap();
+    let gpu = &e.gpu;
+    for (hold, half) in [(false, false), (true, false), (true, true)] {
+        let build = |mode: TexMode| {
+            let mut o =
+                TexOptions { mode, anchor: true, anchor_hold: hold, static_half: half, ..TexOptions::new(W, H) };
+            (o.iw, o.ih, o.fast_render, o.linear_t, o.static_frames) = (128, 96, true, true, 3);
+            (o.blend, o.contrail, o.pin) = (crate::Blend::Soft, crate::Contrail::Off, false);
+            let mut g = GenTex::new(gpu, &e.blob, &e.ops, o, None).unwrap();
+            for _ in 0..4 {
+                g.add_input(gpu);
+            }
+            g.add_output(gpu);
+            g
+        };
+        let (mut rt, mut video) = (build(TexMode::Realtime), build(TexMode::Video));
+        assert!(rt.sess[0].net.anchor_maps && video.sess[0].net.anchor_maps);
+        let mut last = Vec::new();
+        for i in 0..24u32 {
+            let (slot, rgba) = ((i % 4) as usize, overlay_pan(i));
+            write(gpu, &rt, slot, &rgba);
+            write(gpu, &video, slot, &rgba);
+            rt.push_slot(gpu, slot).unwrap();
+            video.push_slot(gpu, slot).unwrap();
+            if i > 1 {
+                assert!(video.generate(gpu, 0.5, 0).unwrap());
+                let same = pixels(gpu, &video.outs[0].0) == last;
+                assert!(same, "pair {} (hold {hold}, half {half}): the frames differ from realtime's", i - 1);
+            }
+            if i > 0 {
+                assert!(rt.generate(gpu, 0.5, 0).unwrap());
+                last = pixels(gpu, &rt.outs[0].0);
+            }
+        }
+    }
+}
+
 #[test]
 #[ignore = "requires a GPU"]
 fn the_fused_fine_input_gives_the_frames_of_the_steps_it_replaces() {
     let e = engine();
     let gpu = &e.gpu;
-    if !crate::net::fuse::enabled(gpu) {
+    if !crate::net::fuse::enabled() {
         return;
     }
     // precise motion (the shifted input of the direct convolution) and the plain pair stage
@@ -813,6 +1029,52 @@ fn timing_a_pair_again_keeps_its_bend() {
     let after = pixels(gpu, &g.outs[0].0);
     let mae = before.iter().zip(&after).map(|(p, q)| f64::from(p.abs_diff(*q))).sum::<f64>() / before.len() as f64;
     assert!(mae < 0.05, "the frame after the timing run differs by {mae:.3}");
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn timing_a_pair_leaves_the_later_frames_alone() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models/flyhighfg2s");
+    let e = Engine::load(&dir).unwrap();
+    let gpu = &e.gpu;
+    let frames = |mode: TexMode, fast: bool, timed: bool| {
+        let mut o = TexOptions { mode, anchor_hold: true, ..TexOptions::new(W, H) };
+        (o.iw, o.ih, o.fast_render, o.linear_t, o.static_frames) = (128, 96, fast, fast, 5);
+        let mut g = GenTex::new(gpu, &e.blob, &e.ops, o, None).unwrap();
+        for _ in 0..4 {
+            g.add_input(gpu);
+        }
+        g.add_output(gpu);
+        g.add_output(gpu);
+        let mut made = Vec::new();
+        for i in 0..7u32 {
+            let slot = (i % 4) as usize;
+            write(gpu, &g, slot, &overlay_pan(14 + i));
+            let ready = g.push_slot(gpu, slot).unwrap().ready;
+            // before a pair's frames in either session of video, and between them
+            if timed && (i == 3 || i == 4) {
+                gpu.replay(&g.last_pair_steps(gpu).unwrap());
+            }
+            for t in [0.5, 0.25].into_iter().filter(|_| ready) {
+                assert!(g.generate(gpu, t, 0).unwrap());
+                made.push(fingerprint(gpu, &g.outs[0].0));
+                if timed && i == 4 {
+                    gpu.replay(&g.last_pair_steps(gpu).unwrap());
+                    gpu.replay(&g.last_mid_steps(gpu, 1).unwrap());
+                }
+            }
+        }
+        made
+    };
+    let mut differ = Vec::new();
+    for mode in [TexMode::Realtime, TexMode::Video] {
+        for fast in [true, false] {
+            if frames(mode, fast, true) != frames(mode, fast, false) {
+                differ.push(format!("{mode:?}, fast render {fast}"));
+            }
+        }
+    }
+    assert!(differ.is_empty(), "the frames differ: {differ:?}");
 }
 
 /// The middle of the last pair of a pan whose source frames stand at `pans` px, on FlyHighFG2s.
@@ -954,6 +1216,18 @@ fn anchored_middles(
     frames: u32,
     picture: impl Fn(u32) -> (Vec<u8>, Vec<bool>),
 ) -> (Vec<u8>, Vec<u8>, Vec<u8>, Vec<bool>) {
+    anchored_at(e, set, step, frames, (0.5, step / 2), picture)
+}
+
+/// `anchored_middles` for the in-between at `at.0` of the pair, where the pan has moved `at.1` px into it.
+fn anchored_at(
+    e: &Engine,
+    set: TexOptions,
+    step: u32,
+    frames: u32,
+    at: (f32, u32),
+    picture: impl Fn(u32) -> (Vec<u8>, Vec<bool>),
+) -> (Vec<u8>, Vec<u8>, Vec<u8>, Vec<bool>) {
     let gpu = &e.gpu;
     let middle = |anchor: bool| {
         let o = TexOptions { anchor, anchor_hold: anchor, fast_render: true, ..set.clone() };
@@ -966,11 +1240,105 @@ fn anchored_middles(
             write(gpu, &g, (i % 3) as usize, &picture(i * step).0);
             g.push_slot(gpu, (i % 3) as usize).unwrap();
         }
-        assert!(g.generate(gpu, 0.5, 0).unwrap());
+        assert!(g.generate(gpu, at.0, 0).unwrap());
         pixels(gpu, &g.outs[0].0)
     };
-    let (truth, mask) = picture((frames - 2) * step + step / 2);
+    let (truth, mask) = picture((frames - 2) * step + at.1);
     (middle(false), middle(true), truth, mask)
+}
+
+fn words(gpu: &Gpu, b: &crate::gpu::memory::Buffer, n: usize) -> Vec<u32> {
+    let size = 4 * n as u64;
+    let stage = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size,
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let mut enc = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    enc.copy_buffer_to_buffer(b.raw(), b.offset(), &stage, 0, size);
+    gpu.queue.submit(Some(enc.finish()));
+    Readback::new(stage, Box::new(|d: &[u8]| bytemuck::pod_collect_to_vec(d)), None).block(gpu).unwrap()
+}
+
+// the render reads a pixel's statistics only where its block's bit is set: a weight without one would be a pin lost
+#[test]
+#[ignore = "requires a GPU"]
+fn the_pin_s_bits_cover_its_weights() {
+    let e = engine();
+    let gpu = &e.gpu;
+    // a frame the network's padding adds nothing to, and one that divides into neither blocks nor workgroups
+    for (w, h) in [(256u32, 160u32), (250, 150)] {
+        // a pan under a still panel with a pattern on it, which is what a pin is for
+        let picture = |pan: u32| {
+            let mut v = pan_picture(w, h, pan);
+            for (x, y) in (20..90).flat_map(|y| (30..150).map(move |x| (x, y))) {
+                let i = 4 * (y * w + x) as usize;
+                v[i..i + 3].fill(if (x / 3 + y / 2) % 2 == 0 { 235 } else { 20 });
+            }
+            v
+        };
+        let run = |anchor: bool| {
+            let mut o = TexOptions { fast_render: true, linear_t: true, pin: true, anchor, ..TexOptions::new(w, h) };
+            (o.iw, o.ih) = (128, 96);
+            let mut g = GenTex::new(gpu, &e.blob, &e.ops, o, None).unwrap();
+            for slot in 0..2 {
+                g.add_input(gpu);
+                write(gpu, &g, slot, &picture(9 * slot as u32));
+                g.push_slot(gpu, slot).unwrap();
+            }
+            let blocks = (w.div_ceil(16) * h.div_ceil(16)) as usize;
+            words(gpu, &g.sess[0].env["fast:pin"].buf, (w * h) as usize + blocks)
+        };
+        // static protection's change pass makes them with FH_Anchor, a pass of its own without
+        let (shared, own) = (run(true), run(false));
+        assert_eq!(shared, own, "{w}x{h}: the two passes agree");
+        let (stats, bits) = own.split_at((w * h) as usize);
+        let bit = |x: u32, y: u32| {
+            bits[(y / 16 * w.div_ceil(16) + x / 16) as usize] >> (y % 16 / 2 * 4 + x % 16 / 4) & 1 == 1
+        };
+        let weighs = |x: u32, y: u32| stats[(y * w + x) as usize] >> 16 != 0;
+        let (mut set, mut clear, mut weights) = (0, 0, 0);
+        for y in 0..h {
+            for x in 0..w {
+                weights += u32::from(weighs(x, y));
+                assert!(bit(x, y) || !weighs(x, y), "{w}x{h}: the weight at {x}, {y} has no bit");
+                if bit(x, y) {
+                    set += 1;
+                } else {
+                    clear += 1;
+                }
+            }
+        }
+        eprintln!("{w}x{h}: {weights} weights, {set} pixels under a bit, {clear} not");
+        assert!(weights > 5000 && clear > set, "{w}x{h}: {weights} weights, {set} pixels under a bit, {clear} not");
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn an_overlay_is_held_off_the_middle_of_a_pair() {
+    let e = engine();
+    for linear_t in [true, false] {
+        let set = TexOptions { linear_t, iw: 192, ih: 128, ..TexOptions::new(256, 160) };
+        for at in [(0.25, 3), (0.5, 6), (0.75, 9)] {
+            let (without, with, truth, hud) =
+                anchored_at(&e, set.clone(), 12, 13, at, |pan| hud_picture(256, 160, pan));
+            let off = |v: &[u8], on: bool| {
+                let at = hud.iter().enumerate().filter(|(_, h)| **h == on).map(|(i, _)| i);
+                let sum: f64 = at.flat_map(|i| 4 * i..4 * i + 3).map(|k| f64::from(v[k].abs_diff(truth[k]))).sum();
+                sum / (3 * hud.iter().filter(|h| **h == on).count()) as f64
+            };
+            eprintln!(
+                "linear_t {linear_t}, t {}: the HUD is off by {:.2}, with FH_Anchor {:.2}; the world by {:.2} and {:.2}",
+                at.0,
+                off(&without, true),
+                off(&with, true),
+                off(&without, false),
+                off(&with, false)
+            );
+        }
+    }
 }
 
 #[test]

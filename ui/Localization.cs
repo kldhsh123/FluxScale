@@ -201,6 +201,7 @@ public sealed partial class MainWindow
         Csv.Content=T("log");
         OsdHelp.Text=T("osdHelp");
         OsdEnabled.Content=T("osdKey");
+        AutoGrabEnabled.Content=T("autoGrabKey");
         ThemePicker.Header=T("theme");
         Choices(ThemePicker,"system","light","dark");
         SettingsLanguage.Header=T("language");
@@ -246,8 +247,14 @@ public sealed partial class MainWindow
         Menuimport.Text=T("import");
         Menuexport.Text=T("export");
         foreach (var row in helpRows) TranslateHelp(row);
-        foreach (var field in new FrameworkElement[] { Targets, AutoGrabStart, AutoStart, SaveProfile, ToggleKey, PauseKey, OsdKey, ThemePicker, SettingsLanguage })
+        foreach (var field in new FrameworkElement[] { Targets, AutoGrabStart, AutoStart, SaveProfile, ToggleKey, PauseKey, OsdKey, AutoGrabKey, ThemePicker, SettingsLanguage })
             ToolTipService.SetToolTip(field, T("help" + field.Name));
+        if (IsChristmasWeek(DateTime.Now))
+        {
+            var greeting = T("christmasGreeting");
+            ToolTipService.SetToolTip(BrandIcon, greeting);
+            ToolTipService.SetToolTip(AboutIcon, greeting);
+        }
         applying = previousApplying;
         UpdateScaling();
         UpdateGeneration();

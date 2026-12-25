@@ -71,7 +71,7 @@ internal static class GpuScheduling
             if (args.Length is not (3 or 4) || args[0] != Switch ||
                 !int.TryParse(args[1], out var pid) ||
                 !long.TryParse(args[2], out var created)) return 1;
-            int priority = High;
+            int priority = Realtime;
             if (args.Length == 4 && (!int.TryParse(args[3], out priority) || priority is < Idle or > Realtime))
                 return 1;
             using var process = Process.GetProcessById(pid);
@@ -91,7 +91,7 @@ internal static class GpuScheduling
 public sealed partial class MainWindow
 {
     private int? originalGpuPriority;
-    private int appliedGpuPriority = GpuScheduling.High;
+    private int appliedGpuPriority = GpuScheduling.Realtime;
     private bool changingGpuPriority;
     private bool syncingGpuSwitch;
 
@@ -209,9 +209,32 @@ public sealed partial class MainWindow
         }
     }
 
+    private void PersistGpuPriorityLevel()
+    {
+        if (closed || keys == null || Profiles.SelectedIndex < 0) return;
+        try
+        {
+            Directory.CreateDirectory(ProfileDir);
+            var path = ProfileFile;
+            Settings baseCfg = File.Exists(path)
+                ? (Profiles.SelectedIndex > 0 ? ReadProfile((string)Profiles.SelectedItem) : LoadSafe(path))
+                : ReadSettings();
+            if (Profiles.SelectedIndex <= 0)
+                baseCfg = baseCfg with { ProcessName = "", Executable = null, WindowKey = null, AutoStart = false };
+            int level = GpuPriorityLevel.SelectedIndex == 1 ? 1 : 0;
+            WriteProfile(path, baseCfg with { GpuPriorityLevel = level });
+        }
+        catch (Exception ex) { Status.Text = ex.Message; }
+    }
+
     private async void GpuPriorityLevel_Changed(object sender, Microsoft.UI.Xaml.Controls.SelectionChangedEventArgs e)
     {
-        if (applying || syncingGpuSwitch || !originalGpuPriority.HasValue) return;
+        if (applying || syncingGpuSwitch || closed || keys == null || Profiles.SelectedIndex < 0) return;
+        if (!originalGpuPriority.HasValue)
+        {
+            PersistGpuPriorityLevel();
+            return;
+        }
         var process = engine;
         int target = SelectedGpuPriority();
         if (changingGpuPriority || process == null || process.HasExited || target == appliedGpuPriority) return;
@@ -221,6 +244,7 @@ public sealed partial class MainWindow
         {
             if (!await SetGpuPriorityAsync(process, target)) return;
             appliedGpuPriority = target;
+            PersistGpuPriorityLevel();
             if (!running) Status.Text = T("gpuPriorityEnabled", GpuPriorityName(target));
             LogEngine($"GPU scheduling class: {GpuScheduling.Read(process)}");
             refreshDiagnostics?.Invoke();

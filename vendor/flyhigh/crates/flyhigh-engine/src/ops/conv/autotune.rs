@@ -3,9 +3,9 @@
 use crate::gpu::memory::Buffer;
 use crate::model::graph::count_uses;
 use crate::{
-    build, cand_list, cand_name, patch_list, wino_list, Blob, BuildCtx, ConvArgs, Gpu, OpOutput, Tensor, TiledOpts,
-    TuneTable, CAND_DIRECT, CAND_DIRECT2, CAND_DIRECT64, CAND_PATCH, CAND_TC, CAND_TILED, CAND_TILED16, CAND_TILED8,
-    CAND_TILED88, CAND_TILED8P, CAND_TILEDM32, CAND_TILEDN8, CAND_WINO, CAND_WINO64,
+    build, cand_fits_subgroups, cand_list, cand_name, patch_list, wino_list, Blob, BuildCtx, ConvArgs, Gpu, OpOutput,
+    Tensor, TiledOpts, TuneTable, CAND_DIRECT, CAND_DIRECT2, CAND_DIRECT64, CAND_PATCH, CAND_TC, CAND_TILED,
+    CAND_TILED16, CAND_TILED8, CAND_TILED88, CAND_TILED8P, CAND_TILEDM32, CAND_TILEDN8, CAND_WINO, CAND_WINO64,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -111,6 +111,7 @@ impl<'a> BuildCtx<'a> {
         let (hout, wout) = ((x.h + 2 - 3) / stride + 1, (x.w + 2 - 3) / stride + 1);
         let cands: Vec<u8> = cand_list(g.coop, cout, hout, wout, direct_ok)
             .into_iter()
+            .filter(|&c| cand_fits_subgroups(c, g.sub32))
             .chain(wino_list(stride))
             .chain(patch_list(stride))
             .collect();
@@ -267,6 +268,7 @@ pub async fn autotune(gpu: &Gpu, blob: &Blob, ops: &[Value], req: &TuneRequest) 
         let mut best = (f64::INFINITY, if gpu.coop { CAND_TC } else { CAND_TILED });
         let cands = cand_list(gpu.coop, s.cout, hout, wout, direct_ok)
             .into_iter()
+            .filter(|&c| cand_fits_subgroups(c, gpu.sub32))
             .chain(wino_list(s.stride))
             .chain(patch_list(s.stride));
         for cand in cands {

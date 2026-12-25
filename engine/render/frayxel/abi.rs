@@ -1,4 +1,4 @@
-// Frayxel 0.7.5 V2, Windows x64. See vendor/frayxel/frayxel_rt{,_d3d12}.h.
+// Frayxel 0.8.1 V2, Windows x64. See vendor/frayxel/frayxel_rt{,_d3d12}.h.
 use anyhow::{Context, Result, ensure};
 use std::ffi::{CStr, c_char, c_void};
 use windows::{
@@ -11,6 +11,10 @@ use windows::{
 pub type Ptr = *mut c_void;
 pub const VERSION: u32 = 0x20000;
 pub const MAX_OUTPUTS: usize = 5;
+pub const STATUS_UNSUPPORTED: i32 = -2;
+pub const VARIANT_STANDARD: u32 = 0;
+pub const VARIANT_PERFORMANCE: u32 = 1;
+pub const VARIANT_BALANCED: u32 = 2;
 pub const CAP_FLOW: u32 = 1;
 pub const CAP_MODEL_2X: u32 = 2;
 pub const CAP_TIMING: u32 = 8;

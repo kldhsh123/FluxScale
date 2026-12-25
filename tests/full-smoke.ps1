@@ -382,6 +382,18 @@ try {
         }
     }
 
+    Invoke-Case 'Frayxel: Balanced DX12 2x & Adaptive 100 FPS' {
+        $r1 = Test-EngineStream 'Frayxel Balanced DX12 2x' @{ fg_engine = 'frayxel'; fx_balanced = $true; factor = 2 } {
+            param($s)
+            if ($s.generation.model -notin 'Frayxel Balanced', 'Frayxel Standard') { throw "Wrong Frayxel Balanced model: $($s.generation.model)" }
+        }
+        $r2 = Test-EngineStream 'Frayxel Balanced DX12 Adaptive' @{ fg_engine = 'frayxel'; fx_balanced = $true; adaptive = $true; target = 100; factor = 6 } {
+            param($s)
+            if ($s.generation.model -notin 'Frayxel Balanced', 'Frayxel Standard' -or !$s.generation.adaptive) { throw 'Frayxel Balanced Adaptive mismatch' }
+        }
+        "$r1 | $r2"
+    }
+
     Invoke-Case 'Frayxel: Performance DX12 2x & Adaptive 120 FPS' {
         $r1 = Test-EngineStream 'Frayxel Perf DX12 2x' @{ fg_engine = 'frayxel'; fx_performance = $true; factor = 2 } {
             param($s)
@@ -410,11 +422,16 @@ try {
         "$r1 | $r2 | $r3"
     }
 
-    Invoke-Case 'Frayxel: Performance DX11 2x' {
-        Test-EngineStream 'Frayxel Perf DX11' @{ fg_engine = 'frayxel'; fx_dx11 = $true; fx_performance = $true; factor = 2 } {
+    Invoke-Case 'Frayxel: Balanced & Performance DX11 2x' {
+        $r1 = Test-EngineStream 'Frayxel Balanced DX11' @{ fg_engine = 'frayxel'; fx_dx11 = $true; fx_balanced = $true; factor = 2 } {
+            param($s)
+            if ($s.generation.api -ne 'dx11' -or $s.generation.model -notin 'Frayxel Balanced', 'Frayxel Standard') { throw 'Frayxel Balanced DX11 mismatch' }
+        }
+        $r2 = Test-EngineStream 'Frayxel Perf DX11' @{ fg_engine = 'frayxel'; fx_dx11 = $true; fx_performance = $true; factor = 2 } {
             param($s)
             if ($s.generation.api -ne 'dx11' -or $s.generation.model -ne 'Frayxel Performance') { throw 'Frayxel Perf DX11 mismatch' }
         }
+        "$r1 | $r2"
     }
 
     Invoke-Case 'Frayxel: AI Motion Fusion (DX11 2x)' {
@@ -424,7 +441,7 @@ try {
         }
     }
 
-    Invoke-Case 'Frayxel: Standard & Performance Vulkan (2x / 6x / Adaptive)' {
+    Invoke-Case 'Frayxel: Standard, Balanced & Performance Vulkan (2x / 6x / Adaptive)' {
         $r1 = Test-EngineStream 'Frayxel Std VK 6x' @{ backend = 'vulkan'; fg_engine = 'frayxel'; factor = 6 } {
             param($s)
             if ($s.generation.api -ne 'vulkan' -or $s.generation.factor -ne 6) { throw 'Frayxel Vulkan 6x mismatch' }
@@ -433,11 +450,15 @@ try {
             param($s)
             if ($s.generation.api -ne 'vulkan' -or !$s.generation.adaptive) { throw 'Frayxel Vulkan Adaptive mismatch' }
         }
-        $r3 = Test-EngineStream 'Frayxel Perf VK 2x' @{ backend = 'vulkan'; fg_engine = 'frayxel'; fx_performance = $true; factor = 2 } {
+        $r3 = Test-EngineStream 'Frayxel Balanced VK 2x' @{ backend = 'vulkan'; fg_engine = 'frayxel'; fx_balanced = $true; factor = 2 } {
+            param($s)
+            if ($s.generation.api -ne 'vulkan' -or $s.generation.model -notin 'Frayxel Balanced', 'Frayxel Standard') { throw 'Frayxel Balanced Vulkan mismatch' }
+        }
+        $r4 = Test-EngineStream 'Frayxel Perf VK 2x' @{ backend = 'vulkan'; fg_engine = 'frayxel'; fx_performance = $true; factor = 2 } {
             param($s)
             if ($s.generation.api -ne 'vulkan' -or $s.generation.model -ne 'Frayxel Performance') { throw 'Frayxel Perf Vulkan mismatch' }
         }
-        "$r1 | $r2 | $r3"
+        "$r1 | $r2 | $r3 | $r4"
     } $(if ($SkipVulkan) { '-SkipVulkan' } else { '' })
 
     Invoke-Case 'Frayxel: HDR scRGB (DX12 2x + Adaptive, DX11 2x)' {

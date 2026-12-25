@@ -254,6 +254,10 @@ pub struct StreamReport {
     /// HDR frames: their format and encoding as the stream runs them (`SessionOptions::frames`); none for rgba8
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frames: Option<crate::FramesReport>,
+    /// The options that were on and are left out, and what each needs (`SessionReport::dropped`); with `mode` and
+    /// `cadence` among them. What an auto setting gave up for `precise_budget_ms` is not here: the fields above say it.
+    #[serde(default)]
+    pub dropped: Vec<crate::Dropped>,
 }
 
 /// The GPU times `Stream::gpu_times` has back: the latest pair stage's and in-between's milliseconds (None until the
@@ -429,6 +433,8 @@ pub struct Stream {
     costs: Costs,
     /// the place of the running model in the ladder (`open_ladder`) and its name
     model: (usize, String),
+    /// the session options as the host gave them and whether the first model has a lifted level (`open_ladder`)
+    asked: Option<(SessionOptions, bool)>,
     stepping: Option<Stepping>,
     _release: Release,
 }
@@ -543,7 +549,7 @@ impl Stream {
                     hold_mean: opts.held_frames.map(|h| h.mean),
                     hold_max: opts.held_frames.map_or(0.0, |h| h.max),
                     // cadence re-timing spreads such a change over the frames it was held for, and needs it as motion
-                    step_after_hold: opts.held_frames.is_some() && !opts.cadence,
+                    step_after_hold: opts.held_frames.is_some() && !(opts.cadence && opts.mode == Mode::Video),
                     // the real cuts a burst lets through are ghosts as a blend and clean steps with nearest source
                     burst: opts.mode == Mode::Video && near,
                 },
@@ -570,6 +576,7 @@ impl Stream {
             cost_key: String::new(),
             costs: Costs::default(),
             model: (0, String::new()),
+            asked: None,
             stepping: None,
             _release: Release::new(gpu),
         })
@@ -608,6 +615,7 @@ impl Stream {
         };
         let cost_keys: Vec<String> = models.iter().map(|model| cost_key(model, session, opts)).collect();
         stream.model = (m, models[m].info().name.clone());
+        stream.asked = Some((SessionOptions { tune: None, ..session.clone() }, models[0].blob().lifts()));
         stream.cost_key = cost_keys[m].clone();
         let fps = if session.source_fps > 0.0 { session.source_fps } else { 60.0 };
         let budget_ms = session.precise_budget_ms * 60.0 / fps;
@@ -1125,6 +1133,7 @@ impl Stream {
         let (pair, mid) = self.measure_steps(gpu)?;
         let pair_ms = gpu.time_for_budget_ms_async(&pair, PRECISE_PROBE_RUNS, 0.0, PRECISE_PROBE_RAMP_MS, now).await;
         let mid_ms = gpu.time_for_budget_ms_async(&mid, PRECISE_PROBE_RUNS, 0.0, 0.0, now).await;
+        gpu.not_lost()?;
         Ok(self.measured(gpu, pair_ms, mid_ms))
     }
 
@@ -1177,6 +1186,7 @@ impl Stream {
             Timing::Waiting => Progress::Waiting,
             Timing::Working => Progress::Working,
             Timing::Done(ms) => {
+                gpu.not_lost()?;
                 if let Some(mid) = m.mid.take() {
                     m.steps = mid;
                     m.pair_ms = ms;
@@ -1301,7 +1311,13 @@ impl Stream {
             return Ok(if self.auto_tiers.is_some() { Progress::Working } else { Progress::Done });
         }
         if w.timing.is_none() {
-            let Some(steps) = self.precise_probe(gpu)? else { return Ok(Progress::Done) };
+            let Some(steps) = self.precise_probe(gpu)? else {
+                // video mode has no pair to time again: the stage it opened on stays
+                if self.auto_tiers.take().is_some() {
+                    self.reset();
+                }
+                return Ok(Progress::Done);
+            };
             let timing = gpu.budget_timing(PRECISE_PROBE_RUNS, self.probe_budget_ms(), w.ramp);
             w.timing = Some((steps, timing));
             w.ramp = 0.0;
@@ -1312,6 +1328,7 @@ impl Stream {
             Timing::Waiting => Progress::Waiting,
             Timing::Working => Progress::Working,
             Timing::Done(ms) => {
+                gpu.not_lost()?;
                 w.timing = None;
                 w.settle = Some(ms);
                 Progress::Working
@@ -1591,6 +1608,23 @@ impl Stream {
         &self.counters
     }
 
+    fn dropped(&self) -> Vec<crate::Dropped> {
+        let video = self.opts.mode == Mode::Video;
+        let host = |lifts| crate::session::Host {
+            core: false,
+            video,
+            cadence: self.gen.cadence(),
+            lifts,
+            // FH_Contrail runs in realtime only, so video mode cannot tell what the model has
+            bends: video || self.gen.sess[0].contrail_bends(),
+        };
+        let mut dropped = self.asked.as_ref().map_or_else(Vec::new, |(o, lifts)| o.dropped(&host(*lifts)));
+        if self.opts.cadence && !video {
+            dropped.push(crate::Dropped { option: "cadence".into(), needs: vec!["mode video".into()] });
+        }
+        dropped
+    }
+
     pub fn report(&self) -> StreamReport {
         let o = &self.gen.opts;
         StreamReport {
@@ -1634,6 +1668,7 @@ impl Stream {
             slice_costs: self.gen.step_costs_known(),
             costs: Costs { bytes: self.gen.bytes(), ..self.costs },
             frames: self.gen.frames_report(),
+            dropped: self.dropped(),
         }
     }
 }

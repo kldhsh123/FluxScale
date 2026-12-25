@@ -9,7 +9,11 @@ enum {
     FXRT_FAILED = -4, FXRT_ABI_MISMATCH = -5
 };
 enum { FXRT_FLOW = 0, FXRT_MODEL_2X = 1 };
-enum { FXRT_STANDARD = 0, FXRT_PERFORMANCE = 1 };
+// Keep the original numeric values. BALANCED uses full-resolution FLOW,
+// lumaMode=0 and no HALF_FLOW or PIXEL_ART. HDR uses standard precision.
+// PERFORMANCE + HALF_FLOW keeps full-size output. SDR uses UNORM8 for the
+// two finest active search levels when supported and lumaMode is zero.
+enum { FXRT_STANDARD = 0, FXRT_PERFORMANCE = 1, FXRT_BALANCED = 2 };
 enum { FXRT_RESET_BEFORE = 1u };
 enum { FXRT_CAP_FLOW = 1u, FXRT_CAP_MODEL_2X = 2u, FXRT_CAP_SELECT = 4u, FXRT_CAP_TIMING = 8u,
        FXRT_CAP_SCRGB = 16u, FXRT_CAP_HDR10_PQ = 32u, FXRT_CAP_PHASES = 64u };
