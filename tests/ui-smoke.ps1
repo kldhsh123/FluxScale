@@ -291,10 +291,13 @@ try{
     Select-Preview FrameEngine fluxEngine
     Check-Choices "FluxModel" @($english.fsfgBaseModel,$english.fsfgLiteModel,$english.fsfgProModel)
     Select-Preview FrameEngine frayxelEngine
+    Check-Choices "FxVersion" @($english.frayxelStandard,$english.frayxelBalanced,$english.frayxelPerformance,$english.frayxelAi)
+    Select-Preview FxBackend fxDx11
+    Select-Preview FxVersion frayxelBalanced
+    if(Find-Control FxPixel){throw 'Balanced mode should hide Pixel art'}
     Select-Preview FxVersion frayxelPerformance
     Check-Choices "FxMode" @($english.fixed2,$english.fixed3,$english.fixed4,$english.fixed5,$english.fixed6,$english.fxAdaptive)
     Select-Preview FxMode fixed4
-    Select-Preview FxBackend fxDx11
     foreach($name in 'FxWide','FxPixel'){
         (Find-Control $name).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
     }
@@ -302,7 +305,7 @@ try{
     if((Find-Control FxMode) -or (Find-Control FxWide)){throw 'Invalid AI settings visible'}
     Select-Preview FxVersion frayxelPerformance
     Check-Choices "FxMode" @($english.fixed4,$english.fixed2,$english.fixed3,$english.fixed5,$english.fixed6,$english.fxAdaptive)
-    if((Find-Control RenderBackend).Current.IsEnabled -or (Find-Control Warp).Current.IsEnabled){throw 'Frayxel constraints inactive'}
+    if((Find-Control RenderBackend) -or (Find-Control Warp)){throw 'Frayxel unsupported controls visible'}
     (Find-Control SaveProfile).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     Wait-Pattern 10
     $fxSettings=Get-Content -Raw $file|ConvertFrom-Json
@@ -322,7 +325,7 @@ try{
         $saved=Get-Content -Raw $file|ConvertFrom-Json
         if(!$saved.Independent -or $saved.Cursor){throw "Independent cursor preset failed: $preset"}
         if(!$saved.Full -or (Find-Control ShowFps).Current.IsEnabled){throw "Fullscreen preset failed: $preset"}
-        if($preset -eq "Competitive" -and ($saved.FrameEngine -ne 1 -or $saved.FxVersion -ne 0 -or $saved.FxMode -ne 0)){throw "Expected Frayxel Standard 2x"}
+        if($preset -eq "Competitive" -and ($saved.FrameEngine -ne 1 -or $saved.FxVersion -ne 3 -or $saved.FxMode -ne 0)){throw "Expected Frayxel Balanced 2x"}
         if($preset -eq "Video" -and $saved.FrameEngine -ne 4){throw "Expected RIFE for Video preset"}
         $generation="$($saved.FrameModel),$($saved.MotionSize),$($saved.Trajectory),$($saved.HudPin),$($saved.Strength)"
         $profile=@{Competitive="1,2,0,True,0";Balanced="1,3,0,True,85";Casual="1,1,0,True,60";Video="1,0,1,False,0"}[$preset]

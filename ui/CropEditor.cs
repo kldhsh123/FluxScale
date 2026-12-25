@@ -57,11 +57,29 @@ public sealed partial class MainWindow
         ResetCrop.IsEnabled = !busy && !running && !editing && cropRect != null;
     }
 
+    private void PersistCrop()
+    {
+        try
+        {
+            Directory.CreateDirectory(ProfileDir);
+            var path = ProfileFile;
+            Settings baseCfg = File.Exists(path)
+                ? (Profiles.SelectedIndex > 0 ? ReadProfile((string)Profiles.SelectedItem) : LoadSafe(path))
+                : ReadSettings();
+            if (Profiles.SelectedIndex <= 0)
+                baseCfg = baseCfg with { ProcessName = "", Executable = null, WindowKey = null, AutoStart = false };
+            WriteProfile(path, baseCfg with { Crop = cropRect });
+            Status.Text = T("saved");
+        }
+        catch (Exception ex) { Status.Text = ex.Message; }
+    }
+
     private void ResetCrop_Click(object sender, RoutedEventArgs e)
     {
         if (busy || running || editing) return;
         cropRect = null;
         UpdateCropSummary();
+        PersistCrop();
     }
 
     private async Task<(BitmapImage Bitmap, int Width, int Height)> CaptureCropSnapshotAsync()
@@ -583,6 +601,7 @@ public sealed partial class MainWindow
                 cropRect = NormalizeCrop([l, t, r, b]);
             }
             UpdateCropSummary();
+            PersistCrop();
             window.Close();
         };
 

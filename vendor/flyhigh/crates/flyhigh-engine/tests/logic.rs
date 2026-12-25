@@ -1,8 +1,8 @@
 use flyhigh_engine::gen_tex::{cadence_retime, Retime};
 use flyhigh_engine::gmhs::PairStats;
 use flyhigh_engine::{
-    cand_list, patch_list, shader_f32, CAND_DIRECT, CAND_DIRECT2, CAND_PATCH, CAND_TC, CAND_TILED, CAND_TILED16,
-    CAND_TILED8, CAND_TILED88, CAND_TILEDN8,
+    cand_fits_subgroups, cand_list, patch_list, shader_f32, CAND_DIRECT, CAND_DIRECT2, CAND_PATCH, CAND_TC, CAND_TILED,
+    CAND_TILED16, CAND_TILED8, CAND_TILED88, CAND_TILEDN8,
 };
 use std::collections::VecDeque;
 
@@ -64,6 +64,16 @@ fn the_patch_kernel_is_a_candidate_at_stride_1_only_and_unsplit() {
     assert_eq!(patch_list(1), [CAND_PATCH | 1 << 4]);
     assert!(patch_list(2).is_empty());
     assert!(!has(&cand_list(false, 64, 60, 108, false), CAND_PATCH), "its own list, like Winograd's");
+}
+
+#[test]
+fn direct2_needs_subgroups_of_exactly_32_lanes() {
+    let direct = cand_list(true, 64, 60, 112, true);
+    assert!(direct.iter().all(|&c| cand_fits_subgroups(c, true)), "32-lane subgroups keep every candidate");
+    let wider: Vec<u8> = direct.iter().copied().filter(|&c| cand_fits_subgroups(c, false)).collect();
+    assert!(!has(&wider, CAND_DIRECT2), "direct2 splits its threads by lid / 32");
+    assert_eq!(wider.len() + 1, direct.len(), "only direct2 goes");
+    assert!(has(&wider, CAND_DIRECT) && has(&wider, CAND_TC));
 }
 
 fn pairs(spec: &[(f32, bool, bool)]) -> VecDeque<PairStats> {

@@ -75,7 +75,7 @@ impl StreamVk {
         outputs: &[wgpu::Texture],
         hdr: bool,
         adaptive: bool,
-        o: Options,
+        o: &mut Options,
     ) -> Result<Self> {
         let (lib, addr) = abi::load("frayxel_vk.dll", s!("fxGetRealtimeApiVulkan"))
             .context("engine.frayxelLoad")?;
@@ -133,9 +133,9 @@ impl StreamVk {
             if adaptive {
                 ensure!(record_phases.is_some(), "engine.frayxelMode");
             }
-            let config = Config {
+            let mut config = Config {
                 size: size_of::<Config>() as u32,
-                variant: o.performance as u32,
+                variant: o.variant(),
                 options: if o.performance { abi::OPT_HALF_FLOW } else { 0 }
                     | if o.wide { abi::OPT_WIDE_MOTION } else { 0 }
                     | (caps.flags & abi::CAP_TIMING)
@@ -167,10 +167,16 @@ impl StreamVk {
                 *dst = img;
             }
             let mut stream = std::ptr::null_mut();
-            abi::check(
-                api.create.unwrap()(physical, device.handle(), family, &config, 0, &mut stream),
-                api.error,
-            )?;
+            let mut rc =
+                api.create.unwrap()(physical, device.handle(), family, &config, 0, &mut stream);
+            if rc == abi::STATUS_UNSUPPORTED && o.balanced {
+                config.variant = abi::VARIANT_STANDARD;
+                o.balanced = false;
+                eprintln!("Frayxel Balanced unsupported on Vulkan GPU; falling back to Standard");
+                rc =
+                    api.create.unwrap()(physical, device.handle(), family, &config, 0, &mut stream);
+            }
+            abi::check(rc, api.error)?;
             ensure!(!stream.is_null(), "Frayxel Vulkan stream");
             let mut this = Self {
                 api,

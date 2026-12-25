@@ -179,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "flyhigh-engine"
-version = "0.25.1"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "ash",
@@ -196,7 +196,7 @@ dependencies = [
 
 [[package]]
 name = "flyhigh-options"
-version = "0.25.1"
+version = "0.26.0"
 dependencies = [
  "proc-macro2",
  "quote",

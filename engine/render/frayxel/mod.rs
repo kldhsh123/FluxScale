@@ -1,4 +1,4 @@
-//! Frayxel 0.7.5 V2. All backends use the renderer's queue and GPU textures.
+//! Frayxel 0.8.1 V2. All backends use the renderer's queue and GPU textures.
 mod abi;
 mod dx11;
 mod dx12;
@@ -11,20 +11,32 @@ pub(super) fn open_vulkan_engine(opts: &EngineOptions) -> Result<Engine> {
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Options {
     pub performance: bool,
+    pub balanced: bool,
     pub dx11: bool,
     pub ai: bool,
     pub wide: bool,
     pub pixel: bool,
 }
 impl Options {
+    pub fn variant(self) -> u32 {
+        if self.performance {
+            abi::VARIANT_PERFORMANCE
+        } else if self.balanced {
+            abi::VARIANT_BALANCED
+        } else {
+            abi::VARIANT_STANDARD
+        }
+    }
     pub fn validate(self, vk: bool, factor: u32, hdr: bool, adaptive: bool) -> Result<()> {
         ensure!(
             (2..=6).contains(&factor)
                 && !(self.dx11 && vk)
                 && (self.dx11 || !(self.ai || self.pixel))
+                && !(self.balanced && (self.performance || self.ai || self.pixel))
                 && (!self.ai
                     || (factor == 2
                         && !self.performance
+                        && !self.balanced
                         && !self.wide
                         && !self.pixel
                         && !hdr
@@ -196,6 +208,7 @@ impl Frayxel {
         }
         gpu.queue.submit([enc.finish()]);
 
+        let mut options = options;
         let backend = if vk {
             Backend::Vk(vulkan::StreamVk::new(
                 engine,
@@ -203,7 +216,7 @@ impl Frayxel {
                 &outputs,
                 hdr,
                 adaptive,
-                options,
+                &mut options,
             )?)
         } else if options.dx11 {
             Backend::Dx11(dx11::Stream11::new(
@@ -212,7 +225,7 @@ impl Frayxel {
                 &outputs,
                 hdr,
                 adaptive,
-                options,
+                &mut options,
             )?)
         } else {
             Backend::Dx12(dx12::DxStream::new(
@@ -222,7 +235,7 @@ impl Frayxel {
                 alloc_factor,
                 hdr,
                 adaptive,
-                options,
+                &mut options,
             )?)
         };
         Ok(Self {
@@ -295,7 +308,16 @@ impl Frayxel {
             Backend::Dx12(d) => ("dx12", Some(d.bytes())),
             Backend::Vk(d) => ("vulkan", Some(d.bytes())),
         };
-        json!({"model":if o.ai{"Frayxel AI"}else if o.performance{"Frayxel Performance"}else{"Frayxel Standard"},
+        let model = if o.ai {
+            "Frayxel AI"
+        } else if o.performance {
+            "Frayxel Performance"
+        } else if o.balanced {
+            "Frayxel Balanced"
+        } else {
+            "Frayxel Standard"
+        };
+        json!({"model":model,
             "width":self.input.width(),"height":self.input.height(),"image_bytes":bytes,"engine":"frayxel",
             "api":api,"wide":o.wide,"pixel":o.pixel,"native_hdr":self.hdr,"adaptive":self.adaptive,"factor":self.outputs.len()+1})
     }
@@ -361,6 +383,20 @@ fn validate_modes() {
     assert!(flow.validate(false, 6, true, true).is_ok());
     assert!(flow.validate(true, 6, true, true).is_ok());
     assert!(flow.validate(false, 7, false, false).is_err());
+
+    let balanced = Options {
+        balanced: true,
+        wide: true,
+        ..Default::default()
+    };
+    assert_eq!(balanced.variant(), abi::VARIANT_BALANCED);
+    assert!(balanced.validate(false, 2, false, false).is_ok());
+    assert!(balanced.validate(false, 6, true, true).is_ok());
+    assert!(balanced.validate(true, 6, false, true).is_ok());
+    assert!(Options { dx11: true, ..balanced }.validate(false, 6, true, true).is_ok());
+    assert!(Options { performance: true, ..balanced }.validate(false, 2, false, false).is_err());
+    assert!(Options { dx11: true, pixel: true, ..balanced }.validate(false, 2, false, false).is_err());
+    assert!(Options { dx11: true, ai: true, ..balanced }.validate(false, 2, false, false).is_err());
 }
 
 #[test]
@@ -433,11 +469,16 @@ fn frayxel_phases_and_reset() -> Result<()> {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        for (performance, ai) in [(false, false), (true, false), (false, true)] {
+        for (performance, balanced, ai) in [
+            (false, false, false),
+            (false, true, false),
+            (true, false, false),
+            (false, false, true),
+        ] {
             if ai && !dx11 {
                 continue;
             }
-            eprintln!("{backend:?} dx11={dx11} performance={performance} ai={ai}");
+            eprintln!("{backend:?} dx11={dx11} performance={performance} balanced={balanced} ai={ai}");
             let mut f = Frayxel::new(
                 &engine,
                 256,
@@ -447,6 +488,7 @@ fn frayxel_phases_and_reset() -> Result<()> {
                 false,
                 Options {
                     performance,
+                    balanced,
                     dx11,
                     ai,
                     ..Default::default()

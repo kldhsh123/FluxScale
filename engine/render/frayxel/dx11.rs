@@ -86,7 +86,7 @@ impl Stream11 {
         outputs: &[wgpu::Texture],
         hdr: bool,
         adaptive: bool,
-        o: Options,
+        o: &mut Options,
     ) -> Result<Self> {
         let (lib, addr) = abi::load("frayxel_gpu.dll", s!("fxGetRealtimeApiD3D11"))
             .context("engine.frayxelLoad")?;
@@ -217,10 +217,10 @@ impl Stream11 {
             } else {
                 None
             };
-            let config = Config {
+            let mut config = Config {
                 size: size_of::<Config>() as u32,
                 algorithm: o.ai as u32,
-                variant: o.performance as u32,
+                variant: o.variant(),
                 options: if o.performance { abi::OPT_HALF_FLOW } else { 0 }
                     | if o.wide { abi::OPT_WIDE_MOTION } else { 0 }
                     | if o.pixel { abi::OPT_PIXEL_ART } else { 0 }
@@ -231,10 +231,14 @@ impl Stream11 {
                 luma: 0,
             };
             let mut stream = std::ptr::null_mut();
-            abi::check(
-                api.create.unwrap()(dev.as_raw(), &config, &mut stream),
-                api.error,
-            )?;
+            let mut rc = api.create.unwrap()(dev.as_raw(), &config, &mut stream);
+            if rc == abi::STATUS_UNSUPPORTED && o.balanced {
+                config.variant = abi::VARIANT_STANDARD;
+                o.balanced = false;
+                eprintln!("Frayxel Balanced unsupported on DX11 GPU; falling back to Standard");
+                rc = api.create.unwrap()(dev.as_raw(), &config, &mut stream);
+            }
+            abi::check(rc, api.error)?;
             ensure!(!stream.is_null(), "Frayxel DX11 stream");
             let this = Self {
                 api,

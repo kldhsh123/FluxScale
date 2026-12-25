@@ -324,8 +324,22 @@ impl Scheduler {
         }
         Ok(shown)
     }
+    fn effective_factor(r: &PacerReport) -> u32 {
+        let source_hz = r
+            .source_hz
+            .unwrap_or_else(|| 1000. / r.source_interval_ms.max(1.));
+        if r.plan
+            .as_ref()
+            .and_then(|p| p.output_hz)
+            .is_some_and(|out| !source::target_needs_interpolation(source_hz, out))
+        {
+            1
+        } else {
+            r.factor
+        }
+    }
     pub fn factor(&self) -> u64 {
-        self.pacer.factor() as u64
+        Self::effective_factor(&self.pacer.report()) as u64
     }
     pub fn load(&self) -> (f64, f64, f64) {
         let r = self.pacer.report();
@@ -336,6 +350,7 @@ impl Scheduler {
     }
     pub fn stats(&self) -> serde_json::Value {
         let r = self.pacer.report();
+        let factor = Self::effective_factor(&r);
         let opts = self.pacer.options();
         let source_hz = r
             .source_hz
@@ -368,7 +383,7 @@ impl Scheduler {
             "pressure"
         } else if r.pair_cost_ms + r.mid_cost_ms > 1100. / source_hz.max(1.) {
             "gpu"
-        } else if r.factor <= 1 {
+        } else if factor <= 1 {
             "settling"
         } else {
             "active"
@@ -378,7 +393,7 @@ impl Scheduler {
             "monitor_hz":self.monitor_hz,"capacity_hz":cap,"policy_source_hz":source_hz,
             "reason":reason,"pressure":r.pressure,"source_ms":r.source_interval_ms,
             "penalty":penalty,"held":self.held,"dropped":self.dropped,"submitted":self.submitted,
-            "factor":r.factor,"pair_ms":r.pair_cost_ms,"mid_ms":r.mid_cost_ms,"delay_ms":r.delay_ms
+            "factor":factor,"pair_ms":r.pair_cost_ms,"mid_ms":r.mid_cost_ms,"delay_ms":r.delay_ms
         })
     }
 }

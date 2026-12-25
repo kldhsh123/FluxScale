@@ -33,11 +33,14 @@ pub(crate) struct PlanResources {
     /// Static protection's counters and the protection mask, one for every pair session of a generator: the counters
     /// see each pair once, in order, whichever session runs it, as the one session of realtime does.
     pub(crate) static_state: Option<Rc<Buffer>>,
+    pub(crate) static_frames: Option<Rc<StaticFrames>>,
     /// FH_Anchor's count per cell of its contours (`options::anchor_cell`), shared like `static_state`.
     pub(crate) anchor_count: Option<Rc<Buffer>>,
-    /// FH_Anchor's hold (anchor_hold.wgsl): its count per cell, its bits and its cells' luma, shared the same way.
-    pub(crate) anchor_hold: Option<(Rc<Buffer>, Rc<Buffer>, Rc<Buffer>)>,
+    /// FH_Anchor's hold (anchor_hold.wgsl): its count per cell and its bits, shared the same way.
+    pub(crate) anchor_hold: Option<(Rc<Buffer>, Rc<Buffer>)>,
     pub(crate) mask: Option<Rc<Buffer>>,
+    /// The next pair's stage runs before this one's frames are made (video).
+    pub(crate) lookahead: bool,
     /// The fast render's quarter-cell maps (`pack_maps.wgsl`): the texture and its array view.
     pub(crate) maps: Option<(wgpu::Texture, wgpu::TextureView)>,
     /// FH_Contrail: the steps a pair starts with, after a pair that leads into it and after none.
@@ -47,6 +50,16 @@ pub(crate) struct PlanResources {
     /// The exact render of a head held at the middle: the mid plan's first step of the frame's render, after the
     /// steps that make the middle's maps.
     pub(crate) middle: Option<usize>,
+}
+
+/// Static protection on the fast path: which positions of a pair's two frames vary around them, a bit each
+/// (keep_static_change_tex.wgsl makes frame B's), kept for the next pair, whose frame A frame B is.
+pub(crate) struct StaticFrames {
+    /// Two halves of `words` words, a frame each.
+    pub(crate) varied: Rc<Buffer>,
+    pub(crate) words: u32,
+    /// The input slot whose frame each half holds.
+    pub(crate) slots: std::cell::Cell<[Option<usize>; 2]>,
 }
 
 /// The pair plan for a frame A that was the last frame B: `copies` take over the encoder steps marked in `skip`.
@@ -379,7 +392,7 @@ pub fn build(ops: &[Value], env: &mut HashMap<String, Tensor>, plan: &mut Vec<St
         let outlives =
             !cx.keep.is_empty() && (kept(op) || ops.get(i).is_some_and(|next| next["op"] == "add" && kept(next)));
         let _fresh =
-            outlives.then(|| FreshOutput::new(g, output_elements(op, env, cx).map(|n| n as u64 * g.esize() as u64)));
+            outlives.then(|| FreshOutput::new(g, output_elements(op, env, cx).map(|n| g.tensor_bytes(n as usize))));
         // what this op reads, captured before it runs (a carry op may rebind one of these names to its own output)
         let read: Vec<(String, Option<Tensor>)> = ins.iter().map(|n| (n.clone(), env.get(n).cloned())).collect();
         if name != "repeat"
@@ -808,6 +821,22 @@ pub fn build_network(
     let (r, env, _deps) = build_network_ex(gpu, blob, ops, a, b, k, t, iw, ih, plan, None, tune, net);
     (r, env)
 }
+fn anchor_motion_step(gpu: &Gpu, f: &Tensor, motion: &Tensor, (wp, hp): (u32, u32), (iwp, ihp): (u32, u32)) -> Step {
+    let p = AnchorMotionParams {
+        h: f.h,
+        w: f.w,
+        c0: f.c0,
+        // 20 pixels of a 1080-line frame
+        step: (20.0 * crate::options::anchor_scale(hp) * f.w as f32 / wp as f32).round().max(1.0) as i32,
+        sx: f.scale * wp as f32 / iwp as f32,
+        sy: f.scale * hp as f32 / ihp as f32,
+        half: u32::from(f.w > motion.w),
+        _a: 0,
+    };
+    let groups = workgroups_2d(motion.w, motion.h, 1);
+    gpu.compute_step("anchor_motion", &[&*f.buf], bytemuck::bytes_of(&p), &motion.buf, groups)
+}
+
 // `plan_mid`: the per-frame stage, re-run per t after `set_t` rewrites the returned buffers
 #[allow(clippy::too_many_arguments)]
 pub fn build_network_ex(
@@ -890,22 +919,30 @@ pub(crate) fn build_network_with(
     let (swp, shp) = if half { (wp / 2, hp / 2) } else { (wp, hp) };
     // it persists across pairs: a zeroed buffer outside the arena
     let static_age = net.protects().then(|| gpu.frame_state((swp * shp) as usize));
-    // counters of unchanged pairs and of moving surroundings; keep_static_age_tex.wgsl packs both in one plane
-    let planes = if net.fast_render { 2 } else { 3 };
+    // counters of unchanged pairs and of moving surroundings: numbers a pixel, or keep_static_age_bits.wgsl's planes
+    let words = |n: u32| gpu.frame_state(n as usize * 4 / gpu.esize());
+    let mw = swp.div_ceil(32);
+    let planes = if net.fast_render { static_frames.ilog2() + 3 } else { 3 };
     let tile_locks = swp.div_ceil(8) * shp.div_ceil(8);
     let static_state = static_age.as_ref().map(|_| {
-        resources
-            .static_state
-            .get_or_insert_with(|| gpu.frame_state((planes * swp * shp + tile_locks) as usize))
-            .clone()
+        let make = || match net.fast_render {
+            true => words(planes * mw * shp + tile_locks),
+            false => gpu.frame_state((planes * swp * shp + tile_locks) as usize),
+        };
+        resources.static_state.get_or_insert_with(make).clone()
     });
     if let Some(st) = &static_state {
-        env.insert("static:state".into(), Tensor { buf: st.clone(), c: planes, h: shp, w: swp, c0: 0, scale: 1.0 });
+        let w = if net.fast_render { mw } else { swp };
+        env.insert("static:state".into(), Tensor { buf: st.clone(), c: planes, h: shp, w, c0: 0, scale: 1.0 });
     }
-    let mask =
-        net.protection_mask.then(|| resources.mask.get_or_insert_with(|| gpu.frame_state((wp * hp) as usize)).clone());
+    // a number a pixel, on the fast path a bit
+    let mask = net.protection_mask.then(|| {
+        let make = || if net.fast_render { words(mw * hp) } else { gpu.frame_state((wp * hp) as usize) };
+        resources.mask.get_or_insert_with(make).clone()
+    });
     if let Some(m) = &mask {
-        env.insert("mask".into(), Tensor { buf: m.clone(), c: 1, h: hp, w: wp, c0: 0, scale: 1.0 });
+        let w = if net.fast_render { mw } else { wp };
+        env.insert("mask".into(), Tensor { buf: m.clone(), c: 1, h: hp, w, c0: 0, scale: 1.0 });
     }
     cx.static_age = static_age.clone().map(|b| (b, static_frames));
     if let (Some(age), false) = (&static_age, net.fast_render) {
@@ -946,8 +983,7 @@ pub(crate) fn build_network_with(
             &[state],
             bytemuck::bytes_of(&lock_p),
             age,
-            // the bits of the fast path's mask: none here
-            &[&own, &gpu.frame_state(1)],
+            &[&own],
             // four 8 x 8 tiles a workgroup (keep_static_lock.wgsl)
             (wp.div_ceil(32), hp.div_ceil(8), 1),
         ));
@@ -955,6 +991,8 @@ pub(crate) fn build_network_with(
         let tiles = gpu.frame_state((th * tw) as usize);
         let p = [wp, hp, wp, tw, th, 0, 0, 0];
         plan.push(gpu.compute_step("age_tiles", &[&own], bytemuck::cast_slice(&p), &tiles, workgroups_2d(tw, th, 1)));
+        let t = Tensor { buf: tiles.clone(), c: 1, h: th, w: tw, c0: 0, scale: 1.0 };
+        env.insert("static:tiles".into(), t);
         cx.age_tiles = Some(tiles);
     }
     // fast render: tex_down fills the inputs from the source textures, so a / b are never used
@@ -1003,8 +1041,15 @@ pub(crate) fn build_network_with(
     // frame carry needs a private arena (a shared workspace hands one buffer to several sessions)
     // and inputs the session fills itself, so that frame A's input step is its own to leave out
     let private = gpu.workspace.borrow().is_none() && std::env::var_os("FH_NO_CARRY").is_none();
-    let carry = (fast && plan_mid.is_some() && private)
-        .then(|| crate::model::graph::frame_carry(&body[..ms], body[ms..].iter().chain(rop)));
+    // at the frame's own size precise motion and the repair would then have other runs of the fine block fused, which
+    // round differently on some GPUs
+    let own_size = !internal && cascaded.is_none() && net.repair == 0;
+    let carry = (net.fast_render && (internal || own_size) && plan_mid.is_some() && private).then(|| {
+        // at the frame's own size the picture is as large as the frame, and nothing reads it: the fast render, which
+        // stands in for `rop`, reads the source textures
+        let picture = fast;
+        crate::model::graph::frame_carry(&body[..ms], body[ms..].iter().chain(rop.filter(|_| picture)), picture)
+    });
     if let Some(c) = &carry {
         cx.keep = c.pairs.iter().flat_map(|(a, b)| [a.clone(), b.clone()]).collect();
         cx.fresh = c.pairs.iter().map(|(a, _)| a.clone()).collect();
@@ -1034,10 +1079,10 @@ pub(crate) fn build_network_with(
         let mut seen = HashSet::new();
         for (a, b) in &c.pairs {
             let (ta, tb) = (env.get(a)?, env.get(b)?);
-            let size = (ta.n() * gpu.esize()) as u64;
+            let size = gpu.tensor_bytes(ta.n());
             let same = (ta.c, ta.h, ta.w) == (tb.c, tb.h, tb.w) && ta.is_plain() && tb.is_plain();
             let written_before = gpu.reused.borrow().contains(&(Rc::as_ptr(&ta.buf) as usize));
-            if !same || !size.is_multiple_of(4) || Rc::ptr_eq(&ta.buf, &tb.buf) || written_before {
+            if !same || Rc::ptr_eq(&ta.buf, &tb.buf) || written_before {
                 return None;
             }
             if seen.insert(Rc::as_ptr(&ta.buf)) {
@@ -1081,21 +1126,16 @@ pub(crate) fn build_network_with(
         });
         match f.filter(|f| f.c == 4) {
             Some(f) => {
-                let motion = gpu.frame_state((2 * f.h * f.w) as usize);
-                let p = AnchorMotionParams {
-                    h: f.h,
-                    w: f.w,
-                    c0: f.c0,
-                    // 20 pixels of a 1080-line frame
-                    step: (20.0 * crate::options::anchor_scale(hp) * f.w as f32 / wp as f32).round().max(1.0) as i32,
-                    sx: f.scale * wp as f32 / iwp as f32,
-                    sy: f.scale * hp as f32 / ihp as f32,
-                    _a: 0,
-                    _b: 0,
-                };
-                let groups = workgroups_2d(f.w, f.h, 1);
-                plan.push(gpu.compute_step("anchor_motion", &[&*f.buf], bytemuck::bytes_of(&p), &motion, groups));
-                env.insert("anchor:motion".into(), Tensor { buf: motion, c: 2, h: f.h, w: f.w, c0: 0, scale: 1.0 });
+                let motion =
+                    Tensor { buf: gpu.frame_state((2 * f.h * f.w) as usize), c: 2, h: f.h, w: f.w, c0: 0, scale: 1.0 };
+                if !net.anchor_maps {
+                    plan.push(anchor_motion_step(gpu, &f, &motion, (wp, hp), (iwp, ihp)));
+                }
+                env.insert("anchor:motion".into(), motion);
+                if let Some(state) = env.get("static:state").filter(|_| net.anchor_maps && resources.lookahead) {
+                    let counted = Tensor { buf: words(state.buf.size() as u32 / 4), ..state.clone() };
+                    env.insert("static:counted".into(), counted);
+                }
                 if fast {
                     // as many cells as a frame of the fewest lines these pad to has
                     let c = crate::options::anchor_cell(hp - 31);
@@ -1108,13 +1148,12 @@ pub(crate) fn build_network_with(
                     // the hold's cells, a row padded to whole words of bits and the rows to whole workgroups
                     let m = crate::options::hold_cell(hp, wp / swp);
                     let (hwp, hhp) = (swp.div_ceil(m).next_multiple_of(32), shp.div_ceil(m).next_multiple_of(8));
-                    let (count, bits, luma) = resources
+                    let (count, bits) = resources
                         .anchor_hold
-                        .get_or_insert_with(|| {
-                            let words = |n: u32| gpu.frame_state(n as usize * 4 / gpu.esize());
-                            (gpu.frame_state((hwp * hhp) as usize), words(hwp / 32 * hhp), words(hwp * hhp))
-                        })
+                        .get_or_insert_with(|| (gpu.frame_state((hwp * hhp) as usize), words(hwp / 32 * hhp)))
                         .clone();
+                    // a session's own: in video the next pair's stage writes one before this pair's is read
+                    let luma = words(hwp * hhp);
                     env.insert("anchor:hold".into(), Tensor { buf: count, c: 1, h: hhp, w: hwp, c0: 0, scale: 1.0 });
                     env.insert(
                         "anchor:bits".into(),
@@ -1184,25 +1223,33 @@ pub(crate) fn build_network_with(
         &body[ms..]
     };
     build(mid_ops, &mut env, tail, &mut cx);
-    // zeros for R_t where nothing made it: refine off, or no residual head (FlyHighFG2)
-    if no_refine || !env.contains_key("R_t") {
+    // refine off, or no residual head (FlyHighFG2): the fast render goes without, the exact one reads zeros
+    let residual = !no_refine && env.contains_key("R_t");
+    if !residual && !(rop.is_some() && net.fast_render) {
         let f = env["flow_tq"].clone();
         let n = (3 * f.h * f.w) as usize;
         env.insert("R_t".into(), Tensor { buf: gpu.zeroed(n), c: 3, h: f.h, w: f.w, c0: 0, scale: 1.0 });
     }
     if let (Some(op), true) = (rop, net.fast_render) {
         let ins = names(op, "in");
-        let (rt, s) = gpu.mat(&env[ins.get(4).map_or("R_t", String::as_str)]);
-        tail.extend(s);
-        for (k, t) in [("fast:ftq", env[&ins[2]].clone()), ("fast:vtq", env[&ins[3]].clone()), ("fast:rt", rt)] {
+        for (k, t) in [("fast:ftq", env[&ins[2]].clone()), ("fast:vtq", env[&ins[3]].clone())] {
             cx.pin(&t);
             env.insert(k.into(), t);
         }
-        let (ftq, vtq, rt) = (&env["fast:ftq"], &env["fast:vtq"], &env["fast:rt"]);
+        if residual {
+            let (rt, s) = gpu.mat(&env["R_t"]);
+            tail.extend(s);
+            cx.pin(&rt);
+            env.insert("fast:rt".into(), rt);
+        }
+        let (ftq, vtq, rt) = (&env["fast:ftq"], &env["fast:vtq"], env.get("fast:rt").map_or(&gpu.zero, |t| &t.buf));
         let (hq, wq) = (ftq.h, ftq.w);
+        if let Some(motion) = env.get("anchor:motion").filter(|_| net.anchor_maps) {
+            tail.push(anchor_motion_step(gpu, ftq, motion, (wp, hp), (iwp, ihp)));
+        }
         let tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("fh_maps"),
-            size: wgpu::Extent3d { width: wq, height: hq, depth_or_array_layers: 3 },
+            size: wgpu::Extent3d { width: wq, height: hq, depth_or_array_layers: 2 + u32::from(residual) },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -1219,56 +1266,52 @@ pub(crate) fn build_network_with(
             tail.extend(s);
             p
         });
-        let p = [hq, wq, ftq.c0, vtq.c0, vtq.c, 0, 0, 0];
+        let p = [hq, wq, ftq.c0, vtq.c0, vtq.c, vtq.scale.to_bits(), u32::from(pick.is_some()), u32::from(residual)];
         let pb = Rc::new(gpu.small(bytemuck::cast_slice(&p)).expect("parameters fit a slab"));
-        let pipe = if pick.is_some() { "pack_maps_pick" } else { "pack_maps" };
-        let mut entries = vec![
+        let pick = pick.as_ref().unwrap_or(&gpu.zero);
+        let entries = [
             wgpu::BindGroupEntry { binding: 0, resource: ftq.buf.binding() },
             wgpu::BindGroupEntry { binding: 1, resource: vtq.buf.binding() },
-            wgpu::BindGroupEntry { binding: 2, resource: rt.buf.binding() },
+            wgpu::BindGroupEntry { binding: 2, resource: rt.binding() },
             wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&view) },
             wgpu::BindGroupEntry { binding: 4, resource: pb.binding() },
+            wgpu::BindGroupEntry { binding: 5, resource: pick.binding() },
         ];
-        let mut bindings = vec![
+        let bindings = vec![
             crate::Binding::Buffer(ftq.buf.size()),
             crate::Binding::Buffer(vtq.buf.size()),
-            crate::Binding::Buffer(rt.buf.size()),
+            crate::Binding::Buffer(rt.size()),
             crate::Binding::Texture(wq, hq),
             crate::Binding::Params,
+            crate::Binding::Buffer(pick.size()),
         ];
-        let mut bufs: Vec<&crate::gpu::memory::Buffer> = vec![&*ftq.buf, &*vtq.buf, &*rt.buf];
-        if let Some(pk) = pick.as_deref() {
-            entries.push(wgpu::BindGroupEntry { binding: 5, resource: pk.binding() });
-            bindings.push(crate::Binding::Buffer(pk.size()));
-            bufs.push(pk);
-        }
+        let bufs = [&*ftq.buf, &*vtq.buf, &**rt, &**pick];
         let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("fh_pack_maps"),
-            layout: &gpu.pipeline(pipe).get_bind_group_layout(0),
+            layout: &gpu.pipeline("pack_maps").get_bind_group_layout(0),
             entries: &entries,
         });
         let m = crate::ops::step::meta(bindings, bytemuck::cast_slice(&p), bufs, Some(pb));
-        tail.push(Step::Compute { pipe, bg, groups: ((hq * wq).div_ceil(64), 1, 1), meta: m });
+        tail.push(Step::Compute { pipe: "pack_maps", bg, groups: ((hq * wq).div_ceil(64), 1, 1), meta: m });
         resources.maps = Some((tex, view));
         if let Some(age) = &static_age {
             env.insert(
                 "fast:age".into(),
                 Tensor { buf: age.clone(), c: 1, h: shp, w: swp, c0: 0, scale: static_frames as f32 },
             );
-            let (th, tw) = (shp / 8, swp / 8);
-            let tiles = Tensor { buf: gpu.frame_state((th * tw) as usize), c: 1, h: th, w: tw, c0: 0, scale: 1.0 };
-            env.insert("fast:tiles".into(), tiles);
-            // static_mask_bits.wgsl: a u32 per 32 pixels of a row (rows of the padded frame; the kernels use the
-            // frame's), the mask and the age pass's bits it is made from
-            let mw = swp.div_ceil(32);
-            for name in ["fast:smask", "fast:old"] {
-                let buf = gpu.frame_state((mw * shp) as usize * 4 / gpu.esize());
-                env.insert(name.into(), Tensor { buf, c: 1, h: shp, w: mw, c0: 0, scale: 1.0 });
+            // a u32 per 32 pixels of a row (rows of the padded frame; the kernels use the frame's): static_mask_bits.wgsl's
+            // mask, and keep_static_raise.wgsl's three planes
+            for (name, c) in [("fast:smask", 1), ("fast:marks", 3)] {
+                env.insert(name.into(), Tensor { buf: words(c * mw * shp), c, h: shp, w: mw, c0: 0, scale: 1.0 });
             }
+            resources.static_frames.get_or_insert_with(|| {
+                Rc::new(StaticFrames { varied: words(2 * mw * shp), words: mw * shp, slots: Default::default() })
+            });
         }
         if net.pin {
-            // pin_stats.wgsl: a u32 per pixel, rows of the frame's width
-            let buf = gpu.frame_state((wp * hp) as usize * 4 / gpu.esize());
+            // pin_stats.wgsl: a u32 per pixel, rows of the frame's width, and one per 16 x 16 pixels
+            let words = wp * hp + (wp / 16) * (hp / 16);
+            let buf = gpu.frame_state(words as usize * 4 / gpu.esize());
             env.insert("fast:pin".into(), Tensor { buf, c: 1, h: hp, w: wp, c0: 0, scale: 1.0 });
         }
         if net.decisive {
@@ -1323,12 +1366,10 @@ pub(crate) fn build_network_with(
         env.insert(names(op, "out")[0].clone(), o);
     }
     if let Some(age) = &static_age {
-        if net.repair == 2 {
-            env.insert(
-                "static:age".into(),
-                Tensor { buf: age.clone(), c: 1, h: hp, w: wp, c0: 0, scale: static_frames as f32 },
-            );
-        }
+        env.insert(
+            "static:age".into(),
+            Tensor { buf: age.clone(), c: 1, h: hp, w: wp, c0: 0, scale: static_frames as f32 },
+        );
         // the whole padded plane: the padding replicates the frame's edge, so the neighbourhood test stays valid there
         let r = &env["render"];
         assert!(r.c0 == 0 && (r.h, r.w) == (hp, wp), "keep_static: render is not a full-resolution plain tensor");

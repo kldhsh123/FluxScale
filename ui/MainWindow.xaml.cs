@@ -79,7 +79,7 @@ public sealed partial class MainWindow : Window
         bool Smart=false,bool FollowRefresh=false,bool SceneGuard=true,int Countdown=0,int[][]? Regions=null,int Schema=1,int[]? Rows=null,bool StaticHud=false,
         string? GpuId=null,int CaptureCard=0,int Transfer=0,int TransferLimit=0,bool FallbackEnabled=true,int[]? Crop=null,int Backend=0,bool Autotune=false,
         int AnchorMode=0,bool Crosswind=false,bool Vernier=false,bool NativeHdr=false,bool Ladder=false,bool Warmup=false,bool SlicePair=false,bool EvenSource=false,bool HalfFast=false,bool AutoSpread=false,bool Arrival=false,int FrameEngine=0,int FxMode=0,
-        int FxVersion=0,int FxBackend=0,bool FxWide=false,bool FxPixel=false,int FluxModel=0,int RifeModel=0,bool AutoGrabEnabled=false,string AutoGrabKey="F11");
+        int FxVersion=0,int FxBackend=0,bool FxWide=false,bool FxPixel=false,int FluxModel=0,int RifeModel=0,bool AutoGrabEnabled=false,string AutoGrabKey="F11",int GpuPriorityLevel=1);
 
     private static readonly string[] FluxModels = { "fsfg-base", "fsfg-lite", "fsfg-pro" };
     private static readonly string[] RifeModels = { "rife-v4.22-lite", "rife-v4.26" };
@@ -164,9 +164,9 @@ public sealed partial class MainWindow : Window
         Smart.IsChecked==true,FollowRefresh.IsChecked==true,SceneGuard.IsChecked==true,Integer(Countdown,0),hudRegions,1,RowPickers.Select(x=>x.SelectedIndex-1).Where(i=>i>=0).Distinct().ToArray(),StaticHud.IsChecked==true,
         SelectedGpu,CaptureGpu.SelectedIndex,TransferMode.SelectedIndex,TransferSize.SelectedIndex,GpuFallback.IsChecked==true,cropRect,RenderBackend.SelectedIndex==1?1:0,Autotune.IsChecked==true,
         AnchorMode.SelectedIndex,Crosswind.IsChecked==true,Vernier.IsChecked==true,NativeHdr.IsChecked==true,Ladder.IsChecked==true,Warmup.IsChecked==true,SlicePair.IsChecked==true,EvenSource.IsChecked==true,HalfFast.IsChecked==true,AutoSpread.IsChecked==true,Arrival.IsChecked==true,
-        // Stored engine 2 belongs to legacy Frayxel Performance profiles.
+        // Stored engine 2 belongs to legacy Frayxel Performance profiles; stored FxVersion 3 is Balanced.
         FrameEngine.SelectedIndex switch { 2 => 3, 3 => 4, var i => i },FxMode.SelectedIndex,
-        FxVersion.SelectedIndex,FxBackend.SelectedIndex,FxWide.IsChecked==true,FxPixel.IsChecked==true,FluxModel.SelectedIndex,RifeModel.SelectedIndex,AutoGrabEnabled.IsChecked==true,AutoGrabKey.Text.Trim());
+        FxVersion.SelectedIndex switch { 1 => 3, 2 => 1, 3 => 2, _ => 0 },FxBackend.SelectedIndex,FxWide.IsChecked==true,FxPixel.IsChecked==true,FluxModel.SelectedIndex,RifeModel.SelectedIndex,AutoGrabEnabled.IsChecked==true,AutoGrabKey.Text.Trim(),GpuPriorityLevel.SelectedIndex==1?1:0);
 
     private void PointerChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -255,6 +255,8 @@ public sealed partial class MainWindow : Window
         OsdKey.Text=s.OsdKey ?? "F10";
         AutoGrabEnabled.IsChecked=s.AutoGrabEnabled;
         AutoGrabKey.Text=s.AutoGrabKey ?? "F11";
+        if (!originalGpuPriority.HasValue)
+            GpuPriorityLevel.SelectedIndex = Math.Clamp(s.GpuPriorityLevel, 0, 1);
         Sharp.SelectedIndex = s.Filter is >=0 and <=6 ? s.Filter : s.Nearest ? 2 : s.Sharp ? 0 : 1;
         Pacing.SelectedIndex = s.Responsive ? 1 : 0;
         Full.SelectedIndex = s.Full ? 1 : 0;
@@ -286,7 +288,7 @@ public sealed partial class MainWindow : Window
         FrameEngine.SelectedIndex = s.FrameEngine switch { 3 => 2, 4 => 3, _ => Math.Clamp(s.FrameEngine,0,1) };
         FluxModel.SelectedIndex = Math.Clamp(s.FluxModel,0,FluxModels.Length-1);
         RifeModel.SelectedIndex = Math.Clamp(s.RifeModel,0,RifeModels.Length-1);
-        FxVersion.SelectedIndex = s.FrameEngine==2 ? 1 : Math.Clamp(s.FxVersion,0,2);
+        FxVersion.SelectedIndex = s.FrameEngine==2 ? 2 : s.FxVersion switch { 3 => 1, 1 => 2, 2 => 3, _ => 0 };
         FxBackend.SelectedIndex = Math.Clamp(s.FxBackend,0,2);
         FxWide.IsChecked=s.FxWide;
         FxPixel.IsChecked=s.FxPixel;
@@ -377,7 +379,9 @@ public sealed partial class MainWindow : Window
             if(Profiles.SelectedItem is string name){Apply(ReadProfile(name));return;}
             var path = ProfileFile;
             if (!File.Exists(path)) path = Path.Combine(ProfileDir, "default.json");
-            Apply(File.Exists(path) ? LoadSafe(path) : new());
+            var loaded = File.Exists(path) ? LoadSafe(path) : new Settings();
+            // Default profile is global and should never keep a bound game window across restarts.
+            Apply(loaded with { ProcessName = "", Executable = null, WindowKey = null, AutoStart = false });
         }
         catch (Exception ex) { Apply(new()); Status.Text = ex.Message; }
     }
@@ -387,7 +391,9 @@ public sealed partial class MainWindow : Window
         try
         {
             Directory.CreateDirectory(ProfileDir);
-            var cfg=WithSelectedProgram(ReadSettings());
+            var cfg = Profiles.SelectedIndex > 0
+                ? WithSelectedProgram(ReadSettings())
+                : ReadSettings() with { ProcessName = "", Executable = null, WindowKey = null, AutoStart = false };
             WriteProfile(ProfileFile,cfg);
             executable=cfg.Executable;
             processName=cfg.ProcessName??"";
@@ -588,6 +594,7 @@ public sealed partial class MainWindow : Window
         bool flux = cfg.FrameEngine==3;
         bool rife = cfg.Generate && cfg.FrameEngine==4;
         bool ai = fx && cfg.FxVersion==2;
+        bool balanced = fx && !ai && cfg.FrameEngine!=2 && cfg.FxVersion==3;
         bool dx11 = fx && (ai || cfg.FxBackend==1);
         bool fxAdaptive = fx && !ai && cfg.FxMode == 5;
         bool fxHdr = fx && cfg.Hdr && !cfg.Dxgi && !ai && cfg.FxBackend != 2;
@@ -607,7 +614,7 @@ public sealed partial class MainWindow : Window
             responsive = cfg.Responsive, nearest = cfg.Nearest, factor = fx ? (ai ? 2 : fxAdaptive ? 6 : Math.Clamp(cfg.FxMode, 0, 4) + 2) : cfg.Mode switch { 2 => 3, 3 => 4, _ => 2 },
             warp = cfg.Warp, fov = cfg.Fov, pacer = cfg.Mode == 4, fg = cfg.Generate, sharp = cfg.Sharp, full = cfg.Full, adaptive = cfg.Mode == 1,
             fg_engine = fx ? "frayxel" : rife ? "rife" : flux ? "fluxscale" : "flyhigh", fx_performance = fx && (cfg.FrameEngine==2 || cfg.FxVersion==1),
-            fx_dx11=dx11, fx_ai=ai, fx_wide=fx && !ai && cfg.FxWide, fx_pixel=dx11 && !ai && !fxHdr && !fxAdaptive && cfg.FxPixel,
+            fx_balanced=balanced, fx_dx11=dx11, fx_ai=ai, fx_wide=fx && !ai && cfg.FxWide, fx_pixel=dx11 && !ai && !balanced && !fxHdr && !fxAdaptive && cfg.FxPixel,
             model = rife ? RifeModels[cfg.RifeModel] : flux ? FluxModels[cfg.FluxModel] : new[]{"flyhighfg","flyhighfg2","flyhighfg2s"}[cfg.FrameModel],
             @internal = new[]{0,2,360,480,600,800,1,288,240,192}[cfg.MotionSize],
             blend = new[]{"fh_v1","soft","decisive"}[cfg.BlendMode],

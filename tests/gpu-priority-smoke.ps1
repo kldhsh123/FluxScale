@@ -36,12 +36,12 @@ try {
     $render=Get-Process -Id $child.ProcessId
     $before=GpuClass
     Write-Output "Default off; GPU class $before; left of tray"
-    foreach($wanted in 4,$before){
+    foreach($wanted in 5,$before){
         $toggle.Toggle()
         Start-Sleep -Milliseconds 500
         for($j=0;$j -lt 120 -and !$button.Current.IsEnabled;$j++){Start-Sleep -Milliseconds 250}
         $v=GpuClass
         Write-Output "GPU class $v; toggle $($toggle.Current.ToggleState)"
-        if($v -ne $wanted -or (($toggle.Current.ToggleState -eq 'On') -ne ($wanted -eq 4))){throw (Find-Control Status).Current.Name}
+        if($v -ne $wanted -or (($toggle.Current.ToggleState -eq 'On') -ne ($wanted -eq 5))){throw (Find-Control Status).Current.Name}
     }
 } finally {if(!$p.HasExited){$null=$p.CloseMainWindow()}}

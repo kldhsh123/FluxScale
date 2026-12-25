@@ -118,6 +118,7 @@ impl Config {
     pub fn parse(opt: &serde_json::Value) -> Self {
         let frayxel = (opt["fg_engine"] == "frayxel").then(|| crate::render::frayxel::Options {
             performance: opt["fx_performance"] == true,
+            balanced: opt["fx_balanced"] == true,
             dx11: opt["fx_dx11"] == true,
             ai: opt["fx_ai"] == true,
             wide: opt["fx_wide"] == true,

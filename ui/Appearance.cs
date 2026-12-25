@@ -103,7 +103,7 @@ public sealed partial class MainWindow
         };
         var preset=(string)((Button)sender).Tag;
         Apply(preset switch {
-            "Competitive"=>settings with {FrameEngine=1,FxVersion=0,FxMode=0,FrameModel=1,MotionSize=2,Mode=0,Target=144,Fast=true,Responsive=true,Latency=1,Depth=2,Sync=1,Filter=1,Strength=0},
+            "Competitive"=>settings with {FrameEngine=1,FxVersion=3,FxMode=0,FrameModel=1,MotionSize=2,Mode=0,Target=144,Fast=true,Responsive=true,Latency=1,Depth=2,Sync=1,Filter=1,Strength=0},
             "Balanced"=>settings with {FrameModel=1,MotionSize=3,Mode=0,Target=120,Fast=true,Responsive=false,Latency=1,Depth=3,Sync=0,Filter=0,Sharp=true,Strength=85},
             "Casual"=>settings with {FrameModel=1,MotionSize=1,Mode=1,Target=120,Fast=false,Responsive=false,Latency=2,Depth=3,Sync=0,Filter=4,Strength=60},
             "Video"=>settings with {FrameEngine=4,RifeModel=0,FrameModel=1,MotionSize=0,Trajectory=1,HudPin=false,Mode=1,Target=60,Fast=true,Responsive=false,Latency=3,Depth=3,Sync=0,Filter=3,Strength=0},
