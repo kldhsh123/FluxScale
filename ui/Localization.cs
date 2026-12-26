@@ -104,6 +104,8 @@ public sealed partial class MainWindow
         ErrorLogs.Content=OpenLogs.Content=T("openLogs");
         ClearLogs.Content=T("clearLogs");
         Login.Content=T("login");
+        StartMinimized.Content=T("startMinimized");
+        CloseToTray.Content=T("closeToTray");
         GpuPriorityLabel.Text = T("gpuPriority");
         Choices(GpuPriorityLevel, "gpuPriorityLevelHigh", "gpuPriorityLevelRealtime");
         GpuPriority.OnContent = GpuPriority.OffContent = string.Empty;

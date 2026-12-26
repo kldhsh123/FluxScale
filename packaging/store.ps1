@@ -24,7 +24,7 @@ if (![Text.Encoding]::ASCII.GetString($assembly).Contains('CheckStoreUpdates')) 
     throw 'Missing Microsoft Store updater in Store build'
 }
 $dest = "$root\artifacts\FluxScale-$version-x64.msix"
-foreach ($name in 'FluxScale.exe','FluxScale.dll','fluxscale-engine.exe','models\WEIGHTS_LICENSE.md','models\rife-v4.22-lite\LICENSE-RIFE.txt','dxil.dll','frayxel_d3d12.dll','frayxel_gpu.dll','frayxel_vk.dll','LICENSE-Frayxel.txt','NOTICE-Frayxel.txt','dxcompiler.dll','LICENSE-FluxScale.txt','LICENSE-Scaling.txt','NOTICE','LICENSE') {
+foreach ($name in 'FluxScale.exe','FluxScale.dll','fluxscale-engine.exe','models\WEIGHTS_LICENSE.md','models\rife-v4.22-lite\LICENSE-RIFE.txt','dxil.dll','frayxel_d3d12.dll','frayxel_gpu.dll','frayxel_vk.dll','LICENSE-Frayxel.txt','NOTICE-Frayxel.txt','dxcompiler.dll','LICENSE-FluxScale.txt','LICENSE-FluxScale-Models.txt','LICENSE-Scaling.txt','NOTICE','LICENSE') {
     if (!(Test-Path "$source\$name")) { throw "Missing $name. Run build.ps1 first." }
 }
 & "$PSScriptRoot/models.ps1" -Root "$source/models"

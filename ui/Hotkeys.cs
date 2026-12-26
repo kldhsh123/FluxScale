@@ -26,8 +26,11 @@ internal sealed class Hotkeys : IDisposable
         var restart=RegisterWindowMessageW("TaskbarCreated");
         callback = (h, msg, w, l, _, _) =>
         {
-            if((msg==TrayMessage && ((int)l==0x202 || (int)l==0x205)) || (restart!=0 && msg==restart)){
+            if((msg==TrayMessage && (int)l==0x202) || (restart!=0 && msg==restart)){
                 post("restore");return 0;
+            }
+            if(msg==TrayMessage && (int)l==0x205){
+                post("tray_menu");return 0;
             }
             if (msg != 0x312 || !registered.Contains((int)w)) return DefSubclassProc(h,msg,w,l);
             post((int)w switch { Pause => "toggle_pause", Monitor => "toggle_osd", AutoGrab => "auto_grab", _ => "toggle" });

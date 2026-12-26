@@ -27,10 +27,16 @@ public sealed partial class MainWindow : Window
         InitReleases();
         AppWindow.SetIcon(LogoPath);
         InitAppearance();
+        InitBehavior();
         _ = UpdateStartup();
         ResizeForDpi(this, 1160, 900);
         keys = new Hotkeys(WinRT.Interop.WindowNative.GetWindowHandle(this),
             pause => DispatcherQueue.TryEnqueue(() => Shortcut(pause)));
+        AppWindow.Closing += (_, args) =>
+        {
+            if (!allowExit && CloseToTray.IsChecked == true && HideToTrayCore())
+                args.Cancel = true;
+        };
         Closed += (_, _) => { closed = true; diagnostics?.Close(); cropWindow?.Close(); countdownCancel?.Cancel(); loadCounter?.Dispose(); RemoveTray();watcher.Stop();timer.Stop(); keys.Dispose(); Disconnect(); };
         timer.Tick += async (_, _) => await PollStatus();
         watcher.Tick+=DetectGame;watcher.Start();
@@ -343,6 +349,7 @@ public sealed partial class MainWindow : Window
     private async void Shortcut(string command)
     {
         if(command=="restore"){if(tray.Window!=0)RestoreTray();return;}
+        if(command=="tray_menu"){if(tray.Window!=0)ShowTrayMenu();return;}
         if (closed || editing) return;
         if (command == "auto_grab")
         {

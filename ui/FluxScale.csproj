@@ -26,6 +26,7 @@
     <Compile Remove="StoreUpdates.cs" Condition="'$(StoreBuild)' != 'true'" />
     <Content Include="Assets\FluxScale.png;Assets\FluxScale-Christmas.png;Assets\FluxScale.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\LICENSE" Link="LICENSE-FluxScale.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\LICENSE-FluxScale-Models.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Languages\*.json" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
     <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="2.7.2" />

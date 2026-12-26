@@ -1,0 +1,32 @@
+# FluxScale Models (FSFG): License and Notice
+
+This notice covers the first-party FluxScale frame generation (FSFG) model weights bundled with FluxScale:
+- FluxScale Lite R3 (`models/fsfg-lite/`: `motion.bin`, `manifest.json`, `graph.json`)
+- FluxScale Base R3 (`models/fsfg-base/`: `motion.bin`, `manifest.json`, `graph.json`)
+- FluxScale Pro R3  (`models/fsfg-pro/`:  `motion.bin`, `manifest.json`, `graph.json`)
+
+Copyright (c) 2026 kldhsh123
+Model weights repository: https://github.com/kldhsh123/FluxScale-Models
+Application repository:   https://github.com/kldhsh123/FluxScale
+
+## Noncommercial Use
+
+The FluxScale (FSFG) model weights are licensed under the
+**Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)** license:
+https://creativecommons.org/licenses/by-nc/4.0/
+
+You are free to:
+- Share: copy and redistribute the model weights in any medium or format
+- Adapt: remix, transform, and build upon the model weights
+
+Under the following terms:
+- Attribution: you must give appropriate credit, provide a link to the license and repository, and indicate if changes were made.
+- NonCommercial: you may not use the model weights for commercial purposes (including paid distribution, monetized products, or commercial services) without separate authorization.
+
+## Commercial Use
+
+Commercial distribution, monetization, or deployment of the FluxScale (FSFG) model weights in a commercial product or service requires a separate commercial license from the copyright holder (kldhsh123). Please contact the author via https://github.com/kldhsh123/FluxScale-Models.
+
+## Separation from Application Code
+
+The FluxScale application source code is licensed separately under the GNU General Public License v3.0 (see `LICENSE-FluxScale.txt`). The GPL v3 license applies to the application code only and does not extend to these model weights.

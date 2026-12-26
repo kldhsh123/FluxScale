@@ -11,10 +11,28 @@ public sealed partial class MainWindow
 {
     private int[][] hudRegions=[];
     private void UpdateRegionTitle()=>EditHud.Content=T("regions",hudRegions.Length);
+    private void PersistRegions()
+    {
+        try
+        {
+            Directory.CreateDirectory(ProfileDir);
+            var path = ProfileFile;
+            Settings baseCfg = File.Exists(path)
+                ? (Profiles.SelectedIndex > 0 ? ReadProfile((string)Profiles.SelectedItem) : LoadSafe(path))
+                : ReadSettings();
+            if (Profiles.SelectedIndex <= 0)
+                baseCfg = baseCfg with { ProcessName = "", Executable = null, WindowKey = null, AutoStart = false };
+            WriteProfile(path, baseCfg with { Regions = hudRegions });
+            Status.Text = T("saved");
+        }
+        catch (Exception ex) { Status.Text = ex.Message; }
+    }
+
     private async void EditRegions(object sender,RoutedEventArgs e)
     {
         if(editing || running || busy)return;
         editing=true;
+        bool dialogOpen=true;
         try{
             var areas=hudRegions.ToList();
             var canvas=new Canvas{Width=480,Height=270,Background=new SolidColorBrush(Color.FromArgb(255,28,38,55))};
@@ -22,10 +40,12 @@ public sealed partial class MainWindow
             panel.Children.Add(new TextBlock{Text=T("regionHint"),TextWrapping=TextWrapping.Wrap,MaxWidth=480});
             panel.Children.Add(canvas);
             var tools=new StackPanel{Spacing=6,Orientation=Orientation.Horizontal};
+            bool canCapture = engine is { HasExited: false } && Targets.SelectedItem != null;
+            var capture=new Button{Content=T("captureWindow"),IsEnabled=canCapture};
             var image=new Button{Content=T("referenceImage")};
             var undo=new Button{Content=T("undo")};
             var clear=new Button{Content=T("clearAreas")};
-            tools.Children.Add(image);tools.Children.Add(undo);tools.Children.Add(clear);panel.Children.Add(tools);
+            tools.Children.Add(capture);tools.Children.Add(image);tools.Children.Add(undo);tools.Children.Add(clear);panel.Children.Add(tools);
             var info=new TextBlock{TextWrapping=TextWrapping.Wrap,MaxWidth=480};
             panel.Children.Add(info);
             void Draw(int[]? preview=null)
@@ -39,6 +59,31 @@ public sealed partial class MainWindow
                     canvas.Children.Add(shape);
                 }
                 info.Text=T("regions",areas.Count);
+            }
+            async Task CaptureIntoCanvasAsync()
+            {
+                if (engine is not { HasExited: false } || Targets.SelectedItem == null)
+                {
+                    info.Text = T("hudNoTarget");
+                    return;
+                }
+                capture.IsEnabled = false;
+                info.Text = T("cropCapturing");
+                try
+                {
+                    var shot = await CaptureCropSnapshotAsync();
+                    if (!dialogOpen || closed) return;
+                    canvas.Background = new ImageBrush { ImageSource = shot.Bitmap, Stretch = Stretch.Fill };
+                    info.Text = T("regions", areas.Count);
+                }
+                catch (Exception ex)
+                {
+                    if (dialogOpen && !closed) info.Text = T("cropCaptureFailed", ex.Message);
+                }
+                finally
+                {
+                    if (dialogOpen && !closed) capture.IsEnabled = engine is { HasExited: false } && Targets.SelectedItem != null;
+                }
             }
             int[]? start=null;
             int[] Point(Microsoft.UI.Xaml.Input.PointerRoutedEventArgs a){
@@ -57,6 +102,7 @@ public sealed partial class MainWindow
             canvas.PointerCaptureLost+=(_,_)=>{start=null;Draw();};
             clear.Click+=(_,_)=>{areas.Clear();Draw();};
             undo.Click+=(_,_)=>{if(areas.Count>0)areas.RemoveAt(areas.Count-1);Draw();};
+            capture.Click+=async (_,_)=>await CaptureIntoCanvasAsync();
             image.Click+=async (_,_)=>{
                 try{
                     var picker=new FileOpenPicker();
@@ -66,15 +112,19 @@ public sealed partial class MainWindow
                     using var stream=await file.OpenReadAsync();
                     var bitmap=new BitmapImage{DecodePixelWidth=960};
                     await bitmap.SetSourceAsync(stream);
-                    canvas.Background=new ImageBrush{ImageSource=bitmap,Stretch=Stretch.Fill};
-                }catch(Exception ex){info.Text=ex.Message;}
+                    if(dialogOpen && !closed) canvas.Background=new ImageBrush{ImageSource=bitmap,Stretch=Stretch.Fill};
+                }catch(Exception ex){if(dialogOpen && !closed) info.Text=ex.Message;}
             };
             Draw();
+            if (canCapture) _ = CaptureIntoCanvasAsync();
+            else info.Text = T("regions", areas.Count) + " · " + T("hudNoTarget");
             var dialog=new ContentDialog{XamlRoot=RootLayout.XamlRoot,Title=T("hudEditor"),Content=panel,
                 PrimaryButtonText=T("applyRegions"),CloseButtonText=T("cancel")};
-            if(await dialog.ShowAsync()==ContentDialogResult.Primary){
-                hudRegions=areas.ToArray();UpdateRegionTitle();
+            var result = await dialog.ShowAsync();
+            dialogOpen = false;
+            if(result==ContentDialogResult.Primary){
+                hudRegions=areas.ToArray();UpdateRegionTitle();PersistRegions();
             }
-        }finally{editing=false;}
+        }finally{dialogOpen=false;editing=false;}
     }
 }

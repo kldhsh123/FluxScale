@@ -399,6 +399,12 @@
        <Grid Background="Transparent" Loaded="HelpRowLoaded">
         <CheckBox x:Name="Login" Click="LoginChanged"/>
        </Grid>
+       <Grid Background="Transparent" Loaded="HelpRowLoaded">
+        <CheckBox x:Name="StartMinimized" Click="BehaviorChanged"/>
+       </Grid>
+       <Grid Background="Transparent" Loaded="HelpRowLoaded">
+        <CheckBox x:Name="CloseToTray" Click="BehaviorChanged"/>
+       </Grid>
        <StackPanel Orientation="Horizontal" Spacing="8">
         <Button x:Name="OpenLogs" Click="OpenLogs_Click"/>
         <Button x:Name="ClearLogs" Click="ClearLogs_Click"/>
@@ -432,6 +438,7 @@
        <TextBlock x:Name="Rights" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
        <TextBlock x:Name="ThanksTitle" FontWeight="SemiBold" Margin="0,8,0,0"/>
        <TextBlock x:Name="Credits" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+       <HyperlinkButton Padding="0,4" NavigateUri="https://github.com/kldhsh123/FluxScale-Models" Content="FluxScale Models · GitHub"/>
        <HyperlinkButton Padding="0,4" NavigateUri="https://github.com/getflyhigh/flyhigh-engine" Content="FlyHigh Engine · GitHub"/>
        <HyperlinkButton Padding="0,4" NavigateUri="https://github.com/shiquc/Frayxel-Frame-Generation" Content="Frayxel Frame Generation · GitHub"/>
        <HyperlinkButton Padding="0,4" NavigateUri="https://github.com/hzwer/Practical-RIFE" Content="Practical-RIFE · GitHub"/>

@@ -12,6 +12,7 @@ public sealed partial class MainWindow
     private static readonly (string Title, string File)[] Notices =
     [
         ("FluxScale · GPL v3", "LICENSE-FluxScale.txt"),
+        ("FluxScale Models (FSFG) · CC BY-NC 4.0", "LICENSE-FluxScale-Models.txt"),
         ("FlyHigh Engine · NOTICE", "NOTICE"),
         ("FlyHigh Engine · Apache 2.0", "LICENSE"),
         ("FlyHighFG · CC BY-NC 4.0", "models/WEIGHTS_LICENSE.md"),
