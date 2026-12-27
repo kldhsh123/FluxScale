@@ -2,9 +2,16 @@
 !include "MUI2.nsh"
 !include "x64.nsh"
 !include "WinVer.nsh"
+!ifndef ARCH
+  !define ARCH "x64"
+!endif
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\FluxScale"
 Name "FluxScale"
-OutFile "..\artifacts\FluxScale-${VERSION}-Setup.exe"
+!if "${ARCH}" == "arm64"
+  OutFile "..\artifacts\FluxScale-${VERSION}-arm64-Setup.exe"
+!else
+  OutFile "..\artifacts\FluxScale-${VERSION}-Setup.exe"
+!endif
 InstallDir "$LOCALAPPDATA\Programs\FluxScale"
 InstallDirRegKey HKCU "${KEY}" "InstallLocation"
 RequestExecutionLevel user
@@ -33,11 +40,21 @@ LangString DeleteProfiles ${LANG_ENGLISH} "Delete my game profiles, hotkeys, the
 LangString DeleteProfiles ${LANG_SIMPCHINESE} "同时删除我的游戏配置、快捷键、主题和语言设置"
 
 Function .onInit
+!if "${ARCH}" == "arm64"
+  System::Call 'kernel32::IsWow64Process2(p -1, *i0r1, *i0r2)i.r0'
+  ${If} $0 == 0
+  ${OrIf} $2 != 43620
+  ${OrIfNot} ${AtLeastWin10}
+    MessageBox MB_OK "FluxScale ARM64 requires Windows 10/11 ARM64."
+    Abort
+  ${EndIf}
+!else
   ${IfNot} ${RunningX64}
   ${OrIfNot} ${AtLeastWin10}
     MessageBox MB_OK "FluxScale requires Windows 10/11 x64."
     Abort
   ${EndIf}
+!endif
 FunctionEnd
 
 Section "FluxScale"
@@ -50,7 +67,7 @@ Section "FluxScale"
     Abort
   ready:
   SetOutPath "$INSTDIR\app"
-  File /r /x *.pdb "..\artifacts\FluxScale-win-x64\*"
+  File /r /x *.pdb "..\artifacts\FluxScale-win-${ARCH}\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\FluxScale.lnk" "$INSTDIR\app\FluxScale.exe"
   WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
@@ -78,7 +95,7 @@ Section "un.FluxScale"
   Delete "$SMPROGRAMS\FluxScale.lnk"
   DeleteRegKey HKCU "${KEY}"
   files:
-  !include "..\artifacts\uninstall-files.nsh"
+  !include "..\artifacts\uninstall-files-${ARCH}.nsh"
   RMDir "$INSTDIR\app"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
@@ -89,6 +106,7 @@ Section /o "un.$(DeleteProfiles)"
   Delete "$LOCALAPPDATA\FluxScale\Profiles\game-*.json"
   Delete "$LOCALAPPDATA\FluxScale\Profiles\theme.txt"
   Delete "$LOCALAPPDATA\FluxScale\Profiles\language.txt"
+  Delete "$LOCALAPPDATA\FluxScale\Profiles\behavior.json"
   RMDir "$LOCALAPPDATA\FluxScale\Profiles"
   RMDir "$LOCALAPPDATA\FluxScale"
 SectionEnd

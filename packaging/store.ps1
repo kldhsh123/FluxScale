@@ -1,21 +1,31 @@
-param([string]$MakeAppx)
+param([string]$MakeAppx, [ValidateSet('x64','arm64')][string]$Arch='x64', [switch]$SkipFrayxelVulkan)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 if (!$MakeAppx) {
-    $MakeAppx = Get-ChildItem -Path @(
-        "$root\.tools\nuget\microsoft.windows.sdk.buildtools\*\bin\*\x64\makeappx.exe",
-        "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe",
-        "$env:USERPROFILE\.nuget\packages\microsoft.windows.sdk.buildtools\*\bin\*\x64\makeappx.exe"
-    ) -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+    $hostArch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [System.Runtime.InteropServices.Architecture]::Arm64) { 'arm64' } else { 'x64' }
+    $kitsRoots = @("${env:ProgramFiles(x86)}\Windows Kits\10")
+    foreach ($regPath in 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows Kits\Installed Roots', 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots') {
+        if (Test-Path -LiteralPath $regPath) {
+            $kr = (Get-ItemProperty -LiteralPath $regPath -Name KitsRoot10 -ErrorAction SilentlyContinue).KitsRoot10
+            if ($kr) { $kitsRoots += $kr.TrimEnd('\') }
+        }
+    }
+    $searchPaths = @(
+        "$root\.tools\nuget\microsoft.windows.sdk.buildtools\*\bin\*\$hostArch\makeappx.exe",
+        "$env:USERPROFILE\.nuget\packages\microsoft.windows.sdk.buildtools\*\bin\*\$hostArch\makeappx.exe"
+    ) + ($kitsRoots | Select-Object -Unique | ForEach-Object { "$_\bin\*\$hostArch\makeappx.exe" })
+    $MakeAppx = Get-ChildItem -Path $searchPaths -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
 }
 if (!$MakeAppx) { throw 'Install Windows SDK or specify -MakeAppx.' }
 $version = ([xml](Get-Content "$root\ui\FluxScale.csproj" -Raw)).Project.PropertyGroup.Version
 if ($version -notmatch '^(\d+\.\d+\.\d+)(?:-[\w.-]+)?$') { throw 'Invalid version' }
 $manifest = [xml](Get-Content "$PSScriptRoot\store\AppxManifest.xml" -Raw)
 $manifest.Package.Identity.Version = "$($Matches[1]).0"
-& "$root\build.ps1" -UIOnly -StoreBuild
+$manifest.Package.Identity.ProcessorArchitecture = $Arch
+& "$root\build.ps1" -UIOnly -StoreBuild -Arch $Arch -SkipFrayxelVulkan:$SkipFrayxelVulkan
 if ($LASTEXITCODE) { throw 'Store UI build failed' }
-$source = "$root\artifacts\FluxScale-store-x64"
+$source = "$root\artifacts\FluxScale-store-$Arch"
 $assembly = [IO.File]::ReadAllBytes("$source\FluxScale.dll")
 if ([Text.Encoding]::ASCII.GetString($assembly).Contains('FindRelease') -or [Text.Encoding]::Unicode.GetString($assembly).Contains('api.github.com/repos/kldhsh123/FluxScale')) {
     throw 'Unexpected desktop updater in Store build'
@@ -23,9 +33,16 @@ if ([Text.Encoding]::ASCII.GetString($assembly).Contains('FindRelease') -or [Tex
 if (![Text.Encoding]::ASCII.GetString($assembly).Contains('CheckStoreUpdates')) {
     throw 'Missing Microsoft Store updater in Store build'
 }
-$dest = "$root\artifacts\FluxScale-$version-x64.msix"
-foreach ($name in 'FluxScale.exe','FluxScale.dll','fluxscale-engine.exe','models\WEIGHTS_LICENSE.md','models\rife-v4.22-lite\LICENSE-RIFE.txt','dxil.dll','frayxel_d3d12.dll','frayxel_gpu.dll','frayxel_vk.dll','LICENSE-Frayxel.txt','NOTICE-Frayxel.txt','dxcompiler.dll','LICENSE-FluxScale.txt','LICENSE-FluxScale-Models.txt','LICENSE-Scaling.txt','NOTICE','LICENSE') {
-    if (!(Test-Path "$source\$name")) { throw "Missing $name. Run build.ps1 first." }
+$dest = "$root\artifacts\FluxScale-$version-$Arch.msix"
+$required = [Collections.Generic.List[string]]@(
+    'FluxScale.exe','FluxScale.dll','fluxscale-engine.exe','models\WEIGHTS_LICENSE.md',
+    'models\rife-v4.22-lite\LICENSE-RIFE.txt','dxil.dll','frayxel_d3d12.dll','frayxel_gpu.dll',
+    'LICENSE-Frayxel.txt','NOTICE-Frayxel.txt','dxcompiler.dll','LICENSE-FluxScale.txt',
+    'LICENSE-FluxScale-Models.txt','LICENSE-Scaling.txt','NOTICE','LICENSE'
+)
+if (!$SkipFrayxelVulkan) { $required.Add('frayxel_vk.dll') }
+foreach ($name in $required) {
+    if (!(Test-Path "$source\$name")) { throw "Missing $name. Run build.ps1 -Arch $Arch first." }
 }
 & "$PSScriptRoot/models.ps1" -Root "$source/models"
 $work = New-Item -ItemType Directory -Path "$root\artifacts\msix-$([guid]::NewGuid())"
