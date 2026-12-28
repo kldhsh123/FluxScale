@@ -8,6 +8,7 @@
 
   var state = {
     lang: document.documentElement.getAttribute('data-lang') === 'zh' ? 'zh' : 'en',
+    theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light',
     arch: 'x64',
     release: null
   };
@@ -70,7 +71,29 @@
       shot.alt = t('meta.screenshotAlt');
     }
 
+    updateThemeToggleLabel();
     renderReleaseDownloads();
+  }
+
+  function updateThemeToggleLabel() {
+    var btn = document.getElementById('themeToggle');
+    if (!btn) return;
+    var label = state.theme === 'dark' ? t('nav.themeToLight') : t('nav.themeToDark');
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('title', label);
+  }
+
+  function applyTheme(theme, persist) {
+    state.theme = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', state.theme);
+    var metaTheme = document.getElementById('themeColorMeta');
+    if (metaTheme) metaTheme.setAttribute('content', state.theme === 'dark' ? '#121211' : '#FBFBFA');
+    if (persist) {
+      try {
+        localStorage.setItem('fluxscale-theme', state.theme);
+      } catch (e) {}
+    }
+    updateThemeToggleLabel();
   }
 
   function pickAssets(release, arch) {
@@ -232,6 +255,25 @@
   }
 
   function init() {
+    var themeBtn = document.getElementById('themeToggle');
+    if (themeBtn) {
+      themeBtn.addEventListener('click', function () {
+        applyTheme(state.theme === 'dark' ? 'light' : 'dark', true);
+      });
+    }
+
+    if (window.matchMedia) {
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      var onSysTheme = function (ev) {
+        try {
+          if (localStorage.getItem('fluxscale-theme')) return;
+        } catch (e) {}
+        applyTheme(ev.matches ? 'dark' : 'light', false);
+      };
+      if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onSysTheme);
+      else if (typeof mq.addListener === 'function') mq.addListener(onSysTheme);
+    }
+
     var langBtn = document.getElementById('langToggle');
     if (langBtn) {
       langBtn.addEventListener('click', function () {
@@ -242,6 +284,7 @@
     initArchTabs();
     initAccordion();
     initReveal();
+    applyTheme(state.theme, false);
     applyLanguage(state.lang, false);
     fetchLatestRelease();
   }

@@ -1,0 +1,13 @@
+# Ignore main/dev build and workspace caches when switching to the website branch
+/.tools/
+/target/
+/artifacts/
+/ui/
+/promo/
+/flyhigh-engine-main/
+**/bin/
+**/obj/
+.vs/
+*.user
+.DS_Store
+Thumbs.db

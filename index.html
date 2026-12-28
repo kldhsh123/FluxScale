@@ -9,7 +9,7 @@
   <meta property="og:description" content="Bring FlyHigh, Frayxel, FluxScale FSFG, and RIFE frame generation plus spatial upscaling to any Windows window.">
   <meta property="og:type" content="website">
   <meta property="og:image" content="assets/FluxScale-en-US.png">
-  <meta name="theme-color" content="#FBFBFA">
+  <meta name="theme-color" content="#FBFBFA" id="themeColorMeta">
   <link rel="icon" href="assets/FluxScale.svg" type="image/svg+xml">
   <link rel="alternate icon" href="assets/FluxScale.ico">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -26,6 +26,14 @@
         var lang = (q === 'zh' || q === 'en') ? q : ((stored === 'zh' || stored === 'en') ? stored : auto);
         document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
         document.documentElement.setAttribute('data-lang', lang);
+
+        var qt = params.get('theme');
+        var storedTheme = localStorage.getItem('fluxscale-theme');
+        var sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var theme = (qt === 'dark' || qt === 'light') ? qt : ((storedTheme === 'dark' || storedTheme === 'light') ? storedTheme : (sysDark ? 'dark' : 'light'));
+        document.documentElement.setAttribute('data-theme', theme);
+        var metaTheme = document.getElementById('themeColorMeta');
+        if (metaTheme) metaTheme.setAttribute('content', theme === 'dark' ? '#121211' : '#FBFBFA');
       } catch (e) {}
     })();
   </script>
@@ -50,6 +58,15 @@
       </nav>
 
       <div class="header-actions">
+        <button type="button" class="icon-toggle" id="themeToggle" aria-label="Switch color theme" title="Switch color theme">
+          <svg class="icon icon-sun" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="10" cy="10" r="3.25" stroke="currentColor" stroke-width="1.75"/>
+            <path d="M10 2.75v1.75M10 15.5v1.75M2.75 10h1.75M15.5 10h1.75M4.87 4.87l1.24 1.24M13.89 13.89l1.24 1.24M15.13 4.87l-1.24 1.24M6.11 13.89l-1.24 1.24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+          </svg>
+          <svg class="icon icon-moon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M15.75 11.78A6.25 6.25 0 018.22 4.25a6.25 6.25 0 107.53 7.53z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+          </svg>
+        </button>
         <button type="button" class="lang-toggle" id="langToggle" aria-label="Switch language">
           <span class="lang-opt" data-opt="en">EN</span>
           <span class="lang-sep" aria-hidden="true">/</span>

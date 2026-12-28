@@ -15,7 +15,9 @@
         download: 'Download',
         faq: 'FAQ',
         community: 'Community',
-        getFluxScale: 'Download'
+        getFluxScale: 'Download',
+        themeToDark: 'Switch to dark mode',
+        themeToLight: 'Switch to light mode'
       },
       hero: {
         platformPill: 'Windows 10 / 11 · x64 & ARM64',
@@ -206,7 +208,9 @@
         download: '下载',
         faq: '常见问题',
         community: '社区与许可',
-        getFluxScale: '下载'
+        getFluxScale: '下载',
+        themeToDark: '切换为深色模式',
+        themeToLight: '切换为浅色模式'
       },
       hero: {
         platformPill: 'Windows 10 / 11 · x64 与 ARM64',
