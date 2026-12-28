@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FluxScale — Real-time GPU Frame Generation &amp; Upscaling for Windows</title>
+  <meta name="description" content="Open-source real-time GPU frame generation and spatial upscaling for any windowed game, video, or application on Windows 10 and 11.">
+  <meta property="og:title" content="FluxScale — Real-time GPU Frame Generation for Windows">
+  <meta property="og:description" content="Bring FlyHigh, Frayxel, FluxScale FSFG, and RIFE frame generation plus spatial upscaling to any Windows window.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="assets/FluxScale-en-US.png">
+  <meta name="theme-color" content="#FBFBFA">
+  <link rel="icon" href="assets/FluxScale.svg" type="image/svg+xml">
+  <link rel="alternate icon" href="assets/FluxScale.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Noto+Serif+SC:wght@500;600&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      try {
+        var params = new URLSearchParams(window.location.search);
+        var q = params.get('lang');
+        var stored = localStorage.getItem('fluxscale-lang');
+        var navList = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en'];
+        var auto = navList.some(function (l) { return /^zh\b/i.test(l); }) ? 'zh' : 'en';
+        var lang = (q === 'zh' || q === 'en') ? q : ((stored === 'zh' || stored === 'en') ? stored : auto);
+        document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+        document.documentElement.setAttribute('data-lang', lang);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="ambient-layer" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand" aria-label="FluxScale">
+        <img src="assets/FluxScale.svg" width="26" height="26" alt="FluxScale">
+        <span class="brand-name">FluxScale</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#engines" data-i18n="nav.engines">Engines</a>
+        <a href="#presets" data-i18n="nav.presets">Presets</a>
+        <a href="#download" data-i18n="nav.download">Download</a>
+        <a href="#faq" data-i18n="nav.faq">FAQ</a>
+        <a href="#community" data-i18n="nav.community">Community</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="lang-toggle" id="langToggle" aria-label="Switch language">
+          <span class="lang-opt" data-opt="en">EN</span>
+          <span class="lang-sep" aria-hidden="true">/</span>
+          <span class="lang-opt" data-opt="zh">中文</span>
+        </button>
+        <a href="#download" class="btn btn-primary btn-sm" data-i18n="nav.getFluxScale">Download</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <div class="hero-copy reveal" style="--index: 0">
+          <div class="pill-row">
+            <a href="https://github.com/kldhsh123/FluxScale/releases" target="_blank" rel="noopener noreferrer" class="pill pill-green" id="heroVersionPill">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="heroVersionText">v0.2.10</span>
+            </a>
+            <span class="pill pill-blue" data-i18n="hero.platformPill">Windows 10 / 11 · x64 &amp; ARM64</span>
+          </div>
+
+          <h1 class="hero-title" data-i18n="hero.title">Real-time GPU frame generation for every Windows window.</h1>
+          <p class="hero-lead" data-i18n="hero.lead">
+            FluxScale brings four optical-flow and neural interpolation engines, spatial upscaling, and low-latency frame pacing to any windowed game, video, or desktop app—without injecting into game processes.
+          </p>
+
+          <div class="hero-cta">
+            <a href="#download" class="btn btn-primary" id="heroPrimaryDownload">
+              <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3.25v9.25m0 0l-3.5-3.5m3.5 3.5l3.5-3.5M4 15.75h12" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span data-i18n="hero.downloadCta">Download for Windows</span>
+            </a>
+            <a href="https://github.com/kldhsh123/FluxScale" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+              <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5a7.5 7.5 0 00-2.37 14.62c.38.07.52-.16.52-.36v-1.3c-2.1.46-2.54-.9-2.54-.9-.34-.88-.84-1.11-.84-1.11-.69-.47.05-.46.05-.46.76.05 1.16.78 1.16.78.67 1.16 1.77.82 2.2.63.07-.49.26-.82.48-1.01-1.68-.19-3.44-.84-3.44-3.73 0-.82.3-1.5.78-2.03-.08-.19-.34-.96.07-2 0 0 .64-.2 2.08.78a7.2 7.2 0 013.78 0c1.44-.98 2.08-.78 2.08-.78.41 1.04.15 1.81.07 2 .49.53.78 1.21.78 2.03 0 2.9-1.77 3.54-3.45 3.72.27.24.51.7.51 1.4v2.08c0 .2.14.44.52.36A7.5 7.5 0 0010 2.5z" fill="currentColor"/></svg>
+              <span data-i18n="hero.githubCta">Source on GitHub</span>
+            </a>
+            <a href="https://github.com/kldhsh123/FluxScale/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" class="text-link" data-i18n="hero.changelogCta">Release notes</a>
+          </div>
+
+          <dl class="spec-strip">
+            <div class="spec-item">
+              <dt data-i18n="hero.spec.apisLabel">Graphics APIs</dt>
+              <dd class="mono">DX12 / Vulkan / DX11</dd>
+            </div>
+            <div class="spec-item">
+              <dt data-i18n="hero.spec.captureLabel">Capture</dt>
+              <dd class="mono">WGC &amp; DXGI</dd>
+            </div>
+            <div class="spec-item">
+              <dt data-i18n="hero.spec.multipliersLabel">Generation</dt>
+              <dd class="mono">2× – 6× &amp; Adaptive</dd>
+            </div>
+            <div class="spec-item">
+              <dt data-i18n="hero.spec.licenseLabel">App License</dt>
+              <dd class="mono">GPL v3</dd>
+            </div>
+          </dl>
+        </div>
+
+        <figure class="window-frame reveal" style="--index: 1">
+          <div class="window-chrome">
+            <div class="window-dots" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <span class="window-title mono">FluxScale</span>
+            <span class="window-meta mono" data-i18n="hero.windowMeta">WinUI 3 · Native Rust Engine</span>
+          </div>
+          <div class="window-body">
+            <img
+              id="appScreenshot"
+              src="assets/FluxScale-en-US.png"
+              width="1280"
+              height="760"
+              alt="FluxScale interface showing game profiles, quick presets, frame generation, super resolution, and output settings"
+              loading="eager"
+            >
+          </div>
+          <figcaption class="window-caption" data-i18n="hero.caption">
+            Per-game profiles, quick presets, independent scaling, and real-time diagnostics in one lightweight native window.
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- Engines Bento Grid -->
+    <section class="section" id="engines">
+      <div class="container">
+        <div class="section-head reveal" style="--index: 0">
+          <span class="eyebrow mono" data-i18n="engines.eyebrow">INTERPOLATION ENGINES</span>
+          <h2 class="section-title" data-i18n="engines.title">Four specialized engines, one consistent pipeline.</h2>
+          <p class="section-desc" data-i18n="engines.desc">
+            Choose the motion model that fits your workload—from adaptive optical-flow games to ultra-low-latency shooters and 24 FPS film playback.
+          </p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="card bento-wide reveal" style="--index: 1">
+            <div class="card-top">
+              <div class="icon-badge">
+                <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 14.5L15.75 4.25l-4.5 9.75-3.25-2-4.5 2.5z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/></svg>
+              </div>
+              <div class="pill-group">
+                <span class="pill pill-blue">DX12 / Vulkan</span>
+                <span class="pill pill-yellow">FP16 HDR</span>
+              </div>
+            </div>
+            <h3 class="card-title">FlyHigh Engine</h3>
+            <p class="card-text" data-i18n="engines.flyhigh.desc">
+              Powered by FlyHighFG2, FG2s, and FG models with fixed 2×–4× and adaptive frame generation. Includes Pacer frame scheduling, Crosswind scroll correction, Vernier edge refinement, FH_Anchor HUD locking, and native linear FP16 HDR interpolation.
+            </p>
+            <div class="card-meta mono" data-i18n="engines.flyhigh.meta">
+              Models: FG2 · FG2s · FG · Auto-select ladder · Sliced GPU pairs
+            </div>
+          </article>
+
+          <article class="card bento-narrow reveal" style="--index: 2">
+            <div class="card-top">
+              <div class="icon-badge">
+                <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h4l2-5 2 10 2-5h2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <span class="pill pill-red" data-i18n="engines.frayxel.badge">Up to 6×</span>
+            </div>
+            <h3 class="card-title">Frayxel</h3>
+            <p class="card-text" data-i18n="engines.frayxel.desc">
+              Sub-millisecond optical-flow interpolation built for fast camera movement and low latency. Offers Standard, Balanced, Performance, and AI Motion Fusion modes with scRGB HDR support across DX12, DX11, and Vulkan.
+            </p>
+            <div class="card-meta mono" data-i18n="engines.frayxel.meta">
+              2× – 6× &amp; Adaptive · MIT SDK
+            </div>
+          </article>
+
+          <article class="card bento-narrow reveal" style="--index: 3">
+            <div class="card-top">
+              <div class="icon-badge">
+                <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3.5" y="3.5" width="5.5" height="5.5" rx="1" stroke="currentColor" stroke-width="1.75"/><rect x="11" y="3.5" width="5.5" height="5.5" rx="1" stroke="currentColor" stroke-width="1.75"/><rect x="3.5" y="11" width="5.5" height="5.5" rx="1" stroke="currentColor" stroke-width="1.75"/><rect x="11" y="11" width="5.5" height="5.5" rx="1" stroke="currentColor" stroke-width="1.75"/></svg>
+              </div>
+              <span class="pill pill-blue">DX12 / Vulkan</span>
+            </div>
+            <h3 class="card-title">FluxScale (FSFG)</h3>
+            <p class="card-text" data-i18n="engines.fsfg.desc">
+              Project-trained neural frame generation weights in three tiers—Lite, Base, and Pro (R3)—balancing detail preservation against GPU budget on both DirectX 12 and Vulkan.
+            </p>
+            <div class="card-meta mono" data-i18n="engines.fsfg.meta">
+              Lite · Base · Pro R3 · FluxScale-Models
+            </div>
+          </article>
+
+          <article class="card bento-wide reveal" style="--index: 4">
+            <div class="card-top">
+              <div class="icon-badge">
+                <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3" y="4.5" width="14" height="11" rx="1.5" stroke="currentColor" stroke-width="1.75"/><path d="M8.5 7.75l4 2.25-4 2.25v-4.5z" fill="currentColor"/></svg>
+              </div>
+              <span class="pill pill-green" data-i18n="engines.rife.badge">Video &amp; Streams</span>
+            </div>
+            <h3 class="card-title">Practical-RIFE</h3>
+            <p class="card-text" data-i18n="engines.rife.desc">
+              Bundled RIFE v4.22-lite and v4.26 neural models tuned for films, anime, and live streams—with automatic duplicate-frame skipping and scene-cut protection so hard edits stay clean.
+            </p>
+            <div class="card-meta mono" data-i18n="engines.rife.meta">
+              v4.22-lite · v4.26 · Duplicate skip &amp; scene-cut guard · MIT
+            </div>
+          </article>
+        </div>
+
+        <!-- Capabilities Strip -->
+        <div class="capabilities-grid reveal" style="--index: 5">
+          <div class="cap-item">
+            <h4 class="cap-title" data-i18n="caps.scaling.title">Spatial Upscaling</h4>
+            <p class="cap-desc" data-i18n="caps.scaling.desc">Independent of frame generation: AMD FSR 1, NVIDIA NIS, Edge-Adaptive Sharpening, Lanczos, Bicubic, and Nearest-Neighbor for pixel art.</p>
+          </div>
+          <div class="cap-item">
+            <h4 class="cap-title" data-i18n="caps.hud.title">HUD &amp; Crop Controls</h4>
+            <p class="cap-desc" data-i18n="caps.hud.desc">Draw protected HUD regions over an auto-captured window screenshot, crop black bars permanently per profile, and keep crosshairs steady.</p>
+          </div>
+          <div class="cap-item">
+            <h4 class="cap-title" data-i18n="caps.workflow.title">Desktop Workflow</h4>
+            <p class="cap-desc" data-i18n="caps.workflow.desc">Per-game profiles, dual-GPU offload selection, optional real-time GPU priority, system tray minimization, silent startup, and configurable global hotkeys.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Presets Section -->
+    <section class="section section-tinted" id="presets">
+      <div class="container">
+        <div class="section-head reveal" style="--index: 0">
+          <span class="eyebrow mono" data-i18n="presets.eyebrow">QUICK PRESETS</span>
+          <h2 class="section-title" data-i18n="presets.title">Sensible defaults for four common setups.</h2>
+          <p class="section-desc" data-i18n="presets.desc">
+            Start with Balanced on your first run. Apply any preset, fine-tune advanced options if needed, and save them to a per-game profile.
+          </p>
+        </div>
+
+        <div class="table-wrap reveal" style="--index: 1">
+          <table class="editorial-table">
+            <thead>
+              <tr>
+                <th data-i18n="presets.col.preset">Preset</th>
+                <th data-i18n="presets.col.engine">Engine &amp; Mode</th>
+                <th data-i18n="presets.col.scaling">Scaling</th>
+                <th data-i18n="presets.col.when">Best for</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <strong data-i18n="presets.balanced.name">Balanced</strong>
+                  <span class="pill pill-green" data-i18n="presets.balanced.tag">Default</span>
+                </td>
+                <td class="mono" data-i18n="presets.balanced.engine">FlyHigh FG2 · 2× · 480p motion · Perf ON</td>
+                <td data-i18n="presets.balanced.scaling">Edge-Adaptive Sharpening</td>
+                <td data-i18n="presets.balanced.when">First run and everyday gaming with steady frame pacing.</td>
+              </tr>
+              <tr>
+                <td>
+                  <strong data-i18n="presets.competitive.name">Competitive</strong>
+                  <span class="pill pill-red" data-i18n="presets.competitive.tag">Low latency</span>
+                </td>
+                <td class="mono" data-i18n="presets.competitive.engine">Frayxel Balanced · 2× · Queue 1 · VSync OFF</td>
+                <td data-i18n="presets.competitive.scaling">Linear</td>
+                <td data-i18n="presets.competitive.when">Fast camera turns where input responsiveness matters most.</td>
+              </tr>
+              <tr>
+                <td>
+                  <strong data-i18n="presets.casual.name">Casual</strong>
+                  <span class="pill pill-blue" data-i18n="presets.casual.tag">Detail</span>
+                </td>
+                <td class="mono" data-i18n="presets.casual.engine">FlyHigh FG2 · Adaptive 120 FPS · Auto motion</td>
+                <td data-i18n="presets.casual.scaling">AMD FSR 1</td>
+                <td data-i18n="presets.casual.when">Slower-paced titles prioritizing sharpness and smooth output.</td>
+              </tr>
+              <tr>
+                <td>
+                  <strong data-i18n="presets.video.name">Video</strong>
+                  <span class="pill pill-yellow" data-i18n="presets.video.tag">Media</span>
+                </td>
+                <td class="mono" data-i18n="presets.video.engine">RIFE v4.22-lite · Adaptive 60 FPS · Cut guard</td>
+                <td data-i18n="presets.video.scaling">Lanczos</td>
+                <td data-i18n="presets.video.when">Movies, anime, and livestreams with clean scene cuts.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download Section -->
+    <section class="section" id="download">
+      <div class="container">
+        <div class="section-head reveal" style="--index: 0">
+          <span class="eyebrow mono" data-i18n="download.eyebrow">DOWNLOAD</span>
+          <h2 class="section-title" data-i18n="download.title">Get FluxScale for Windows.</h2>
+          <p class="section-desc" data-i18n="download.desc">
+            Self-contained binaries bundled with the Rust engine, WinUI 3 interface, shaders, and model weights. Always synced with the latest GitHub Release.
+          </p>
+        </div>
+
+        <div class="download-shell reveal" style="--index: 1">
+          <div class="download-bar">
+            <div class="arch-tabs" role="tablist" aria-label="Windows Architecture">
+              <button type="button" class="arch-tab is-active" role="tab" aria-selected="true" data-arch="x64">
+                <span>Windows x64</span>
+                <span class="mono arch-sub">64-bit PC</span>
+              </button>
+              <button type="button" class="arch-tab" role="tab" aria-selected="false" data-arch="arm64">
+                <span>Windows ARM64</span>
+                <span class="mono arch-sub">Snapdragon / ARM</span>
+              </button>
+            </div>
+
+            <div class="release-meta mono" id="releaseMeta">
+              <span id="releaseTag">v0.2.10</span>
+              <span class="dot-sep" aria-hidden="true">·</span>
+              <span id="releaseDate" data-i18n="download.loadingMeta">Checking latest release...</span>
+            </div>
+          </div>
+
+          <div class="download-cards">
+            <div class="card download-card">
+              <div class="card-top">
+                <span class="pill pill-green" data-i18n="download.installerTag">Recommended</span>
+                <span class="mono file-size" id="setupSize">—</span>
+              </div>
+              <h3 class="card-title" data-i18n="download.installerTitle">Installer (Setup.exe)</h3>
+              <p class="card-text" data-i18n="download.installerDesc">
+                Per-user Windows installation with Start Menu entry, optional desktop shortcut, and clean uninstaller that preserves profiles unless selected.
+              </p>
+              <div class="download-footer">
+                <a href="https://github.com/kldhsh123/FluxScale/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-primary" id="setupDownloadBtn">
+                  <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3.25v9.25m0 0l-3.5-3.5m3.5 3.5l3.5-3.5M4 15.75h12" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <span id="setupBtnLabel" data-i18n="download.downloadSetup">Download Setup.exe</span>
+                </a>
+                <span class="mono filename" id="setupFilename">FluxScale-Setup.exe</span>
+              </div>
+            </div>
+
+            <div class="card download-card">
+              <div class="card-top">
+                <span class="pill pill-blue" data-i18n="download.portableTag">No install</span>
+                <span class="mono file-size" id="portableSize">—</span>
+              </div>
+              <h3 class="card-title" data-i18n="download.portableTitle">Portable Archive (.zip)</h3>
+              <p class="card-text" data-i18n="download.portableDesc">
+                Extract the entire folder and run FluxScale.exe directly. Keep the engine, models, and runtime DLLs together in the same directory.
+              </p>
+              <div class="download-footer">
+                <a href="https://github.com/kldhsh123/FluxScale/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" id="portableDownloadBtn">
+                  <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3.25v9.25m0 0l-3.5-3.5m3.5 3.5l3.5-3.5M4 15.75h12" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <span id="portableBtnLabel" data-i18n="download.downloadPortable">Download Portable.zip</span>
+                </a>
+                <span class="mono filename" id="portableFilename">FluxScale-Portable.zip</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="download-note" id="arm64Notice" hidden>
+            <p data-i18n="download.arm64Fallback">
+              ARM64 release assets are published starting from the next release. Until attached to Latest Release, you can download native ARM64 test builds from GitHub Actions Artifacts or build locally with build.ps1 -Arch arm64.
+            </p>
+            <a href="https://github.com/kldhsh123/FluxScale/actions" target="_blank" rel="noopener noreferrer" class="text-link" data-i18n="download.openActions">Open GitHub Actions</a>
+          </div>
+
+          <div class="download-links-row">
+            <a href="https://github.com/kldhsh123/FluxScale/releases/latest" target="_blank" rel="noopener noreferrer" class="text-link" id="shaLink" data-i18n="download.shaLink">SHA-256 Checksums</a>
+            <a href="https://github.com/kldhsh123/FluxScale/releases" target="_blank" rel="noopener noreferrer" class="text-link" data-i18n="download.allReleases">All Releases</a>
+            <a href="https://github.com/kldhsh123/FluxScale/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer" class="text-link" data-i18n="download.buildSource">Build from source</a>
+          </div>
+        </div>
+
+        <!-- Requirements & Quick Start -->
+        <div class="two-col reveal" style="--index: 2">
+          <div class="plain-block">
+            <h3 class="subhead" data-i18n="quickstart.title">Three-step setup</h3>
+            <ol class="step-list">
+              <li>
+                <span class="step-num mono">01</span>
+                <span data-i18n="quickstart.step1">Launch your game or media player in windowed or borderless fullscreen mode.</span>
+              </li>
+              <li>
+                <span class="step-num mono">02</span>
+                <span data-i18n="quickstart.step2">Select the target window in FluxScale, pick the Balanced preset and WGC capture, then click Start.</span>
+              </li>
+              <li>
+                <span class="step-num mono">03</span>
+                <span>
+                  <span data-i18n="quickstart.step3a">Save a game profile to auto-match next time, or bind a custom global shortcut such as</span>
+                  <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>S</kbd>
+                  <span data-i18n="quickstart.step3b">for auto-capture start / stop.</span>
+                </span>
+              </li>
+            </ol>
+          </div>
+
+          <div class="plain-block">
+            <h3 class="subhead" data-i18n="reqs.title">System requirements</h3>
+            <ul class="req-list">
+              <li data-i18n="reqs.os">Windows 10 version 2004 or later, or Windows 11 (x64 or ARM64).</li>
+              <li data-i18n="reqs.gpu">DirectX 12 capable GPU with current drivers (Vulkan also supported; Frayxel DX11 runs via D3D11On12).</li>
+              <li data-i18n="reqs.hdr">Native FP16 / scRGB HDR requires WGC capture and Windows HDR enabled.</li>
+              <li data-i18n="reqs.runtime">No separate .NET or WinUI runtime installation required—all packages are self-contained.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section section-tinted" id="faq">
+      <div class="container container-narrow">
+        <div class="section-head reveal" style="--index: 0">
+          <span class="eyebrow mono" data-i18n="faq.eyebrow">FREQUENTLY ASKED</span>
+          <h2 class="section-title" data-i18n="faq.title">Technical notes &amp; common questions.</h2>
+        </div>
+
+        <div class="accordion reveal" style="--index: 1">
+          <div class="accordion-item">
+            <button type="button" class="accordion-trigger" aria-expanded="false">
+              <span data-i18n="faq.q1">Does FluxScale inject into game processes or trigger anti-cheat?</span>
+              <span class="accordion-icon" aria-hidden="true"></span>
+            </button>
+            <div class="accordion-panel" hidden>
+              <p data-i18n="faq.a1">
+                No. FluxScale never hooks DirectX/Vulkan calls or injects DLLs into your game. It captures the game window externally through Windows Graphics Capture (WGC) or DXGI Desktop Duplication and presents interpolated frames in its own overlay window.
+              </p>
+            </div>
+          </div>
+
+          <div class="accordion-item">
+            <button type="button" class="accordion-trigger" aria-expanded="false">
+              <span data-i18n="faq.q2">Why must the game run in windowed or borderless mode?</span>
+              <span class="accordion-icon" aria-hidden="true"></span>
+            </button>
+            <div class="accordion-panel" hidden>
+              <p data-i18n="faq.a2">
+                Exclusive fullscreen bypasses the Desktop Window Manager, preventing external window capture and overlay presentation. Borderless fullscreen or standard windowed mode gives WGC direct access while letting FluxScale scale cleanly to fill your display.
+              </p>
+            </div>
+          </div>
+
+          <div class="accordion-item">
+            <button type="button" class="accordion-trigger" aria-expanded="false">
+              <span data-i18n="faq.q3">How does frame generation affect latency and GPU load?</span>
+              <span class="accordion-icon" aria-hidden="true"></span>
+            </button>
+            <div class="accordion-panel" hidden>
+              <p data-i18n="faq.a3">
+                Frame generation holds at least one source frame to compute motion between consecutive frames, so output smoothness rises while the game's own input rate stays unchanged. If your GPU is already saturated at 99%, cap the game's FPS or switch to a secondary GPU for offload.
+              </p>
+            </div>
+          </div>
+
+          <div class="accordion-item">
+            <button type="button" class="accordion-trigger" aria-expanded="false">
+              <span data-i18n="faq.q4">When should I choose WGC vs DXGI capture?</span>
+              <span class="accordion-icon" aria-hidden="true"></span>
+            </button>
+            <div class="accordion-panel" hidden>
+              <p data-i18n="faq.a4">
+                WGC is recommended for almost all scenarios: it captures only the selected window, supports native HDR paths, and ignores overlapping windows. DXGI crops the desktop compositor output and pauses when the target loses focus, making it a fallback when an app blocks WGC.
+              </p>
+            </div>
+          </div>
+
+          <div class="accordion-item">
+            <button type="button" class="accordion-trigger" aria-expanded="false">
+              <span data-i18n="faq.q5">Can I use FluxScale or its bundled weights commercially?</span>
+              <span class="accordion-icon" aria-hidden="true"></span>
+            </button>
+            <div class="accordion-panel" hidden>
+              <p data-i18n="faq.a5">
+                FluxScale's own code is licensed under GPL v3, and Frayxel / RIFE weights are MIT. However, the bundled FlyHigh (FG / FG2 / FG2s) and FluxScale (FSFG) model weights are licensed separately under CC BY-NC 4.0 and require separate permission for commercial use.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Community & Licensing -->
+    <section class="section" id="community">
+      <div class="container">
+        <div class="section-head reveal" style="--index: 0">
+          <span class="eyebrow mono" data-i18n="community.eyebrow">COMMUNITY &amp; OPEN SOURCE</span>
+          <h2 class="section-title" data-i18n="community.title">Built in the open, credited transparently.</h2>
+          <p class="section-desc" data-i18n="community.desc">
+            Report GPU issues, share game profiles, or contribute code and translations with the community.
+          </p>
+        </div>
+
+        <div class="community-grid reveal" style="--index: 1">
+          <a href="https://github.com/kldhsh123/FluxScale/issues" target="_blank" rel="noopener noreferrer" class="card link-card">
+            <div class="link-card-head">
+              <span class="mono link-kicker">GitHub</span>
+              <span class="arrow" aria-hidden="true">&#8599;</span>
+            </div>
+            <h3 class="card-title" data-i18n="community.github.title">Issues &amp; Pull Requests</h3>
+            <p class="card-text" data-i18n="community.github.desc">Report bugs with your GPU model, Windows build, and capture mode, or track roadmap milestones.</p>
+          </a>
+
+          <a href="https://discord.gg/CKrvgCyK4y" target="_blank" rel="noopener noreferrer" class="card link-card">
+            <div class="link-card-head">
+              <span class="mono link-kicker">Discord</span>
+              <span class="arrow" aria-hidden="true">&#8599;</span>
+            </div>
+            <h3 class="card-title" data-i18n="community.discord.title">Discord Server</h3>
+            <p class="card-text" data-i18n="community.discord.desc">Discuss presets, HDR tuning, dual-GPU setups, and test builds with international users.</p>
+          </a>
+
+          <a href="https://qm.qq.com/cgi-bin/qm/qr?k=7rvmrvR100Is9aAp0ZsjmfiG7e0Cv6ZB&amp;jump_from=webapi&amp;authKey=mEN/epjvPHcT+Sb61/XO0Mi5egs2xJBhZm9Wm5MmgEWrpNa0ZOY3fzUf+pvqfijD" target="_blank" rel="noopener noreferrer" class="card link-card">
+            <div class="link-card-head">
+              <span class="mono link-kicker">QQ · 330316577</span>
+              <span class="arrow" aria-hidden="true">&#8599;</span>
+            </div>
+            <h3 class="card-title" data-i18n="community.qq.title">Chinese QQ Group</h3>
+            <p class="card-text" data-i18n="community.qq.desc">Join group 330316577 for Chinese troubleshooting, preset sharing, and release feedback.</p>
+          </a>
+        </div>
+
+        <div class="license-block reveal" style="--index: 2">
+          <h3 class="subhead" data-i18n="licenses.title">Licenses &amp; Upstream Credits</h3>
+          <div class="license-grid">
+            <div class="license-item">
+              <div class="license-top">
+                <a href="https://github.com/kldhsh123/FluxScale/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">FluxScale</a>
+                <span class="pill pill-green">GPL v3</span>
+              </div>
+              <p data-i18n="licenses.fluxscale">Application UI, capture pipeline, and host engine by kldhsh123.</p>
+            </div>
+
+            <div class="license-item">
+              <div class="license-top">
+                <a href="https://github.com/getflyhigh/flyhigh-engine" target="_blank" rel="noopener noreferrer">FlyHigh Engine</a>
+                <span class="pill pill-yellow">Apache 2.0 / CC BY-NC 4.0</span>
+              </div>
+              <p data-i18n="licenses.flyhigh">Engine code under Apache 2.0; FlyHighFG, FG2, and FG2s model weights under CC BY-NC 4.0 (non-commercial).</p>
+            </div>
+
+            <div class="license-item">
+              <div class="license-top">
+                <a href="https://github.com/kldhsh123/FluxScale-Models" target="_blank" rel="noopener noreferrer">FluxScale-Models</a>
+                <span class="pill pill-yellow">CC BY-NC 4.0</span>
+              </div>
+              <p data-i18n="licenses.fsfg">FluxScale (FSFG) Lite, Base, and Pro R3 neural model weights (non-commercial).</p>
+            </div>
+
+            <div class="license-item">
+              <div class="license-top">
+                <a href="https://github.com/shiquc/Frayxel-Frame-Generation" target="_blank" rel="noopener noreferrer">Frayxel</a>
+                <span class="pill pill-green">MIT</span>
+              </div>
+              <p data-i18n="licenses.frayxel">D3D11, D3D12, and Vulkan frame generation SDKs plus AI motion fusion model by shiquc.</p>
+            </div>
+
+            <div class="license-item">
+              <div class="license-top">
+                <a href="https://github.com/hzwer/Practical-RIFE" target="_blank" rel="noopener noreferrer">Practical-RIFE</a>
+                <span class="pill pill-green">MIT</span>
+              </div>
+              <p data-i18n="licenses.rife">RIFE v4.22-lite and v4.26 video interpolation weights by Megvii Research / hzwer.</p>
+            </div>
+
+            <div class="license-item">
+              <div class="license-top">
+                <a href="https://github.com/kldhsh123/FluxScale/blob/main/LICENSE-Scaling.txt" target="_blank" rel="noopener noreferrer" data-i18n="licenses.scalingName">Scaling &amp; Shaders</a>
+                <span class="pill pill-blue">MIT / NCSA</span>
+              </div>
+              <p data-i18n="licenses.scaling">AMD FidelityFX FSR 1, NVIDIA Image Scaling (NIS), and Microsoft DirectX Shader Compiler (DXC).</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="assets/FluxScale.svg" width="20" height="20" alt="FluxScale">
+        <span class="mono">FluxScale</span>
+        <span class="footer-copy" data-i18n="footer.copy">Open-source under GPL v3 · Built by kldhsh123</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/kldhsh123/FluxScale" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/kldhsh123/FluxScale/releases" target="_blank" rel="noopener noreferrer" data-i18n="footer.releases">Releases</a>
+        <a href="https://github.com/kldhsh123/FluxScale/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.changelog">Changelog</a>
+        <a href="https://github.com/kldhsh123/FluxScale/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.contributing">Contributing</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
