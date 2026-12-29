@@ -1,0 +1,88 @@
+name: Append release download guide
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to update (leave empty for latest release)'
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  append-download-guide:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Append or update download selection guide in release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess, sys, tempfile
+
+          repo = os.environ["REPO"]
+          tag = (os.environ.get("INPUT_TAG") or os.environ.get("EVENT_TAG") or "").strip()
+
+          def gh(args):
+              res = subprocess.run(["gh", *args], text=True, capture_output=True)
+              if res.returncode != 0:
+                  sys.stderr.write(res.stderr or res.stdout)
+                  sys.exit(res.returncode)
+              return res.stdout
+
+          if not tag:
+              info = json.loads(gh(["release", "view", "--repo", repo, "--json", "tagName,body"]))
+              tag = info["tagName"]
+              body = info.get("body") or ""
+          else:
+              info = json.loads(gh(["release", "view", tag, "--repo", repo, "--json", "tagName,body"]))
+              body = info.get("body") or ""
+
+          ver = tag.lstrip("v")
+          start = "<!-- fluxscale-download-guide:start -->"
+          end = "<!-- fluxscale-download-guide:end -->"
+
+          guide = f"""{start}
+          ---
+
+          ### Which file should I download? / 下载文件应该选哪个？
+
+          | File / 文件 | Architecture / 架构 | Best for / 适用人群 |
+          | --- | --- | --- |
+          | **`FluxScale-{ver}-Setup.exe`** | Windows x64 | **Recommended** for most Windows 10/11 PCs (Intel / AMD). Installs for the current user and cleanly replaces the old `app` folder on upgrade while keeping your profiles.<br>**绝大多数电脑推荐**（Intel / AMD 处理器）。支持一键安装，升级时自动清空旧版程序目录并保留所有游戏配置。 |
+          | `FluxScale-{ver}-Portable.zip` | Windows x64 | No installation required. Extract the **entire** zip and run `FluxScale.exe` inside the folder.<br>**免安装便携版**。请将压缩包**完整解压**后运行目录内的 `FluxScale.exe`。 |
+          | **`FluxScale-{ver}-arm64-Setup.exe`** | Windows ARM64 | Recommended for Windows ARM64 devices (Snapdragon X / ARM laptops).<br>**ARM64 设备推荐**（高通骁龙 / Windows ARM 笔记本）。 |
+          | `FluxScale-{ver}-arm64-Portable.zip` | Windows ARM64 | Portable archive for Windows ARM64 devices.<br>Windows ARM64 免安装便携版。 |
+          | `*-SHA256SUMS.txt` | — | Optional SHA-256 checksums for verifying file integrity.<br>可选的文件完整性 SHA-256 校验值。 |
+
+          > **Note / 提示：** Do **not** download `Source code (zip)` or `Source code (tar.gz)` unless you want to build from source. If you installed FluxScale from **Microsoft Store**, please update directly in Microsoft Store.
+          > 普通用户**无需**下载底部的 `Source code` 源码压缩包；如果您是通过 **Microsoft Store** 安装的，请直接在微软商店内更新。
+          {end}"""
+          guide = "\n".join(line[10:] if line.startswith("          ") else line for line in guide.splitlines())
+
+          pattern = re.compile(re.escape(start) + r".*?" + re.escape(end), re.DOTALL)
+          if pattern.search(body):
+              new_body = pattern.sub(lambda _: guide, body)
+          else:
+              trimmed = body.rstrip()
+              new_body = (trimmed + "\n\n" + guide) if trimmed else guide
+
+          if new_body.strip() == body.strip():
+              print(f"Release {tag} already has the up-to-date download guide.")
+              sys.exit(0)
+
+          with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".md", delete=False) as f:
+              f.write(new_body + "\n")
+              notes_file = f.name
+          try:
+              gh(["release", "edit", tag, "--repo", repo, "--notes-file", notes_file])
+              print(f"Updated download guide on release {tag}.")
+          finally:
+              os.remove(notes_file)
+          PY

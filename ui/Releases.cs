@@ -202,6 +202,7 @@ public sealed partial class MainWindow
 
             updateTag = tag;
             var notes = (release.TryGetProperty("body", out var bodyProp) ? bodyProp.GetString() : null) ?? "";
+            notes = Regex.Replace(notes, @"<!--\s*fluxscale-download-guide:start\s*-->.*?<!--\s*fluxscale-download-guide:end\s*-->", "", RegexOptions.Singleline);
             updateNotes = notes.Trim();
             UpdateStatus.Text = T("available", tag) + (updateNotes.Length > 0 ? "\n" + updateNotes[..Math.Min(updateNotes.Length, 2400)] : "");
             SkipUpdate.Visibility = Visibility.Visible;
