@@ -1,0 +1,48 @@
+﻿FluxScale — License and Third-Party Terms
+
+By installing or using FluxScale, you acknowledge the following license terms covering the application, bundled engines, and model weights. Full license texts are installed in the application folder and can also be viewed in App settings -> About -> Licenses.
+
+======================================================================
+1. FluxScale Application and Host Engine (GPL v3)
+======================================================================
+Copyright (c) 2026 kldhsh123
+Repository: https://github.com/kldhsh123/FluxScale
+
+The FluxScale UI, capture pipeline, and host engine source code are licensed under the GNU General Public License v3.0 (GPL v3), included as LICENSE-FluxScale.txt. The GPL v3 license applies to the application code only and does not extend to separately licensed model weights.
+
+======================================================================
+2. Noncommercial Model Weights (CC BY-NC 4.0)
+======================================================================
+The following bundled model weights are licensed separately under the Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0) license (https://creativecommons.org/licenses/by-nc/4.0/):
+
+- FluxScale (FSFG) Model Weights (Lite R3, Base R3, Pro R3)
+  Copyright (c) 2026 kldhsh123
+  Repository: https://github.com/kldhsh123/FluxScale-Models
+  License file: LICENSE-FluxScale-Models.txt
+
+- FlyHigh Model Weights (FlyHighFG, FlyHighFG2, FlyHighFG2s)
+  Repository: https://github.com/getflyhigh/flyhigh-engine
+  License file: models\WEIGHTS_LICENSE.md
+
+Free to use, share, and adapt for personal, educational, research, and other noncommercial purposes with attribution. Commercial distribution, monetization, or deployment of these weights in a commercial product or service requires separate permission from the respective copyright holders.
+
+======================================================================
+3. Permissively Licensed Engines, Models, and Libraries
+======================================================================
+- FlyHigh Engine Code: Apache License 2.0 (LICENSE, NOTICE)
+  https://github.com/getflyhigh/flyhigh-engine
+
+- Frayxel Frame Generation (D3D11 / D3D12 / Vulkan SDKs & AI motion fusion model): MIT License (LICENSE-Frayxel.txt, NOTICE-Frayxel.txt)
+  https://github.com/shiquc/Frayxel-Frame-Generation
+
+- Practical-RIFE (RIFE v4.22-lite & v4.26 video interpolation weights): MIT License (models\rife-v4.22-lite\LICENSE-RIFE.txt)
+  https://github.com/hzwer/Practical-RIFE
+
+- Scaling Shaders & Compiler: AMD FidelityFX FSR 1 (MIT), NVIDIA Image Scaling / NIS (MIT), and Microsoft DirectX Shader Compiler / DXIL (LICENSE-Scaling.txt, LICENSE-dxcompiler.txt, LICENSE-dxil.txt).
+
+======================================================================
+4. Installation and Upgrade Notice
+======================================================================
+When upgrading over an existing FluxScale installation, this installer removes the previous app directory before installing the new version so obsolete files are not left behind. Your saved game profiles, hotkeys, language, and theme settings in %LOCALAPPDATA%\FluxScale\Profiles are preserved.
+
+FluxScale is provided "AS IS", without warranty of any kind, express or implied.

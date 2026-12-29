@@ -196,13 +196,16 @@ public sealed partial class MainWindow
         RemoveTray();
         AppWindow.Show();
         Activate();
+        OnWindowRestoredFromTray();
     }
     private void ExitApp()
     {
         if(closed)return;
         allowExit=true;
         RemoveTray();
+        Disconnect();
         Close();
+        Application.Current.Exit();
     }
     private void ShowTrayMenu()
     {

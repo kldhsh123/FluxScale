@@ -19,6 +19,7 @@ public sealed partial class MainWindow : Window
 
     partial void InitReleases();
     partial void TranslateReleases();
+    partial void OnWindowRestoredFromTray();
 
     public MainWindow()
     {

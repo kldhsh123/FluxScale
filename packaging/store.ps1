@@ -48,7 +48,7 @@ foreach ($name in $required) {
 $work = New-Item -ItemType Directory -Path "$root\artifacts\msix-$([guid]::NewGuid())"
 try {
     # Filter standalone updater strings in the temporary package mapping only.
-    $updateKeys = 'autoUpdate','getUpdate','skipUpdate','ignored','invalidRelease','available','noInstaller','downloading','badHash','verified'
+    $updateKeys = 'autoUpdate','getUpdate','skipUpdate','ignored','invalidRelease','available','noInstaller','downloading','badHash','verified','updateDialogTitle','updateNoNotes','updateProgress','updateLaunching'
     $manifest.Save("$work\AppxManifest.xml")
     $map = @('[Files]', """$work\AppxManifest.xml"" ""AppxManifest.xml""")
     $map += Get-ChildItem $source -Recurse -File -Exclude *.pdb | ForEach-Object {
