@@ -11,8 +11,8 @@ public sealed partial class MainWindow
     private void HelpRowLoaded(object sender, RoutedEventArgs args)
     {
         var row = (Grid)sender;
-        if (row.Children.Count > 0 && row.Children[0] is FrameworkElement field)
-            row.Visibility = field.Visibility;
+        if (row.Children.Count > 0 && row.Children[0] is FrameworkElement field && field.Visibility == Visibility.Collapsed)
+            row.Visibility = Visibility.Collapsed;
         if (helpRows.Add(row)) TranslateHelp(row);
     }
 

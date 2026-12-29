@@ -49,6 +49,7 @@ public sealed partial class MainWindow : Window
         }
         catch (IOException ex) { Status.Text = ex.Message; }
         Profiles.SelectedIndex = 0;
+        RootLayout.Loaded += (_, _) => UpdateGeneration();
         _ = Execute(LoadWindows);
     }
 

@@ -175,7 +175,7 @@ if(!$EngineOnly){
         Rename-Item -LiteralPath $outputDir -NewName "FluxScale-win-$Arch-backup-$([guid]::NewGuid())"
     }
     $msPlatform = if($isArm64){'ARM64'}else{'x64'}
-    $lockHasArch = !$isArm64 -or ((Get-Content ui/packages.lock.json -Raw -ErrorAction SilentlyContinue) -match 'win-arm64')
+    $lockHasArch = (Get-Content ui/packages.lock.json -Raw -ErrorAction SilentlyContinue) -match 'win-arm64'
     $lockArg = if($lockHasArch){'-p:RestoreLockedMode=true'}else{'-p:RestoreLockedMode=false'}
     $engineAbs = [IO.Path]::GetFullPath((Join-Path $pwd $engineExe))
     dotnet build ui $lockArg -c Release -p:Platform=$msPlatform -p:NuGetAudit=false -p:StoreBuild=$StoreBuild "-p:EnginePath=$engineAbs" -o $outputDir
