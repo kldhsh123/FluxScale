@@ -1521,3 +1521,284 @@ fn lines_moving_along_themselves_are_not_frozen() {
     );
     assert!(off(&with) < off(&without) + 0.01, "off by {:.4}, without FH_Anchor {:.4}", off(&with), off(&without));
 }
+
+/// The middle of the last two of `frames` pictures `grey(t, x, y)`, with precise motion and no protection.
+fn precise_middle(e: &Engine, w: u32, h: u32, frames: usize, grey: impl Fn(f32, f32, f32) -> f32) -> Vec<u8> {
+    let gpu = &e.gpu;
+    let set = TexOptions {
+        precise: true,
+        iw: w,
+        ih: h,
+        fast_render: true,
+        linear_t: true,
+        keep_static: false,
+        ..TexOptions::new(w, h)
+    };
+    let mut g = GenTex::new(gpu, &e.blob, &e.ops, set, None).unwrap();
+    g.add_input(gpu);
+    g.add_input(gpu);
+    g.add_output(gpu);
+    for i in 0..frames {
+        write(gpu, &g, i % 2, &grey_picture(w, h, |x, y| grey(i as f32, x, y)));
+        g.push_slot(gpu, i % 2).unwrap();
+    }
+    assert!(g.generate(gpu, 0.5, 0).unwrap());
+    pixels(gpu, &g.outs[0].0)
+}
+
+fn grey_picture(w: u32, h: u32, grey: impl Fn(f32, f32) -> f32) -> Vec<u8> {
+    (0..w * h)
+        .flat_map(|i| {
+            let v = grey((i % w) as f32, (i / w) as f32).round() as u8;
+            [v, v, v, 255]
+        })
+        .collect()
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn a_still_pattern_stays_where_a_bar_moves_over_it() {
+    let (e, w, h) = (engine(), 1024, 576);
+    // squares of 18 px, 40 levels apart, and a bar of 90 px that goes 56 px a frame
+    let grey = |t: f32, x: f32, y: f32| {
+        let left = 150.0 + 56.0 * t;
+        if (left..left + 90.0).contains(&x) {
+            return 235.0;
+        }
+        40.0 + 40.0 * (((x / 18.0).floor() + (y / 18.0).floor()) % 2.0)
+    };
+    let out = precise_middle(&e, w, h, 6, grey);
+    // within 110 px of the bar, not where it was, is or will be
+    let (from, to) = (150.0 + 56.0 * 4.0, 150.0 + 56.0 * 5.0 + 90.0);
+    let mut wrong = [0usize; 2];
+    for (i, p) in out.as_chunks::<4>().0.iter().enumerate() {
+        let (x, y) = ((i as u32 % w) as f32, (i as u32 / w) as f32);
+        let gap = (from - x).max(x - to);
+        if (6.0..110.0).contains(&gap) {
+            wrong[0] += usize::from((f32::from(p[1]) - grey(4.5, x, y)).abs() > 12.0);
+            wrong[1] += 1;
+        }
+    }
+    let share = wrong[0] as f64 / wrong[1] as f64;
+    eprintln!("a still pattern beside a moving bar: {:.1} % of it wrong", 100.0 * share);
+    assert!(share < 0.02, "{:.1} % of the still pattern wrong", 100.0 * share);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn a_fence_carried_by_its_period_is_drawn_no_worse() {
+    let (e, w, h) = (engine(), 1024, 576);
+    // posts of 4 px every 18, carried by 18 px a frame, over ground that goes half as far
+    let ground = |x: f32, y: f32| {
+        150.0 + 28.0 * (x * 0.061 + y * 0.023).sin() + 22.0 * (x * 0.107 - y * 0.041).cos() + 12.0 * (y * 0.09).sin()
+    };
+    let grey = |t: f32, x: f32, y: f32| {
+        let post = (2.5 - ((x + 18.0 * t).rem_euclid(18.0) - 9.0).abs()).clamp(0.0, 1.0);
+        let over = if (60.0..420.0).contains(&y) { post } else { 0.0 };
+        ground(x + if y < 420.0 { 9.0 } else { 18.0 } * t, y) * (1.0 - over) + 35.0 * over
+    };
+    let out = precise_middle(&e, w, h, 6, grey);
+    let mut sum = 0.0;
+    for (i, p) in out.as_chunks::<4>().0.iter().enumerate() {
+        let (x, y) = ((i as u32 % w) as f32, (i as u32 / w) as f32);
+        if (60.0..960.0).contains(&x) && (60.0..420.0).contains(&y) {
+            sum += f64::from(f32::from(p[1]) - grey(4.5, x, y)).powi(2);
+        }
+    }
+    let off = sum / (900.0 * 360.0);
+    eprintln!("a fence carried by its period: squared error {off:.1}");
+    assert!(off < 4600.0, "squared error {off:.1}");
+}
+
+#[test]
+fn the_time_of_a_pair_over_the_last_ones() {
+    let mut times = PairTimes::default();
+    let mut push = |t: Option<f64>| {
+        times.next = t;
+        times.pushed()
+    };
+    // steps as long as each other are exactly 1, however far the clock has run
+    for start in [0.0, 1e9] {
+        push(None);
+        for i in 0..200_000 {
+            assert_eq!(push(Some(start + f64::from(i) * 1001.0 / 60.0)), 1.0, "frame {i} from {start}");
+        }
+    }
+    push(None);
+    assert_eq!(
+        [Some(10.0), Some(20.0), Some(33.0), Some(40.0)].map(&mut push),
+        [1.0, 1.0, 1.3, (7.0f64 / 13.0) as f32]
+    );
+    // no time, one that stands still or goes back, and the pair after each
+    assert_eq!([None, Some(60.0), Some(70.0), Some(90.0)].map(&mut push), [1.0, 1.0, 1.0, 2.0]);
+    assert_eq!([Some(90.0), Some(100.0), Some(5.0), Some(15.0), Some(25.0)].map(&mut push), [1.0; 5]);
+    assert_eq!(push(Some(f64::NAN)), 1.0);
+}
+
+/// Plan level: the plane at the middle of the last pair, and the motion kept for it, after pairs that step `steps` px
+/// in `times`; `told` whether the pairs know their times.
+fn last_plane(gpu: &Gpu, steps: &[f32], times: &[f32], told: bool) -> (f32, f32) {
+    let (h, w) = (12u32, 20u32);
+    let n = (h * w) as usize;
+    let motions: Vec<crate::Tensor> = steps
+        .iter()
+        .map(|d| {
+            let mut v = vec![0f32; 4 * n];
+            v[..n].fill(-d / 2.0);
+            v[2 * n..3 * n].fill(d / 2.0);
+            crate::Tensor { buf: gpu.buf(&v), c: 4, h, w, c0: 0, scale: 1.0 }
+        })
+        .collect();
+    let last = motions.last().unwrap();
+    let state = gpu.contrail_state(last);
+    let mut plan = vec![gpu.contrail_save(&motions[0], &state, false), gpu.contrail_cadence(&motions[0], &state, 1.0)];
+    for i in 1..steps.len() {
+        let save = gpu.contrail_save(&motions[i - 1], &state, true);
+        if told {
+            crate::ops::contrail::set_ratio(gpu, &save, times[i] / times[i - 1]);
+        }
+        plan.push(save);
+        plan.push(gpu.contrail_cadence(&motions[i], &state, 1.0));
+    }
+    let (tau, tau_steps, _) = gpu.contrail_tau(last, &state, 1.0, 0.5);
+    gpu.replay(&plan);
+    gpu.replay(&tau_steps);
+    gpu.wait();
+    let at = (h / 2 * w + w / 2) as usize;
+    let kept = gpu.readback(&state, 4 * n);
+    (gpu.readback(&tau.buf, n)[at], kept[2 * n + at] - kept[at])
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn a_steady_speed_over_uneven_times_is_no_change_of_speed() {
+    let e = engine();
+    let gpu = &e.gpu;
+    let even = last_plane(gpu, &[8.0; 5], &[1.0; 5], true);
+    assert_eq!(even, last_plane(gpu, &[8.0; 5], &[1.0; 5], false));
+    for r in [1.3f32, 0.7] {
+        // the steps go up and down in turn, the last one r times the one before
+        let times = [r, 1.0, r, 1.0, r];
+        let steps = times.map(|t| 8.0 * t);
+        let (tau, kept) = last_plane(gpu, &steps, &times, true);
+        let blind = last_plane(gpu, &steps, &times, false).0;
+        eprintln!("{r}: tau {tau:.4}, {blind:.4} without times, kept {:.3} px a unit of time", kept / r);
+        assert!((kept / r - even.1).abs() < 0.02, "the kept motion is {} px a unit of time", kept / r);
+        assert!((tau - 0.5).abs() < 0.001 && (blind - 0.5).abs() > 0.02, "{r}: {tau}, {blind} without times");
+        // a real change of speed on uneven times bends as on even ones
+        let faster = last_plane(gpu, &[6.0 * r, 6.0, 6.0 * r, 6.0, 8.0 * r], &times, true).0;
+        assert!((faster - last_plane(gpu, &[6.0, 6.0, 6.0, 6.0, 8.0], &[1.0; 5], true).0).abs() < 0.001, "{faster}");
+    }
+    // a step past the limits: the pair's path stays straight, and the next pair's is told by the steps before it
+    for r in [3.0f32, 0.5] {
+        let (tau, _) = last_plane(gpu, &[4.0, 4.0, 4.0, 8.0 * r], &[1.0, 1.0, 1.0, r], true);
+        assert!((tau - 0.5).abs() < 1e-3, "after a step of {r}: {tau}");
+        let held = last_plane(gpu, &[8.0 * r, 8.0, 8.0, 0.0, 8.0], &[r, 1.0, 1.0, 1.0, 1.0], true).0;
+        assert!((held - 0.5).abs() < 1e-3, "a held frame after a step of {r}: {held}");
+    }
+}
+
+/// Every quarter of every pair of a pan that steps to `pans`, pushed at `times`; a reset before frame `reset`.
+fn quarters(
+    e: &Engine,
+    contrail: crate::Contrail,
+    pans: &[u32],
+    times: Option<&[f64]>,
+    reset: Option<usize>,
+) -> Vec<Vec<u8>> {
+    let gpu = &e.gpu;
+    let mut o = TexOptions { contrail, ..TexOptions::new(W, H) };
+    (o.fast_render, o.linear_t, o.iw, o.ih) = (true, true, 128, 96);
+    let mut g = GenTex::new(gpu, &e.blob, &e.ops, o, None).unwrap();
+    for _ in 0..3 {
+        g.add_input(gpu);
+    }
+    g.add_output(gpu);
+    let mut made = Vec::new();
+    for (i, &pan) in pans.iter().enumerate() {
+        if reset == Some(i) {
+            g.reset_history();
+        }
+        write(gpu, &g, i % 3, &pan_picture(W, H, pan));
+        if let Some(t) = times {
+            g.set_time(t[i]);
+        }
+        if g.push_slot(gpu, i % 3).unwrap().ready {
+            for t in [0.25, 0.5, 0.75] {
+                assert!(g.generate(gpu, t, 0).unwrap());
+                made.push(pixels(gpu, &g.outs[0].0));
+            }
+        }
+    }
+    made
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn the_bend_follows_the_times_of_the_frames() {
+    use crate::Contrail::{Off, On};
+    for model in ["flyhighfg2s", "flyhighfg2"] {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models").join(model);
+        let e = Engine::load_with(&dir, &crate::EngineOptions::from_env()).expect("the model and a native GPU");
+        let faster = [0, 0, 0, 6, 16, 30, 48];
+        let even: Vec<f64> = (0..7).map(|i| 1000.0 + f64::from(i) * 1001.0 / 60.0).collect();
+        let untold = quarters(&e, On, &faster, None, None);
+        assert!(untold == quarters(&e, On, &faster, Some(&even), None), "{model}: even times change the frames");
+        assert!(untold != quarters(&e, Off, &faster, None, None), "{model}: no bend to compare");
+        // after a reset the times before it count for nothing
+        let hitch = [0.0, 90.0, 100.0, 110.0, 120.0, 130.0, 140.0];
+        let (cut, whole) =
+            (quarters(&e, On, &faster, Some(&hitch), Some(2)), quarters(&e, On, &faster[2..], None, None));
+        assert!(cut[3..] == whole[..], "{model}: a reset keeps a time from before it");
+
+        // a steady 2 px a unit of time, seen at steps of 5 and 9 units
+        let times = [0.0, 5.0, 14.0, 19.0, 28.0, 33.0, 42.0];
+        let pans = times.map(|t| 2 * t as u32);
+        let straight = quarters(&e, Off, &pans, None, None);
+        let off_by = |made: Vec<Vec<u8>>| -> f64 {
+            let (mut sum, mut n) = (0.0, 0);
+            for (p, q) in made.iter().zip(&straight).skip(3) {
+                sum += p.iter().zip(q).map(|(p, q)| f64::from(p.abs_diff(*q))).sum::<f64>();
+                n += p.len();
+            }
+            sum / n as f64
+        };
+        let (told, untold) =
+            (off_by(quarters(&e, On, &pans, Some(&times), None)), off_by(quarters(&e, On, &pans, None, None)));
+        eprintln!(
+            "{model}: a steady pan on uneven times, {told:.3} off the straight path, {untold:.3} without the times"
+        );
+        assert!(told < 0.5 * untold, "{model}: {told:.3} with the times, {untold:.3} without");
+    }
+}
+
+/// The middle of the last of three pairs on a speed-up, under `contrail`.
+fn sped_up(e: &Engine, contrail: crate::Contrail) -> Vec<u8> {
+    let gpu = &e.gpu;
+    let mut o = TexOptions { fast_render: true, linear_t: true, contrail, ..TexOptions::new(W, H) };
+    (o.iw, o.ih) = (128, 96);
+    let mut g = GenTex::new(gpu, &e.blob, &e.ops, o, None).unwrap();
+    for _ in 0..4 {
+        g.add_input(gpu);
+    }
+    g.add_output(gpu);
+    for (i, pan) in [0, 3, 9, 18].into_iter().enumerate() {
+        write(gpu, &g, i, &pan_picture(W, H, pan));
+        g.push_slot(gpu, i).unwrap();
+    }
+    assert!(g.generate(gpu, 0.5, 0).unwrap());
+    pixels(gpu, &g.outs[0].0)
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn the_bend_is_on_by_default_only_with_the_models_it_helps() {
+    use crate::Contrail::{Auto, Mouse, Off, On};
+    let models = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models");
+    for (model, default) in [("flyhighfg2s", Off), ("flyhighfg2", Mouse)] {
+        let e = Engine::load(&models.join(model)).expect("the model and a native GPU");
+        let made = |c| sped_up(&e, c);
+        assert!(made(Auto) == made(default), "{model}: auto is not {default:?}");
+        assert!(made(On) != made(Off) && made(Mouse) != made(Off), "{model}: asked for, the bend runs");
+    }
+}

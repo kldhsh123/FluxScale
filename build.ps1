@@ -20,9 +20,9 @@ if((Get-FileHash vendor/frayxel/motion.json -Algorithm SHA256).Hash -ne '4ce1185
 
 if(!$isArm64){
     $sdkHashes=@{
-        'frayxel_d3d12.dll'='9f1662d03b877ec1f209044f492d76f17bcd29eb41f91a818ca42e0ce49c5552'
-        'frayxel_gpu.dll'='33517379cb71355f71d124377a72238a8065f09ea15c2371e40a29364f1674a5'
-        'frayxel_vk.dll'='cbdf25686ac5065553621ccb865ad2f019ea9821ed4d754aa9e61e45ebdc366b'
+        'frayxel_d3d12.dll'='a7e6ae91dce28fb58b7edde256f32609078dd11f57052dcf03dd2133f4c0273e'
+        'frayxel_gpu.dll'='56378bd2f2be9eebdc0d04b62fcee3abbc2ab8e05ef4c994b67274c2f109b595'
+        'frayxel_vk.dll'='d93ab98e3b5071c26dd0d63faee02e70e3a11a22e68668a8e10ffe5a434ad4c5'
     }
     $frayxel=foreach($name in $sdkHashes.Keys){
         $path="vendor/frayxel/$name"

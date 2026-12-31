@@ -238,7 +238,6 @@
   "helpFxWide": "Force long-range motion search on DX12, DX11 and Vulkan optical flow for fast camera pans and movement. Standard flow enables guarded pan search automatically at 720p and above.",
   "helpFxPixel": "Use dedicated synthesis for pixel art games (DX11 Standard/Performance fixed-multiplier optical flow SDR only).",
   "frayxelEngine": "Frayxel · Low GPU usage",
-  "frayxelHint": "Frayxel 0.8.1 supports Standard, Balanced, Performance and AI variants, fixed 2×–6× and arbitrary-timestamp adaptive mode (up to 6×), plus native scRGB HDR on DX12 and DX11 optical flow (WGC). Incompatible features are temporarily disabled and restored when switching back to FlyHigh.",
   "helpFrameEngine": "Choose FlyHigh, Frayxel, FluxScale or RIFE (Video), then select a model.",
   "rifeEngine": "RIFE · Video",
   "rifeLiteModel": "RIFE v4.22-lite · Light",

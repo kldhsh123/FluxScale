@@ -18,7 +18,6 @@ public sealed partial class MainWindow
         FxAiHint.Text=T("fxAiHint");
         FxMode.Header = T("mode");
         Choices(FxMode,"fixed2","fixed3","fixed4","fixed5","fixed6","fxAdaptive");
-        FrayxelHint.Text = T("frayxelHint");
         FrameModel.Header = T("frameModel");
         Choices(FrameModel,"classicModel","fullModel","lightModel");
         FluxModel.Header = T("fluxModelLabel");
@@ -100,7 +99,7 @@ public sealed partial class MainWindow
         bool hdrEnabled = hdrSupported && CaptureApi.SelectedIndex != 1 && (fx || RenderBackend.SelectedIndex != 1);
         bool fxPixelSupported = fxDx11 && !balanced && !fxAdaptive && !(hdrEnabled && HdrOutput.IsChecked == true);
 
-        FxSettings.Visibility = FrayxelHint.Visibility = fx ? Visibility.Visible : Visibility.Collapsed;
+        FxSettings.Visibility = fx ? Visibility.Visible : Visibility.Collapsed;
         SetRowVisible(FxBackend, fx && !ai);
         SetRowVisible(FxMode, fx && !ai);
         FxFlowTools.Visibility = fx && !ai ? Visibility.Visible : Visibility.Collapsed;

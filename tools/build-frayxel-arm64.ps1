@@ -9,7 +9,7 @@ Windows x64 hosts with Visual Studio C++ ARM64 build tools and Windows SDK ARM64
 Synthesizes an ARM64 vulkan-1.lib import library automatically if no ARM64 Vulkan SDK is installed.
 #>
 param(
-    [string]$Ref = 'c521d94e5938d9e748e6fac88414f76c2985f93e',
+    [string]$Ref = '4d9188e0d233ed9ee0e8f0377b769452bc139d2c',
     [string]$RepoUrl = 'https://github.com/shiquc/Frayxel-Frame-Generation.git',
     [switch]$NoFetch,
     [switch]$SkipVulkan
@@ -183,7 +183,7 @@ if (!(Test-Path -LiteralPath (Join-Path $srcDir '.git'))) {
     git clone --filter=blob:none $RepoUrl $srcDir
     if ($LASTEXITCODE -ne 0) { throw 'git clone Frayxel failed' }
 } elseif (!$NoFetch) {
-    git -C $srcDir fetch --tags origin
+    git -C $srcDir fetch --tags --force origin
     if ($LASTEXITCODE -ne 0) { throw 'git fetch Frayxel failed' }
 }
 
@@ -415,7 +415,7 @@ public static class FxShaderPacker {
         sb.Append("\n};\n");
     }
 
-    public static void Pack(string standardPath, string perfPath, string balancedPath, string outPath) {
+    public static void Pack(string standardPath, string perfPath, string balancedPath, string lineFlowPath, string outPath) {
         string[] entries = new string[] {
             "luminance", "shrink", "estimate", "estimate", "estimate",
             "compose", "compose", "gather", "composeAt", "estimate",
@@ -499,6 +499,14 @@ public static class FxShaderPacker {
         byte[] halfBc = Compile(Prepend("#define FX_HALF_FLOW 1\n", balRaw), entries[0], defines[0]);
         sb.Append("#define FX_EMBED_COMPACT_HALF 1\n");
         Emit(sb, "compactHalfLuma", halfBc);
+        if (!string.IsNullOrEmpty(lineFlowPath) && File.Exists(lineFlowPath)) {
+            byte[] lineRaw = File.ReadAllBytes(lineFlowPath);
+            string[] lineEntries = new string[] { "lineProfiles", "lineConsensus", "correctLines" };
+            for (int i = 0; i < lineEntries.Length; ++i) {
+                byte[] lineBc = Compile(lineRaw, lineEntries[i], new string[0]);
+                Emit(sb, lineEntries[i], lineBc);
+            }
+        }
         sb.Append("}\n");
 
         File.WriteAllText(outPath, sb.ToString(), new UTF8Encoding(false));
@@ -510,10 +518,12 @@ public static class FxShaderPacker {
     $bundleDir = Join-Path $armBuild 'Release'
     New-Item -ItemType Directory -Path $bundleDir -Force | Out-Null
     $bundleOut = Join-Path $bundleDir 'embedded_shaders.h'
+    $lineFlowSrc = Join-Path $srcDir 'frayxel\line_flow.hlsl'
     [FxShaderPacker]::Pack(
         (Join-Path $srcDir 'frayxel\midpoint.hlsl'),
         (Join-Path $armBuild 'midpoint-performance.hlsl'),
         (Join-Path $srcDir 'frayxel\balanced.hlsl'),
+        $(if (Test-Path -LiteralPath $lineFlowSrc) { $lineFlowSrc } else { '' }),
         $bundleOut
     )
     # Satisfy NMake's timestamp prerequisite on frayxel_pack_shaders.exe without building an x64 binary

@@ -170,7 +170,8 @@ impl Options {
             contrail: match v["contrail"].as_str() {
                 Some("off") => Contrail::Off,
                 Some("on") => Contrail::On,
-                _ => Contrail::Mouse,
+                Some("mouse") => Contrail::Mouse,
+                _ => Contrail::Auto,
             },
             middles: v["middles"] == true,
             anchor: match v["anchor"].as_str() {

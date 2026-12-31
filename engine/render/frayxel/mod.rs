@@ -1,4 +1,4 @@
-//! Frayxel 0.8.1 V2. All backends use the renderer's queue and GPU textures.
+//! Frayxel 0.9.1 V2. All backends use the renderer's queue and GPU textures.
 mod abi;
 mod dx11;
 mod dx12;
@@ -158,7 +158,7 @@ impl Frayxel {
         };
         options.validate(vk, alloc_factor, hdr, adaptive)?;
         ensure!(width >= 32 && height >= 32, "Frayxel size");
-        let texture = |output: bool| {
+        let make_tex = |output: bool, format: wgpu::TextureFormat| {
             gpu.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(if hdr { "Frayxel scRGB" } else { "Frayxel SDR" }),
                 size: wgpu::Extent3d {
@@ -169,11 +169,7 @@ impl Frayxel {
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
-                format: if hdr {
-                    wgpu::TextureFormat::Rgba16Float
-                } else {
-                    wgpu::TextureFormat::Rgba8Unorm
-                },
+                format,
                 usage: wgpu::TextureUsages::COPY_DST
                     | wgpu::TextureUsages::TEXTURE_BINDING
                     | wgpu::TextureUsages::COPY_SRC
@@ -186,8 +182,20 @@ impl Frayxel {
                 view_formats: &[],
             })
         };
-        let input = texture(false);
-        let outputs: Vec<_> = (1..alloc_factor).map(|_| texture(true)).collect();
+        let (in_fmt, out_fmt) = if hdr {
+            (
+                wgpu::TextureFormat::Rgba16Float,
+                wgpu::TextureFormat::Rgba16Float,
+            )
+        } else {
+            (
+                wgpu::TextureFormat::Bgra8Unorm,
+                wgpu::TextureFormat::Rgba8Unorm,
+            )
+        };
+        let mut input = make_tex(false, in_fmt);
+        let outputs: Vec<_> = (1..alloc_factor).map(|_| make_tex(true, out_fmt)).collect();
+        let fallback_rgba = || make_tex(false, wgpu::TextureFormat::Rgba8Unorm);
         // Make wgpu aware that the output textures are initialized before any
         // native writes. Otherwise its first sample may insert a security clear.
         let mut enc = gpu.device.create_command_encoder(&Default::default());
@@ -212,30 +220,33 @@ impl Frayxel {
         let backend = if vk {
             Backend::Vk(vulkan::StreamVk::new(
                 engine,
-                &input,
+                &mut input,
                 &outputs,
                 hdr,
                 adaptive,
                 &mut options,
+                fallback_rgba,
             )?)
         } else if options.dx11 {
             Backend::Dx11(dx11::Stream11::new(
                 engine,
-                &input,
+                &mut input,
                 &outputs,
                 hdr,
                 adaptive,
                 &mut options,
+                fallback_rgba,
             )?)
         } else {
             Backend::Dx12(dx12::DxStream::new(
                 engine,
-                &input,
+                &mut input,
                 &outputs,
                 alloc_factor,
                 hdr,
                 adaptive,
                 &mut options,
+                fallback_rgba,
             )?)
         };
         Ok(Self {
@@ -248,14 +259,22 @@ impl Frayxel {
             ms: [0.; 2],
         })
     }
-    fn prepare_transitions(&self, engine: &Engine) {
+    fn prepare_transitions(
+        &self,
+        engine: &Engine,
+        output_count: usize,
+        encode_input: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::Texture),
+    ) {
         let gpu = engine.gpu();
         let mut enc = gpu.device.create_command_encoder(&Default::default());
+        encode_input(&mut enc, &self.input);
         // Enter and leave the native list in the exact same tracked state.
+        // Only transition outputs actively used by this submission.
+        let count = output_count.min(self.outputs.len());
         enc.transition_resources(
             std::iter::empty(),
             std::iter::once(&self.input)
-                .chain(&self.outputs)
+                .chain(&self.outputs[..count])
                 .enumerate()
                 .map(|(i, texture)| wgpu::TextureTransition {
                     texture,
@@ -271,8 +290,18 @@ impl Frayxel {
         );
         gpu.queue.submit([enc.finish()]);
     }
+    #[allow(dead_code)]
     pub fn record(&mut self, engine: &Engine, pts: f64, reset: bool) -> Result<u32> {
-        self.prepare_transitions(engine);
+        self.record_with(engine, pts, reset, |_, _| {})
+    }
+    pub fn record_with(
+        &mut self,
+        engine: &Engine,
+        pts: f64,
+        reset: bool,
+        encode_input: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::Texture),
+    ) -> Result<u32> {
+        self.prepare_transitions(engine, self.outputs.len(), encode_input);
         match &mut self.backend {
             Backend::Dx12(d) => {
                 let mask = d.record(pts, reset)?;
@@ -283,14 +312,16 @@ impl Frayxel {
             Backend::Vk(d) => d.record(pts, reset, &mut self.ms),
         }
     }
-    pub fn record_phases(
+    pub fn record_phases_with(
         &mut self,
         engine: &Engine,
         pts: f64,
         reset: bool,
         times: &[f32],
+        encode_input: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::Texture),
     ) -> Result<u32> {
-        self.prepare_transitions(engine);
+        let count = times.len().min(self.outputs.len()).min(abi::MAX_OUTPUTS);
+        self.prepare_transitions(engine, count, encode_input);
         match &mut self.backend {
             Backend::Dx12(d) => {
                 let mask = d.record_phases(pts, reset, times)?;
@@ -507,7 +538,12 @@ fn frayxel_phases_and_reset() -> Result<()> {
                     let y = n / 256;
                     let left = 48 + i * 8;
                     if (left..left + 64).contains(&x) && (32..96).contains(&y) {
-                        p[0] = 160 + (((x - left) * 17 + y * 31) % 96) as u8;
+                        let v = 160 + (((x - left) * 17 + y * 31) % 96) as u8;
+                        if f.input.format() == wgpu::TextureFormat::Bgra8Unorm {
+                            p[2] = v;
+                        } else {
+                            p[0] = v;
+                        }
                     }
                     p[3] = 255;
                 }

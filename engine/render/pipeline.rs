@@ -1,5 +1,6 @@
 use super::*;
 pub(super) struct Blit {
+    is_copy: bool,
     coeff: Option<wgpu::Buffer>,
     pipeline: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
@@ -104,7 +105,9 @@ impl Blit {
                 usage: wgpu::BufferUsages::UNIFORM,
             })
         });
+        let is_copy = !sharp && !guard && !matches!(filter, 3..=9);
         Self {
+            is_copy,
             coeff,
             pipeline,
             sampler,
@@ -184,18 +187,33 @@ impl Blit {
             o.borrow_mut().draw(&mut pass, w, h);
         }
     }
-    pub(super) fn draw(
+    pub(super) fn copy_or_encode(
+        &self,
+        enc: &mut wgpu::CommandEncoder,
+        engine: &Engine,
+        src: &wgpu::Texture,
+        dst: &wgpu::Texture,
+    ) {
+        if self.is_copy
+            && src.format() == dst.format()
+            && src.size() == dst.size()
+            && src.usage().contains(wgpu::TextureUsages::COPY_SRC)
+            && dst.usage().contains(wgpu::TextureUsages::COPY_DST)
+        {
+            enc.copy_texture_to_texture(src.as_image_copy(), dst.as_image_copy(), src.size());
+        } else {
+            self.encode(enc, engine, src, dst, 1., None, None);
+        }
+    }
+    pub(super) fn copy_or_draw(
         &self,
         engine: &Engine,
         src: &wgpu::Texture,
         dst: &wgpu::Texture,
-        ratio: f32,
-        pointer: Option<&std::cell::RefCell<crate::cursor::Pointer>>,
-        overlay: Option<&std::cell::RefCell<crate::osd::Overlay>>,
     ) {
         let gpu = engine.gpu();
         let mut enc = gpu.device.create_command_encoder(&Default::default());
-        self.encode(&mut enc, engine, src, dst, ratio, pointer, overlay);
+        self.copy_or_encode(&mut enc, engine, src, dst);
         gpu.queue.submit([enc.finish()]);
     }
 }

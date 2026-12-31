@@ -399,7 +399,11 @@ impl Rife {
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
+                format: if storage {
+                    wgpu::TextureFormat::Rgba8Unorm
+                } else {
+                    wgpu::TextureFormat::Bgra8Unorm
+                },
                 usage: wgpu::TextureUsages::TEXTURE_BINDING
                     | wgpu::TextureUsages::RENDER_ATTACHMENT
                     | wgpu::TextureUsages::COPY_DST
@@ -778,6 +782,7 @@ impl Rife {
         })
     }
 
+    #[allow(dead_code)]
     pub fn next_input(&self) -> &wgpu::Texture {
         &self.inputs[1 - self.cur]
     }
@@ -861,11 +866,24 @@ impl Rife {
 
     /// Converts the newly written `next_input()` texture to internal tensor, checks for duplicate/cut,
     /// and runs the Head encoder on accepted frames.
+    #[allow(dead_code)]
     pub fn push_frame(
         &mut self,
         engine: &Engine,
         scene_guard: bool,
         dedup: bool,
+    ) -> Result<PushOutcome> {
+        self.push_frame_with(engine, scene_guard, dedup, |_, _| {})
+    }
+
+    /// Encodes input copy into the next input slot, converts it to the internal tensor,
+    /// checks for duplicate/cut, and runs the Head encoder on accepted frames.
+    pub fn push_frame_with(
+        &mut self,
+        engine: &Engine,
+        scene_guard: bool,
+        dedup: bool,
+        encode_input: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::Texture),
     ) -> Result<PushOutcome> {
         let gpu = engine.gpu();
         let prev = self.cur;
@@ -889,6 +907,7 @@ impl Rife {
         });
 
         let mut enc = gpu.device.create_command_encoder(&Default::default());
+        encode_input(&mut enc, &self.inputs[dst]);
         {
             let mut pass = enc.begin_compute_pass(&Default::default());
             pass.set_pipeline(&self.pipe_tex);

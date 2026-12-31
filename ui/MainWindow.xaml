@@ -122,7 +122,6 @@
         </StackPanel>
         <TextBlock x:Name="FxAiHint" TextWrapping="Wrap" Visibility="Collapsed" Style="{StaticResource CaptionTextBlockStyle}"/>
        </StackPanel>
-       <TextBlock x:Name="FrayxelHint" TextWrapping="Wrap" Visibility="Collapsed" Style="{StaticResource CaptionTextBlockStyle}"/>
        <Grid x:Name="FxModeRow" Visibility="Collapsed" Background="Transparent" Loaded="HelpRowLoaded">
         <ComboBox x:Name="FxMode" HorizontalAlignment="Stretch" SelectionChanged="RefreshGeneration"/>
        </Grid>

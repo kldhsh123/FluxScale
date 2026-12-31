@@ -162,8 +162,17 @@ fn main() -> Result<()> {
         }
         for (i, src) in input.iter().enumerate() {
             let pts = 1000. + i as f64 * 1000. / 30.;
-            let upload =
-                |t: &wgpu::Texture| g.queue.write_texture(t.as_image_copy(), src, layout, size);
+            let upload = |t: &wgpu::Texture| {
+                if t.format() == wgpu::TextureFormat::Bgra8Unorm {
+                    let mut bgra = src.clone();
+                    for px in bgra.chunks_exact_mut(4) {
+                        px.swap(0, 2);
+                    }
+                    g.queue.write_texture(t.as_image_copy(), &bgra, layout, size);
+                } else {
+                    g.queue.write_texture(t.as_image_copy(), src, layout, size);
+                }
+            };
             if let Some(s) = stream.as_mut() {
                 upload(s.input_texture(i % 3));
                 s.push(g, i % 3, pts)?;

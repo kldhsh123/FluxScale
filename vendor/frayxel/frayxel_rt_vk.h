@@ -11,7 +11,9 @@ typedef struct FxRtStreamVk FxRtStreamVk;
 // same-device, single-mip/layer/sample optimal images and queue ownership.
 // Current: SAMPLED | TRANSFER_SRC, SHADER_READ_ONLY_OPTIMAL. Outputs: STORAGE,
 // GENERAL. Host manages external dependencies. Layouts restored on return.
-// BGRA8 requires RGBA8 output. Other SDR formats match. Rebind compute state.
+// BGRA8 requires RGBA8 output unless the stream was created with
+// FXRT_BGRA_OUTPUT (see FXRT_CAP_BGRA_OUTPUT); then outputs match the input.
+// Other SDR formats match. Rebind compute state.
 typedef struct FxRtInputVk {
     uint32_t structSize, flags, multiplier, outputMask;
     uint64_t frameId, timestampNs;
@@ -51,6 +53,12 @@ typedef int32_t (*FxRtRecordPhasesVkFn)(FxRtStreamVk *stream, const FxRtInputVk 
     const FxRtPhases *phases, FxRtResult *result);
 FXVK_API int32_t fxRecordPhasesVulkan(FxRtStreamVk *stream, const FxRtInputVk *input,
     const FxRtPhases *phases, FxRtResult *result);
+
+// Check FXRT_CAP_CACHED_FLOW. See the split FLOW contract in frayxel_rt.h.
+typedef int32_t (*FxRtRecordFlowVkFn)(FxRtStreamVk*, const FxRtInputVk*, FxRtResult*);
+FXVK_API int32_t fxRecordFlowVulkan(FxRtStreamVk*, const FxRtInputVk*, FxRtResult*);
+typedef int32_t (*FxRtRecordComposeVkFn)(FxRtStreamVk*, const FxRtInputVk*, const FxRtPhases*, FxRtResult*);
+FXVK_API int32_t fxRecordComposeVulkan(FxRtStreamVk*, const FxRtInputVk*, const FxRtPhases*, FxRtResult*);
 
 FXVK_API int32_t fxGetRealtimeApiVulkan(uint32_t requestedAbi, FxRtApiVk *api);
 #ifdef __cplusplus

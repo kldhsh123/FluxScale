@@ -9,6 +9,7 @@ mod pointer;
 pub(crate) mod rife;
 mod scaling;
 mod session;
+mod sleep;
 mod surface;
 mod usage;
 mod window;
@@ -921,10 +922,6 @@ pub fn run(
             present(cap.texture(), None, &mut motion)?;
             cap.submitted(&gpu.queue);
         } else if let Some(f) = frayxel.as_mut() {
-            scaling
-                .convert
-                .draw(&engine, cap.texture(), &f.input, 1., None, None);
-            cap.submitted(&gpu.queue);
             did_reset = !has_prev || !(1.0..=150.).contains(&dt);
             if has_prev && did_reset {
                 resets += 1;
@@ -942,7 +939,12 @@ pub fn run(
                 } else {
                     fx_phases.plan(dt, target, f.outputs.len())
                 };
-                let mask = f.record_phases(&engine, pts, did_reset, &plan.times)?;
+                let mask = f.record_phases_with(&engine, pts, did_reset, &plan.times, |enc, dst| {
+                    scaling
+                        .convert
+                        .copy_or_encode(enc, &engine, cap.texture(), dst);
+                })?;
+                cap.submitted(&gpu.queue);
                 meter.borrow_mut().ms = f.ms;
                 let span_ms = dt.clamp(0., 60.) * fraction;
                 for (i, &t) in plan.times.iter().enumerate() {
@@ -964,7 +966,7 @@ pub fn run(
                             .saturating_sub(now.elapsed() + Duration::from_secs_f64(credit / 1000.));
                         if !wait.is_zero() {
                             let wt = Instant::now();
-                            std::thread::sleep(wait);
+                            sleep::precise_sleep(wait);
                             slept += wt.elapsed();
                         }
                     }
@@ -980,7 +982,12 @@ pub fn run(
                     present(&f.input, None, &mut motion)?;
                 }
             } else {
-                let mask = f.record(&engine, pts, did_reset)?;
+                let mask = f.record_with(&engine, pts, did_reset, |enc, dst| {
+                    scaling
+                        .convert
+                        .copy_or_encode(enc, &engine, cap.texture(), dst);
+                })?;
+                cap.submitted(&gpu.queue);
                 meter.borrow_mut().ms = f.ms;
                 let interval = dt.clamp(0., 40.) * fraction / factor as f64;
                 for (i, texture) in f.outputs.iter().enumerate() {
@@ -1001,7 +1008,7 @@ pub fn run(
                         .saturating_sub(now.elapsed() + Duration::from_secs_f64(credit / 1000.));
                     if !wait.is_zero() {
                         let t = Instant::now();
-                        std::thread::sleep(wait);
+                        sleep::precise_sleep(wait);
                         slept += t.elapsed();
                     }
                 }
@@ -1013,10 +1020,6 @@ pub fn run(
                 present(&f.input, None, &mut motion)?;
             }
         } else if let Some(r) = rife_engine.as_mut() {
-            scaling
-                .convert
-                .draw(&engine, cap.texture(), r.next_input(), 1., None, None);
-            cap.submitted(&gpu.queue);
             let video_gap = rife_last_pts > 0. && !(1.0..=250.).contains(&(pts - rife_last_pts));
             if video_gap {
                 did_reset = true;
@@ -1024,7 +1027,13 @@ pub fn run(
                 r.reset();
                 rife_last_pts = 0.;
             }
-            match r.push_frame(&engine, opt.generation.scene, true)? {
+            let outcome = r.push_frame_with(&engine, opt.generation.scene, true, |enc, dst| {
+                scaling
+                    .convert
+                    .copy_or_encode(enc, &engine, cap.texture(), dst);
+            })?;
+            cap.submitted(&gpu.queue);
+            match outcome {
                 rife::PushOutcome::Duplicate => {
                     skipped += 1;
                     continue;
@@ -1080,7 +1089,7 @@ pub fn run(
                             let wait = due.saturating_sub(now.elapsed());
                             if !wait.is_zero() {
                                 let wt = Instant::now();
-                                std::thread::sleep(wait);
+                                sleep::precise_sleep(wait);
                                 slept += wt.elapsed();
                             }
                         }
@@ -1100,13 +1109,10 @@ pub fn run(
                 cap.slot()
             } else {
                 let s_slot = frames % s.inputs();
-                scaling.convert.draw(
+                scaling.convert.copy_or_draw(
                     &engine,
                     cap.texture(),
                     s.input_texture(s_slot),
-                    1.,
-                    None,
-                    None,
                 );
                 cap.submitted(&gpu.queue);
                 s_slot
@@ -1306,7 +1312,7 @@ pub fn run(
                         };
                         if !wait.is_zero() {
                             let t = Instant::now();
-                            std::thread::sleep(wait);
+                            sleep::precise_sleep(wait);
                             slept += t.elapsed();
                         }
                     }

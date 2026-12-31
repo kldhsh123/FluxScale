@@ -32,7 +32,7 @@ if (!(Test-Path -LiteralPath $upstream)) {
     if ($LASTEXITCODE -ne 0) { throw 'git clone failed' }
 } elseif (!$NoFetch) {
     Write-Host "Fetching upstream updates in $upstream ..." -ForegroundColor Cyan
-    git -C $upstream fetch --tags origin
+    git -C $upstream fetch --tags --force origin
     if ($LASTEXITCODE -ne 0) { throw 'git fetch failed' }
 }
 

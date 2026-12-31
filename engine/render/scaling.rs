@@ -98,15 +98,16 @@ impl Scaling {
                 view_formats: &[],
             })
         };
-        let hdr_output = hdr.then(|| {
+        let (need_hdr_in, need_hdr_out) = hdr_passes(hdr, fg, native, filter, sharp);
+        let hdr_output = need_hdr_out.then(|| {
             (
                 intermediate(config.width, config.height),
                 Blit::new(&gpu.device, config.format, false, false, false, 8, 0.),
             )
         });
-        // Spatial filters operate on bounded colors. Native HDR stays linear FP16
-        // through interpolation, then uses the same FP16 scaling path as capture.
-        let hdr_input = (hdr && (!fg || native)).then(|| {
+        // Nonlinear spatial filters operate on bounded colors, so pack/unpack linear FP16
+        // around them. Pure linear/nearest copy can sample and write linear FP16 in one pass.
+        let hdr_input = need_hdr_in.then(|| {
             (
                 intermediate(w, h),
                 Blit::new(&gpu.device, config.format, false, false, false, 7, 0.),
@@ -162,5 +163,35 @@ impl Scaling {
             unpack.encode(&mut enc, engine, tmp, dst_out, 1., pointer.as_ref(), osd);
         }
         gpu.queue.submit([enc.finish()]);
+    }
+}
+
+fn hdr_passes(hdr: bool, fg: bool, native: bool, filter: i64, sharp: bool) -> (bool, bool) {
+    if !hdr {
+        return (false, false);
+    }
+    let linear_source = !fg || native;
+    if !linear_source {
+        return (false, true);
+    }
+    let nonlinear_filter = matches!(filter, 3 | 4 | 5 | 6 | 9) || sharp;
+    (nonlinear_filter, nonlinear_filter)
+}
+
+#[test]
+fn hdr_single_pass_for_linear_and_nearest_copy() {
+    // SDR never uses HDR pack/unpack.
+    assert_eq!(hdr_passes(false, true, false, 4, true), (false, false));
+    // 8-bit HDR interpolation packs in convert(), so Scaling only needs unpack_hdr.
+    assert_eq!(hdr_passes(true, true, false, 0, false), (false, true));
+    assert_eq!(hdr_passes(true, true, false, 4, false), (false, true));
+    // Native HDR or upscale-only with linear/nearest copy runs in a single linear FP16 pass.
+    assert_eq!(hdr_passes(true, false, false, 0, false), (false, false));
+    assert_eq!(hdr_passes(true, true, true, 1, false), (false, false));
+    assert_eq!(hdr_passes(true, true, true, 2, false), (false, false));
+    // Nonlinear filters and edge-adaptive sharpening still compand around the filter pass.
+    assert_eq!(hdr_passes(true, true, true, 0, true), (true, true));
+    for filter in [3, 4, 5, 6, 9] {
+        assert_eq!(hdr_passes(true, true, true, filter, false), (true, true));
     }
 }
