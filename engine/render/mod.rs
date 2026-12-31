@@ -277,6 +277,7 @@ pub fn run(
     }
     let mut motion = session::motion(&mut stream, gpu, &window, source, frequency, (w, h), opt)?;
     let reserved = std::cell::RefCell::new(None);
+    let presented = std::cell::Cell::new(0usize);
     let acquire_buffer = || -> Result<wgpu::SurfaceTexture> {
         let acquire = Instant::now();
         let buffer = match &ahead {
@@ -320,6 +321,7 @@ pub fn run(
         let osd = overlay.as_ref().filter(|_| !hide.load(Ordering::Relaxed));
         scaling.draw(&engine, source, &out.texture, &pointer, osd);
         gpu.queue.present(out);
+        presented.set(presented.get() + 1);
         if let Some(a) = &ahead {
             a.request()?;
         }
@@ -336,7 +338,6 @@ pub fn run(
     } else {
         None
     };
-    let mut prev_submitted = 0;
     let mut prev_drop = 0;
     cap.start()?;
     let mut last = 0.;
@@ -352,6 +353,7 @@ pub fn run(
     let mut start = Instant::now();
     let mut previous = 0;
     let mut previous_generated = 0;
+    let mut previous_presented = 0;
     let mut drag = None;
     let mut clipped = ClipGuard(None);
     let mut next_cursor_update = Instant::now();
@@ -450,10 +452,10 @@ pub fn run(
                 budget = adaptive::Budget::default();
                 if let Some(p) = &mut scheduler {
                     p.reset();
-                    prev_submitted = p.submitted;
                 }
                 previous = frames;
                 previous_generated = generated;
+                previous_presented = presented.get();
                 timing = Default::default();
                 reasons = Default::default();
                 max_dt_ms = 0.;
@@ -550,16 +552,9 @@ pub fn run(
             let outputs = if capture_only {
                 0
             } else {
-                scheduler
-                    .as_ref()
-                    .map_or(count + generated - previous_generated, |p| {
-                        p.submitted - prev_submitted
-                    })
+                presented.get().saturating_sub(previous_presented)
             };
             let output = (outputs as f64 / elapsed).round();
-            if let Some(p) = &mut scheduler {
-                prev_submitted = p.submitted;
-            }
             if !full {
                 let labels = labels.lock().unwrap();
                 let [name, input, out] = &*labels;
@@ -734,6 +729,7 @@ pub fn run(
             stutters.count = 0;
             previous = frames;
             previous_generated = generated;
+            previous_presented = presented.get();
             let quiet = scene_samples >= 4 && complexity / (scene_samples as f32) < 0.006;
             scene_samples = 0;
             complexity = 0.;
@@ -1159,8 +1155,9 @@ pub fn run(
             let n = if probe {
                 2
             } else if adaptive {
-                let [pair, mid] = meter.borrow().ms;
-                adaptive::fit(n, period, pair, mid)
+                let meter = meter.borrow();
+                let [pair, mid] = meter.ms;
+                adaptive::fit(n, period, pair, mid, meter.phase_cost(mid, 2.) - mid)
             } else {
                 n
             };

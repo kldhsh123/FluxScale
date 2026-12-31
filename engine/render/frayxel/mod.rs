@@ -420,6 +420,11 @@ fn adaptive_phase_scheduler_tracks_non_integer_targets() {
     let b = v.plan(1000. / 24., 60., 5);
     assert_eq!((a.times.len(), a.present_real), (2, false));
     assert_eq!((b.times.len(), b.present_real), (2, true));
+    let submitted = a.times.len()
+        + usize::from(a.present_real)
+        + b.times.len()
+        + usize::from(b.present_real);
+    assert_eq!(submitted, 5);
 
     // Source already >= target: history-only (0 generated) + real passthrough.
     let mut hi = PhaseScheduler::default();
