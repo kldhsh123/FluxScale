@@ -2,7 +2,7 @@
   'use strict';
 
   var REPO = 'kldhsh123/FluxScale';
-  var FALLBACK_TAG = 'v0.2.10';
+  var FALLBACK_TAG = 'v0.2.11';
   var RELEASES_URL = 'https://github.com/' + REPO + '/releases';
   var LATEST_URL = RELEASES_URL + '/latest';
 
@@ -150,7 +150,6 @@
     var portableSize = document.getElementById('portableSize');
 
     var shaLink = document.getElementById('shaLink');
-    var arm64Notice = document.getElementById('arm64Notice');
 
     if (picked.setup) {
       setupBtn.href = picked.setup.browser_download_url;
@@ -159,7 +158,7 @@
       setupSize.textContent = formatBytes(picked.setup.size);
     } else {
       setupBtn.href = releaseUrl;
-      setupLabel.textContent = state.arch === 'arm64' && state.release ? t('download.openReleases') : t('download.downloadSetup');
+      setupLabel.textContent = state.release ? t('download.openReleases') : t('download.downloadSetup');
       setupFile.textContent = 'FluxScale-' + verNum + archSuffix + '-Setup.exe';
       setupSize.textContent = '—';
     }
@@ -171,18 +170,13 @@
       portableSize.textContent = formatBytes(picked.portable.size);
     } else {
       portableBtn.href = releaseUrl;
-      portableLabel.textContent = state.arch === 'arm64' && state.release ? t('download.openReleases') : t('download.downloadPortable');
+      portableLabel.textContent = state.release ? t('download.openReleases') : t('download.downloadPortable');
       portableFile.textContent = 'FluxScale-' + verNum + archSuffix + '-Portable.zip';
       portableSize.textContent = '—';
     }
 
     if (shaLink) {
       shaLink.href = picked.sha ? picked.sha.browser_download_url : releaseUrl;
-    }
-
-    if (arm64Notice) {
-      var showArmNotice = state.arch === 'arm64' && !picked.setup && !picked.portable;
-      arm64Notice.hidden = !showArmNotice;
     }
   }
 

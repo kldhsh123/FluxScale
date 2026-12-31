@@ -126,8 +126,6 @@
         portableDesc: 'Extract the entire folder and run FluxScale.exe directly. Keep the engine, models, and runtime DLLs together in the same directory.',
         downloadPortable: 'Download Portable.zip',
         openReleases: 'View on Releases',
-        arm64Fallback: 'ARM64 release assets are published starting from the next release. Until attached to Latest Release, you can download native ARM64 test builds from GitHub Actions Artifacts or build locally with build.ps1 -Arch arm64.',
-        openActions: 'Open GitHub Actions',
         shaLink: 'SHA-256 Checksums',
         allReleases: 'All Releases',
         buildSource: 'Build from source'
@@ -319,8 +317,6 @@
         portableDesc: '完整解压后直接运行 FluxScale.exe 即可使用，请保持同目录下的引擎、模型与运行库文件完整。',
         downloadPortable: '下载 Portable.zip',
         openReleases: '前往 Releases 查看',
-        arm64Fallback: 'ARM64 正式安装包将在下个版本起随 Release 自动附带。在此之前，可先从 GitHub Actions Artifacts 下载原生 ARM64 测试包，或本地运行 build.ps1 -Arch arm64 编译。',
-        openActions: '打开 GitHub Actions',
         shaLink: 'SHA-256 校验文件',
         allReleases: '历史版本',
         buildSource: '从源码编译'

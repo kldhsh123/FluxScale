@@ -750,33 +750,6 @@ html[data-lang="zh"] .section-title {
   word-break: break-all;
 }
 
-.download-note {
-  margin-top: 16px;
-  padding: 16px 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--pastel-yellow-bg);
-  color: var(--pastel-yellow-ink);
-  font-size: 13.5px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.download-note p {
-  margin: 0;
-  max-width: 720px;
-}
-
-.download-note .text-link {
-  color: var(--pastel-yellow-ink);
-  border-color: currentColor;
-  opacity: 0.9;
-  white-space: nowrap;
-}
-
 .download-links-row {
   margin-top: 18px;
   display: flex;
