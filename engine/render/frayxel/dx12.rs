@@ -4,7 +4,10 @@ use wgpu::hal::api::Dx12;
 use windows::{
     Win32::Graphics::{
         Direct3D12::*,
-        Dxgi::Common::{DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT},
+        Dxgi::Common::{
+            DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM,
+            DXGI_FORMAT_R16G16B16A16_FLOAT,
+        },
     },
     core::{Interface, s},
 };
@@ -28,39 +31,16 @@ pub(super) struct DxStream {
     _lib: abi::Library,
 }
 
-fn transition(
-    cmd: &ID3D12GraphicsCommandList,
-    resource: &ID3D12Resource,
-    from: D3D12_RESOURCE_STATES,
-    to: D3D12_RESOURCE_STATES,
-) {
-    let mut b = D3D12_RESOURCE_BARRIER {
-        Type: D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
-        Anonymous: D3D12_RESOURCE_BARRIER_0 {
-            Transition: ManuallyDrop::new(D3D12_RESOURCE_TRANSITION_BARRIER {
-                pResource: ManuallyDrop::new(Some(resource.clone())),
-                Subresource: 0,
-                StateBefore: from,
-                StateAfter: to,
-            }),
-        },
-        ..Default::default()
-    };
-    unsafe {
-        cmd.ResourceBarrier(std::slice::from_ref(&b));
-        ManuallyDrop::drop(&mut (*b.Anonymous.Transition).pResource);
-    }
-}
-
 impl DxStream {
     pub fn new(
         engine: &Engine,
-        input: &wgpu::Texture,
+        input: &mut wgpu::Texture,
         outputs: &[wgpu::Texture],
         factor: u32,
         hdr: bool,
         adaptive: bool,
         o: &mut Options,
+        fallback_rgba: impl FnOnce() -> wgpu::Texture,
     ) -> Result<Self> {
         let gpu = engine.gpu();
         let (api, lib) = abi::Api::load().context("engine.frayxelLoad")?;
@@ -126,7 +106,7 @@ impl DxStream {
             }
         }
         let fence = unsafe { device.CreateFence(0, D3D12_FENCE_FLAG_NONE)? };
-        let resources = std::iter::once(input)
+        let resources = std::iter::once(&*input)
             .chain(outputs)
             .map(|t| unsafe {
                 Ok(t.as_hal::<Dx12>()
@@ -147,7 +127,7 @@ impl DxStream {
             api.check(rc)?;
         }
         ensure!(!stream.is_null(), "Frayxel stream missing");
-        let this = Self {
+        let mut this = Self {
             api,
             record_phases,
             stream,
@@ -160,21 +140,45 @@ impl DxStream {
             ms: [0.; 2],
             _lib: lib,
         };
-        let mut flags = 0;
-        let fmt = if hdr {
-            DXGI_FORMAT_R16G16B16A16_FLOAT
+        let (in_fmt, out_fmt) = if hdr {
+            (DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R16G16B16A16_FLOAT)
         } else {
-            DXGI_FORMAT_R8G8B8A8_UNORM
+            (DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM)
         };
+        let (mut in_flags, mut out_flags) = (0, 0);
         unsafe {
-            this.api.check(this.api.format.unwrap()(
-                stream,
-                fmt.0 as u32,
-                &mut flags,
-            ))?;
+            if hdr {
+                this.api.check(this.api.format.unwrap()(
+                    stream,
+                    in_fmt.0 as u32,
+                    &mut in_flags,
+                ))?;
+                out_flags = in_flags;
+            } else {
+                if this.api.format.unwrap()(stream, in_fmt.0 as u32, &mut in_flags) != 0 {
+                    in_flags = 0;
+                }
+                this.api.check(this.api.format.unwrap()(
+                    stream,
+                    out_fmt.0 as u32,
+                    &mut out_flags,
+                ))?;
+            }
+        }
+        if !hdr && (in_flags & 1 == 0) && (out_flags & 3 == 3) {
+            eprintln!("Frayxel DX12 BGRA8 input unsupported; falling back to RGBA8");
+            *input = fallback_rgba();
+            this.resources[0] = unsafe {
+                input
+                    .as_hal::<Dx12>()
+                    .context("engine.dx")?
+                    .raw_resource()
+                    .clone()
+            };
+            in_flags = out_flags;
         }
         ensure!(
-            flags & 3 == 3,
+            (in_flags & 1 != 0) && (out_flags & 2 != 0),
             if hdr {
                 "engine.hdrUnsupported"
             } else {
@@ -184,18 +188,39 @@ impl DxStream {
         Ok(this)
     }
 
-    fn barriers(&self, cmd: &ID3D12GraphicsCommandList, restore: bool) {
-        for (i, r) in self.resources.iter().enumerate() {
-            let mut before = D3D12_RESOURCE_STATE_COPY_SOURCE;
-            let mut after = if i == 0 {
-                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE
-            } else {
-                D3D12_RESOURCE_STATE_UNORDERED_ACCESS
-            };
-            if restore {
-                std::mem::swap(&mut before, &mut after);
+    fn barriers(&self, cmd: &ID3D12GraphicsCommandList, count: usize, restore: bool) {
+        let mut list: Vec<D3D12_RESOURCE_BARRIER> = self.resources[..=count]
+            .iter()
+            .enumerate()
+            .map(|(i, r)| {
+                let mut before = D3D12_RESOURCE_STATE_COPY_SOURCE;
+                let mut after = if i == 0 {
+                    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE
+                } else {
+                    D3D12_RESOURCE_STATE_UNORDERED_ACCESS
+                };
+                if restore {
+                    std::mem::swap(&mut before, &mut after);
+                }
+                D3D12_RESOURCE_BARRIER {
+                    Type: D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+                    Anonymous: D3D12_RESOURCE_BARRIER_0 {
+                        Transition: ManuallyDrop::new(D3D12_RESOURCE_TRANSITION_BARRIER {
+                            pResource: ManuallyDrop::new(Some(r.clone())),
+                            Subresource: 0,
+                            StateBefore: before,
+                            StateAfter: after,
+                        }),
+                    },
+                    ..Default::default()
+                }
+            })
+            .collect();
+        unsafe {
+            cmd.ResourceBarrier(&list);
+            for b in &mut list {
+                ManuallyDrop::drop(&mut (*b.Anonymous.Transition).pResource);
             }
-            transition(cmd, r, before, after);
         }
     }
 
@@ -265,7 +290,7 @@ impl DxStream {
             let list: ID3D12CommandList = cmd.cast()?;
             slot.alloc.Reset()?;
             cmd.Reset(&slot.alloc, None)?;
-            self.barriers(cmd, false);
+            self.barriers(cmd, count, false);
             let status = if let Some(times) = phases {
                 let p = abi::Phases::from_slice(&times[..count]);
                 let f = self.record_phases.context("engine.frayxelMode")?;
@@ -276,7 +301,7 @@ impl DxStream {
             if !(0..=2).contains(&status) {
                 self.api.check(status)?;
             }
-            self.barriers(cmd, true);
+            self.barriers(cmd, count, true);
             if let Err(e) = cmd.Close() {
                 (self.api.cancel.unwrap())(self.stream, index as u32);
                 return Err(e.into());

@@ -138,7 +138,7 @@ try{
     if((Find-Control LicenseText).Current.Name -notmatch 'GNU GENERAL PUBLIC LICENSE'){throw "License missing"}
     if((Find-Control Credits).Current.Name -notmatch 'shiquc.*Frayxel'){throw "Frayxel credits missing"}
     $licenses=(Find-Control LicensePicker).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
-    foreach($entry in @{"Frayxel $([char]183) NOTICE"='Frayxel Frame Generation';"Frayxel $([char]183) MIT"='MIT License'}.GetEnumerator()){
+    foreach($entry in @{"FluxScale Models (FSFG) $([char]183) CC BY-NC 4.0"='CC BY-NC 4.0';"Frayxel $([char]183) NOTICE"='Frayxel Frame Generation';"Frayxel $([char]183) MIT"='MIT License'}.GetEnumerator()){
         $licenses.Expand()
         Wait-Pattern 10
         $item=$root.FindFirst([Windows.Automation.TreeScope]::Descendants,(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$entry.Key)))
@@ -157,14 +157,27 @@ try{
     }
     $lnk=Join-Path $env:LOCALAPPDATA "FluxScale\Test-$($p.Id)\FluxScale.lnk"
     $login=(Find-Control Login).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+    $startMin=(Find-Control StartMinimized).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+    $closeTray=(Find-Control CloseToTray).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
     $login.Toggle()
     Wait-Pattern 12
     if(!(Test-Path $lnk)){throw "Missing isolated startup shortcut"}
     $shortcut=(New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
     if($shortcut.TargetPath -ne $p.Path){throw "Wrong shortcut target"}
+    if($shortcut.Arguments){throw "Unexpected startup arguments: $($shortcut.Arguments)"}
+    $startMin.Toggle()
+    Wait-Pattern 10
+    $shortcut=(New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+    if($shortcut.Arguments -ne "--tray"){throw "Missing --tray startup argument"}
+    $startMin.Toggle()
+    Wait-Pattern 8
     $login.Toggle()
     Wait-Pattern 10
     if(Test-Path $lnk){throw "Startup shortcut was not removed"}
+    $closeTray.Toggle()
+    Wait-Pattern 6
+    $closeTray.Toggle()
+    Wait-Pattern 6
     Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class TrayTest { [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h); [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h,uint m,IntPtr w,IntPtr l); }'
     $hwnd=$p.MainWindowHandle
     (Find-Control TrayButton).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()

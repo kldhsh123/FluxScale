@@ -65,7 +65,7 @@ public sealed partial class MainWindow
         Gpu.ItemsSource = names.ToArray();
         Gpu.SelectedIndex = id == null ? Math.Clamp(preference, 0, 2) : index >= 0 ? index + 3 : names.Count - 1;
         MultiGpu.Visibility = devices.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
-        GpuFallback.Visibility = devices.Length > 1 || missingGpu != null ? Visibility.Visible : Visibility.Collapsed;
+        SetRowVisible(GpuFallback, devices.Length > 1 || missingGpu != null);
         UpdateTransfer();
     }
 

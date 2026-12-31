@@ -10,13 +10,24 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        try { _window = new MainWindow(); }
+        MainWindow window;
+        try { window = new MainWindow(); _window = window; }
         catch (Exception ex)
         {
             if (Environment.GetCommandLineArgs().Contains("--test-profiles"))
                 File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"startup-error.txt"),ex.ToString());
             throw;
         }
-        _window.Activate();
+        bool startupTask = false;
+        try
+        {
+            startupTask = args.UWPLaunchActivatedEventArgs?.Kind == Windows.ApplicationModel.Activation.ActivationKind.StartupTask
+                || Windows.ApplicationModel.AppInstance.GetActivatedEventArgs()?.Kind == Windows.ApplicationModel.Activation.ActivationKind.StartupTask;
+        }
+        catch { }
+        if (window.ShouldLaunchInTray(startupTask))
+            window.StartInTray();
+        else
+            window.Activate();
     }
 }

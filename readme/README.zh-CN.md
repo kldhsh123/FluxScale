@@ -21,14 +21,6 @@ FluxScale 为 Windows 上任意窗口化游戏、视频和应用提供实时 GPU
 
 <p align="center"><a href="FluxScale-zh-CN.png"><img src="FluxScale-zh-CN.png" width="680" alt="FluxScale 主界面，展示游戏配置、快速预设、帧生成、超分辨率和输出设置"></a></p>
 
-<h2 align="center">插帧前后对比</h2>
-
-<h3 align="center">12 FPS 对比 48 FPS</h3>
-
-<p align="center"><a href="FluxScale-12vs48.gif"><img src="FluxScale-preview.gif" width="624" alt="左侧为 12 FPS 原片，右侧为 FluxScale 四倍插帧"></a></p>
-
-<p align="center">这段视频选自 Rick Astley 的《Never Gonna Give You Up》。</p>
-
 ## 快速开始
 
 需要 Windows 10 2004 或更高版本的 x64 系统和较新的显卡驱动。FluxScale 支持 DirectX 12（默认）和 Vulkan 渲染。Frayxel 的 DirectX 11 模式通过 D3D11On12 运行，仍需支持 DirectX 12 的显卡。

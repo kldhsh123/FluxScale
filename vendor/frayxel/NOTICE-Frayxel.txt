@@ -1,10 +1,10 @@
 Frayxel Frame Generation (FXFG) by shiquc
-Unmodified Windows x64 D3D11, D3D12 and Vulkan SDKs 0.8.1, distributed under the MIT License.
+Unmodified Windows x64 D3D11, D3D12 and Vulkan SDKs 0.9.1, distributed under the MIT License.
 The license is included in LICENSE-Frayxel.txt.
-Corresponding 0.8.1 source and SDK archives (tag v2026.12.25):
-https://github.com/shiquc/Frayxel-Frame-Generation/tree/c521d94e5938d9e748e6fac88414f76c2985f93e
-packages/Frayxel-SDK-0.8.1-D3D12-win64.zip
-packages/Frayxel-SDK-0.8.1-D3D11-win64.zip
-packages/Frayxel-SDK-0.8.1-Vulkan-win64.zip
+Corresponding 0.9.1 source and SDK archives:
+https://github.com/shiquc/Frayxel-Frame-Generation/tree/4d9188e0d233ed9ee0e8f0377b769452bc139d2c
+packages/windows/Frayxel-SDK-0.9.1-D3D12-win64.zip
+packages/windows/Frayxel-SDK-0.9.1-D3D11-win64.zip
+packages/windows/Frayxel-SDK-0.9.1-Vulkan-win64.zip
 The unmodified motion model ships as models/frayxel/motion.json under the MIT License.
-https://github.com/shiquc/Frayxel-Frame-Generation/blob/c521d94e5938d9e748e6fac88414f76c2985f93e/frayxel/motion.json
+https://github.com/shiquc/Frayxel-Frame-Generation/blob/4d9188e0d233ed9ee0e8f0377b769452bc139d2c/frayxel/motion.json

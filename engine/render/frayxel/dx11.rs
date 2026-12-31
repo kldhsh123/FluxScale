@@ -8,7 +8,10 @@ use windows::{
         Direct3D11::*,
         Direct3D11on12::*,
         Direct3D12::*,
-        Dxgi::Common::{DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT},
+        Dxgi::Common::{
+            DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM,
+            DXGI_FORMAT_R16G16B16A16_FLOAT,
+        },
     },
     core::{Interface, s},
 };
@@ -82,11 +85,12 @@ fn weights() -> Result<Vec<f32>> {
 impl Stream11 {
     pub fn new(
         engine: &Engine,
-        input: &wgpu::Texture,
+        input: &mut wgpu::Texture,
         outputs: &[wgpu::Texture],
         hdr: bool,
         adaptive: bool,
         o: &mut Options,
+        fallback_rgba: impl FnOnce() -> wgpu::Texture,
     ) -> Result<Self> {
         let (lib, addr) = abi::load("frayxel_gpu.dll", s!("fxGetRealtimeApiD3D11"))
             .context("engine.frayxelLoad")?;
@@ -160,7 +164,7 @@ impl Stream11 {
                 ensure!(submit_phases.is_some(), "engine.frayxelMode");
             }
             let mut resources = Vec::new();
-            for (i, t) in std::iter::once(input).chain(outputs).enumerate() {
+            for (i, t) in std::iter::once(&*input).chain(outputs).enumerate() {
                 let flags = D3D11_RESOURCE_FLAGS {
                     BindFlags: if i == 0 {
                         D3D11_BIND_SHADER_RESOURCE.0 as u32
@@ -180,13 +184,13 @@ impl Stream11 {
                 resources.push(Some(wrapped.context("engine.dx")?));
             }
             let mut view = None;
-            let fmt = if hdr {
-                DXGI_FORMAT_R16G16B16A16_FLOAT
+            let (in_fmt, out_fmt) = if hdr {
+                (DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R16G16B16A16_FLOAT)
             } else {
-                DXGI_FORMAT_R8G8B8A8_UNORM
+                (DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM)
             };
             let srv = D3D11_SHADER_RESOURCE_VIEW_DESC {
-                Format: fmt,
+                Format: in_fmt,
                 ViewDimension: windows::Win32::Graphics::Direct3D::D3D_SRV_DIMENSION_TEXTURE2D,
                 Anonymous: D3D11_SHADER_RESOURCE_VIEW_DESC_0 {
                     Texture2D: D3D11_TEX2D_SRV {
@@ -200,12 +204,12 @@ impl Stream11 {
                 Some(&srv),
                 Some(&mut view),
             )?;
-            let input = view.context("engine.dx")?;
+            let input_view = view.context("engine.dx")?;
             let mut outputs = Vec::new();
             for r in &resources[1..] {
                 let mut out = None;
                 let uav = D3D11_UNORDERED_ACCESS_VIEW_DESC {
-                    Format: fmt,
+                    Format: out_fmt,
                     ViewDimension: D3D11_UAV_DIMENSION_TEXTURE2D,
                     ..Default::default()
                 };
@@ -240,7 +244,7 @@ impl Stream11 {
             }
             abi::check(rc, api.error)?;
             ensure!(!stream.is_null(), "Frayxel DX11 stream");
-            let this = Self {
+            let mut this = Self {
                 api,
                 submit_phases,
                 stream,
@@ -248,17 +252,60 @@ impl Stream11 {
                 bridge,
                 ctx,
                 resources,
-                input,
+                input: input_view,
                 outputs,
                 _lib: lib,
             };
-            let mut flags = 0;
-            abi::check(
-                this.api.format.unwrap()(stream, fmt.0 as u32, &mut flags),
-                this.api.error,
-            )?;
+            let (mut in_flags, mut out_flags) = (0, 0);
+            if hdr {
+                abi::check(
+                    this.api.format.unwrap()(stream, in_fmt.0 as u32, &mut in_flags),
+                    this.api.error,
+                )?;
+                out_flags = in_flags;
+            } else {
+                if this.api.format.unwrap()(stream, in_fmt.0 as u32, &mut in_flags) != 0 {
+                    in_flags = 0;
+                }
+                abi::check(
+                    this.api.format.unwrap()(stream, out_fmt.0 as u32, &mut out_flags),
+                    this.api.error,
+                )?;
+            }
+            if !hdr && (in_flags & 1 == 0) && (out_flags & 3 == 3) {
+                eprintln!("Frayxel DX11 BGRA8 input unsupported; falling back to RGBA8");
+                *input = fallback_rgba();
+                let flags = D3D11_RESOURCE_FLAGS {
+                    BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
+                    ..Default::default()
+                };
+                let mut wrapped: Option<ID3D11Resource> = None;
+                this.bridge.CreateWrappedResource(
+                    input.as_hal::<Dx12>().context("engine.dx")?.raw_resource(),
+                    &flags,
+                    D3D12_RESOURCE_STATE_COPY_SOURCE,
+                    D3D12_RESOURCE_STATE_COPY_SOURCE,
+                    &mut wrapped,
+                )?;
+                let wrapped = wrapped.context("engine.dx")?;
+                let srv = D3D11_SHADER_RESOURCE_VIEW_DESC {
+                    Format: DXGI_FORMAT_R8G8B8A8_UNORM,
+                    ViewDimension: windows::Win32::Graphics::Direct3D::D3D_SRV_DIMENSION_TEXTURE2D,
+                    Anonymous: D3D11_SHADER_RESOURCE_VIEW_DESC_0 {
+                        Texture2D: D3D11_TEX2D_SRV {
+                            MostDetailedMip: 0,
+                            MipLevels: 1,
+                        },
+                    },
+                };
+                let mut view = None;
+                dev.CreateShaderResourceView(&wrapped, Some(&srv), Some(&mut view))?;
+                this.resources[0] = Some(wrapped);
+                this.input = view.context("engine.dx")?;
+                in_flags = out_flags;
+            }
             ensure!(
-                flags & 3 == 3,
+                (in_flags & 1 != 0) && (out_flags & 2 != 0),
                 if hdr {
                     "engine.hdrUnsupported"
                 } else {
@@ -298,7 +345,8 @@ impl Stream11 {
             ..Default::default()
         };
         unsafe {
-            self.bridge.AcquireWrappedResources(&self.resources);
+            let active = &self.resources[..=count];
+            self.bridge.AcquireWrappedResources(active);
             let status = if let Some(times) = phases {
                 let p = abi::Phases::from_slice(&times[..count]);
                 let f = self.submit_phases.context("engine.frayxelMode")?;
@@ -306,7 +354,7 @@ impl Stream11 {
             } else {
                 self.api.submit.unwrap()(self.stream, &frame, &mut out)
             };
-            self.bridge.ReleaseWrappedResources(&self.resources);
+            self.bridge.ReleaseWrappedResources(active);
             self.ctx.Flush();
             if !(0..=2).contains(&status) {
                 abi::check(status, self.api.error)?;

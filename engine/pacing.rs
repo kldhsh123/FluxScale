@@ -81,7 +81,9 @@ impl Scheduler {
             },
             compute_budget: 0.7,
             delay_floor_ms: 0.,
-            delay_max_ms: 35.,
+            // UnevenSource::Even bounds its stamped grid delay by delay_max_ms (FlyHigh #151).
+            // A 24-30 FPS uneven source needs one frame interval plus pair/mid work (~45-65 ms).
+            delay_max_ms: if options.even_source { 120. } else { 35. },
             motion_adaptive: false,
             mid_cost_seed_ms: 3.,
             queue_capacity: 6,
@@ -495,6 +497,15 @@ fn advanced_pacing_options_are_independent() {
     assert_eq!(p.uneven_source, UnevenSource::Even);
     assert_eq!(p.timestamps, Timestamps::Arrival);
     assert_eq!(p.spread, 0.);
+    assert_eq!(p.delay_max_ms, 120.);
+    let fast = Scheduler::new(
+        Some(144.),
+        120.,
+        true,
+        &crate::render::model::Options::parse(&serde_json::json!({})),
+    )
+    .unwrap();
+    assert_eq!(fast.pacer.options().delay_max_ms, 35.);
 }
 
 #[test]

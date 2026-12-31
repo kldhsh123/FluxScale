@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.2.11
+
+### Added
+
+- Added full **Windows ARM64** build, NSIS/MSIX packaging, Frayxel ARM64 cross-compilation (`tools/build-frayxel-arm64.ps1`), and GitHub Actions (`windows-11-arm`) release automation with manual `workflow_dispatch` support.
+- Added an **in-app update dialog** showing scrollable GitHub release notes with one-click SHA-256 verified installer download into `<installDir>\cache\`, automatic launch, and post-update cache cleanup (Microsoft Store builds continue directing users to Store updates).
+- Added **Close window to system tray** and **Start minimized to tray on sign-in** app behavior settings persisted in `behavior.json` (#15).
+- Added **FluxScale Models (CC BY-NC 4.0)** license and attribution notice to the in-app license viewer (#16).
+- Added automatic target window screenshot capture when opening the **HUD protection** region editor (#17).
+- Added **application icons** beside window titles in the target window selector dropdown (with off-UI-thread extraction and legacy masked-icon transparency support).
+- Added a GitHub Actions workflow (`.github/workflows/release-notes.yml`) that automatically appends a bilingual download guide to GitHub Releases.
+
+### Changed
+
+- Updated **FlyHigh Engine** to [0.26.0 `main` `e29a575`](https://github.com/getflyhigh/flyhigh-engine/commit/e29a575b0e57f1b4c397630a8685c35e46644406) (#151–#155: bounded even-pacing delay, static repeating-pattern stability, time-aware `FH_Contrail`, `Contrail::Auto` for `FlyHighFG2s`, and HDR brightness clamping) and raised FlyHigh Pacer `even_source` `delay_max_ms` to 120 ms to match #151.
+- Updated **Frayxel** to SDK **0.9.1** ([`4d9188e`](https://github.com/shiquc/Frayxel-Frame-Generation/commit/4d9188e0d233ed9ee0e8f0377b769452bc139d2c)), bringing enhanced SDR static HUD contour protection (`v0.8.4`) and Edge V4 edge brightness refinement (`v0.9.1`).
+- Optimized host-side frame pacing and GPU pipeline without modifying upstream engines:
+  - Replaced `std::thread::sleep` on intermediate frame pacing across FlyHigh, Frayxel, and RIFE with a high-resolution Windows waitable timer + short spin finish (`precise_sleep`) for tighter frame-time consistency.
+  - Replaced per-frame shader conversions with zero-shader hardware `copy_texture_to_texture` (using `BGRA8` input with automatic `RGBA8` fallback) and fused command submissions for Frayxel, RIFE, and native HDR capture, plus batched DX12 resource barriers and active-slot-only transitions.
+  - Skipped redundant HDR `pack_hdr`/`unpack_hdr` passes and two full-resolution FP16 intermediate textures when using linear or nearest scaling on linear FP16 sources.
+- Updated the NSIS installer to perform a clean replacement of existing `app/` directories (checking for running instances) and added bilingual English/Chinese installer license terms.
+- Removed the redundant `FrayxelHint` banner from the frame generation panel and removed the unused "See the difference" preview section from the READMEs.
+
+### Fixed
+
+- Fixed engine-unsupported controls reappearing after app restart until the frame generation engine was re-selected, and updated `ui/packages.lock.json` for `win-arm64`.
+- Fixed output FPS accounting and adaptive phase budgeting in the render loop.
+- Fixed `flyhighfg2s` checksum drift in `packaging/models.ps1` and made `tools/sync-flyhigh.ps1` automatically keep model checksums in sync.
+
 ## 0.2.10
 
 ### Added

@@ -21,14 +21,6 @@ FluxScale brings real-time GPU frame generation and spatial upscaling to any win
 
 <p align="center"><a href="readme/FluxScale-en-US.png"><img src="readme/FluxScale-en-US.png" width="680" alt="FluxScale with game profiles, quick presets, frame generation, super resolution and output settings"></a></p>
 
-<h2 align="center">See the difference</h2>
-
-<h3 align="center">12 FPS vs 48 FPS</h3>
-
-<p align="center"><a href="readme/FluxScale-12vs48.gif"><img src="readme/FluxScale-preview.gif" width="624" alt="Original 12 FPS on the left, FluxScale 4× on the right"></a></p>
-
-<p align="center">This clip is from Rick Astley’s <em>Never Gonna Give You Up</em>.</p>
-
 ## Get started
 
 Use Windows 10 version 2004 or later on x64 with an up-to-date graphics driver. FluxScale renders with DirectX 12 (default) or Vulkan. Frayxel’s DirectX 11 mode uses D3D11On12 and requires a DirectX 12 capable GPU.

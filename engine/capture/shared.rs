@@ -25,7 +25,7 @@ pub(super) unsafe fn import_scrgb(
         dimension,
         mip_level_count: 1,
         sample_count: 1,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     };
     if gpu.adapter.get_info().backend == wgpu::Backend::Dx12 {
@@ -58,7 +58,7 @@ pub(super) unsafe fn import_scrgb(
         sample_count: 1,
         dimension,
         format,
-        usage: wgpu::TextureUses::RESOURCE,
+        usage: wgpu::TextureUses::RESOURCE | wgpu::TextureUses::COPY_SRC,
         memory_flags: wgpu::hal::MemoryFlags::empty(),
         view_formats: vec![],
     };

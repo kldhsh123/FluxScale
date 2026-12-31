@@ -1,4 +1,4 @@
-// Frayxel 0.8.1 V2, Windows x64. See vendor/frayxel/frayxel_rt{,_d3d12}.h.
+// Frayxel 0.9.1 V2, Windows x64/ARM64. See vendor/frayxel/frayxel_rt{,_d3d12}.h.
 use anyhow::{Context, Result, ensure};
 use std::ffi::{CStr, c_char, c_void};
 use windows::{
@@ -20,10 +20,16 @@ pub const CAP_MODEL_2X: u32 = 2;
 pub const CAP_TIMING: u32 = 8;
 pub const CAP_SCRGB: u32 = 16;
 pub const CAP_PHASES: u32 = 64;
+#[allow(dead_code)]
+pub const CAP_BGRA_OUTPUT: u32 = 4096;
+#[allow(dead_code)]
+pub const CAP_CACHED_FLOW: u32 = 8192;
 pub const OPT_HALF_FLOW: u32 = 1;
 pub const OPT_WIDE_MOTION: u32 = 2;
 pub const OPT_PIXEL_ART: u32 = 4;
 pub const OPT_SCRGB: u32 = 16;
+#[allow(dead_code)]
+pub const OPT_BGRA_OUTPUT: u32 = 64;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]

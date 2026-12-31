@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>0.2.10</Version>
+    <Version>0.2.11</Version>
     <ApplicationIcon>Assets\FluxScale.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Authors>kldhsh123</Authors>
@@ -9,8 +9,11 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <PlatformTarget>x64</PlatformTarget>
+    <PlatformTarget Condition="'$(Platform)' == 'ARM64'">arm64</PlatformTarget>
+    <PlatformTarget Condition="'$(Platform)' != 'ARM64'">x64</PlatformTarget>
+    <RuntimeIdentifier Condition="'$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(Platform)' != 'ARM64'">win-x64</RuntimeIdentifier>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <UseWinUI>true</UseWinUI>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <WindowsPackageType>None</WindowsPackageType>
@@ -26,6 +29,7 @@
     <Compile Remove="StoreUpdates.cs" Condition="'$(StoreBuild)' != 'true'" />
     <Content Include="Assets\FluxScale.png;Assets\FluxScale-Christmas.png;Assets\FluxScale.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\LICENSE" Link="LICENSE-FluxScale.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\LICENSE-FluxScale-Models.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Languages\*.json" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
     <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="2.7.2" />
@@ -51,6 +55,10 @@
           and $([System.IO.Directory]::GetDirectories('%(_UnusedWinUIDir.Identity)').Length) == 0" />
   </Target>
   <Target Name="CopyEngine" AfterTargets="Build">
-    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\target\$(Configuration)\fluxscale-engine.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(MSBuildProjectDirectory)\..\target\$(Configuration)\fluxscale-engine.exe')" />
+    <PropertyGroup>
+      <EngineSource Condition="'$(EnginePath)' != ''">$(EnginePath)</EngineSource>
+      <EngineSource Condition="'$(EngineSource)' == ''">$(MSBuildProjectDirectory)\..\target\$(Configuration)\fluxscale-engine.exe</EngineSource>
+    </PropertyGroup>
+    <Copy SourceFiles="$(EngineSource)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(EngineSource)')" />
   </Target>
 </Project>

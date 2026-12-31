@@ -19,6 +19,7 @@ public sealed partial class MainWindow : Window
 
     partial void InitReleases();
     partial void TranslateReleases();
+    partial void OnWindowRestoredFromTray();
 
     public MainWindow()
     {
@@ -27,10 +28,16 @@ public sealed partial class MainWindow : Window
         InitReleases();
         AppWindow.SetIcon(LogoPath);
         InitAppearance();
+        InitBehavior();
         _ = UpdateStartup();
         ResizeForDpi(this, 1160, 900);
         keys = new Hotkeys(WinRT.Interop.WindowNative.GetWindowHandle(this),
             pause => DispatcherQueue.TryEnqueue(() => Shortcut(pause)));
+        AppWindow.Closing += (_, args) =>
+        {
+            if (!allowExit && CloseToTray.IsChecked == true && HideToTrayCore())
+                args.Cancel = true;
+        };
         Closed += (_, _) => { closed = true; diagnostics?.Close(); cropWindow?.Close(); countdownCancel?.Cancel(); loadCounter?.Dispose(); RemoveTray();watcher.Stop();timer.Stop(); keys.Dispose(); Disconnect(); };
         timer.Tick += async (_, _) => await PollStatus();
         watcher.Tick+=DetectGame;watcher.Start();
@@ -43,6 +50,7 @@ public sealed partial class MainWindow : Window
         }
         catch (IOException ex) { Status.Text = ex.Message; }
         Profiles.SelectedIndex = 0;
+        RootLayout.Loaded += (_, _) => UpdateGeneration();
         _ = Execute(LoadWindows);
     }
 
@@ -343,6 +351,7 @@ public sealed partial class MainWindow : Window
     private async void Shortcut(string command)
     {
         if(command=="restore"){if(tray.Window!=0)RestoreTray();return;}
+        if(command=="tray_menu"){if(tray.Window!=0)ShowTrayMenu();return;}
         if (closed || editing) return;
         if (command == "auto_grab")
         {
@@ -563,12 +572,32 @@ public sealed partial class MainWindow : Window
         await RefreshAdapters();
         var list = await Request("list_windows");
         lastState = null;
-        Targets.Items.Clear();
+        var entries = new List<(JsonElement Item, nint Hwnd, int Pid, string Label)>();
         foreach (var item in list.GetProperty("windows").EnumerateArray())
         {
             var pid = item.GetProperty("pid").GetInt32();
             if (pid == Environment.ProcessId) continue;
-            Targets.Items.Add(new ComboBoxItem { Content = $"{item.GetProperty("title")}  ·  {pid}", Tag = item });
+            nint hwnd = ulong.TryParse(item.GetProperty("hwnd").GetString(), out var raw)
+                ? unchecked((nint)(nuint)raw)
+                : 0;
+            entries.Add((item, hwnd, pid, $"{item.GetProperty("title")}  ·  {pid}"));
+        }
+        var icons = await Task.Run(() => entries.Select(e => WindowIcons.CapturePixels(e.Hwnd, e.Pid)).ToArray());
+        if (closed) return;
+        Targets.Items.Clear();
+        for (int i = 0; i < entries.Count; i++)
+        {
+            var e = entries[i];
+            var pixels = icons[i].Pixels ?? WindowIcons.CaptureShellPixels(icons[i].FallbackExe);
+            var comboItem = new ComboBoxItem
+            {
+                Content = WindowIcons.CreateRow(pixels, e.Label),
+                Tag = e.Item,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(comboItem, e.Label);
+            ToolTipService.SetToolTip(comboItem, e.Label);
+            Targets.Items.Add(comboItem);
         }
         ErrorLogs.Visibility = Visibility.Collapsed;
         Status.Text = T("ready", Targets.Items.Count);
@@ -633,7 +662,7 @@ public sealed partial class MainWindow : Window
             passes=cfg.MotionPasses-1,repair=cfg.RepairMode-1,scene=cfg.SceneGuard,
             smart=cfg.Smart,follow_refresh=cfg.FollowRefresh,regions=cfg.Regions,crop=cfg.Crop,
             pin = cfg.HudPin, middles = cfg.MiddleWarp,
-            contrail = new[]{"mouse","on","off"}[cfg.Trajectory],
+            contrail = new[]{"auto","on","off"}[cfg.Trajectory],
             target = cfg.Target, fast = cfg.Fast, ratio = new double[]{0,1,1.5,2,-1}[cfg.Ratio],
             vrr = cfg.Sync == 2, nosync = cfg.Sync == 1, latency = cfg.Latency, queue = cfg.Depth,
             gpu=Selector(cfg),backend=cfg.Backend==1?"vulkan":"dx12",autotune=cfg.Autotune,tune_cache=Path.Combine(Path.GetDirectoryName(ProfileDir)!,"TuneCache"),capture_gpu=cfg.Dxgi?1:cfg.CaptureCard,

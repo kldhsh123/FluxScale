@@ -1,0 +1,48 @@
+﻿FluxScale — 许可协议与第三方条款
+
+安装或使用 FluxScale 即表示你已知悉以下适用于本软件、随附插帧引擎与模型权重的许可条款。完整许可文本会一并安装至程序目录，也可随时在软件内「应用设置 → 关于 → 许可证」中查看。
+
+======================================================================
+1. FluxScale 应用与宿主引擎（GPL v3）
+======================================================================
+Copyright (c) 2026 kldhsh123
+项目仓库：https://github.com/kldhsh123/FluxScale
+
+FluxScale 的界面、画面捕获管线与宿主引擎代码采用 GNU 通用公共许可证 v3.0（GPL v3）发布，完整文本见程序目录下的 LICENSE-FluxScale.txt。GPL v3 仅适用于应用程序代码，不延伸至单独授权的模型权重。
+
+======================================================================
+2. 非商业性使用模型权重（CC BY-NC 4.0）
+======================================================================
+以下随附的模型权重单独采用知识共享署名-非商业性使用 4.0 国际许可协议（CC BY-NC 4.0，https://creativecommons.org/licenses/by-nc/4.0/deed.zh-hans）：
+
+- FluxScale（FSFG）模型权重（Lite R3、Base R3、Pro R3）
+  Copyright (c) 2026 kldhsh123
+  权重仓库：https://github.com/kldhsh123/FluxScale-Models
+  许可文件：LICENSE-FluxScale-Models.txt
+
+- FlyHigh 模型权重（FlyHighFG、FlyHighFG2、FlyHighFG2s）
+  项目仓库：https://github.com/getflyhigh/flyhigh-engine
+  许可文件：models\WEIGHTS_LICENSE.md
+
+在遵守署名的前提下，可免费用于个人娱乐、学习、研究等非商业用途。若将上述模型权重用于商业分发、盈利产品或商业服务，须另行向各自版权方取得商业授权。
+
+======================================================================
+3. 宽松许可的引擎、模型与组件
+======================================================================
+- FlyHigh 引擎代码：Apache License 2.0（LICENSE、NOTICE）
+  https://github.com/getflyhigh/flyhigh-engine
+
+- Frayxel Frame Generation（D3D11 / D3D12 / Vulkan SDK 与 AI 运动融合模型）：MIT 许可（LICENSE-Frayxel.txt、NOTICE-Frayxel.txt）
+  https://github.com/shiquc/Frayxel-Frame-Generation
+
+- Practical-RIFE（RIFE v4.22-lite 与 v4.26 视频插帧权重）：MIT 许可（models\rife-v4.22-lite\LICENSE-RIFE.txt）
+  https://github.com/hzwer/Practical-RIFE
+
+- 缩放着色器与编译器：AMD FidelityFX FSR 1（MIT）、NVIDIA Image Scaling / NIS（MIT）及 Microsoft DirectX Shader Compiler / DXIL（LICENSE-Scaling.txt、LICENSE-dxcompiler.txt、LICENSE-dxil.txt）。
+
+======================================================================
+4. 安装与覆盖更新说明
+======================================================================
+检测到目标目录已存在旧版 FluxScale 时，安装程序会先清空旧版 app 目录再安装新版本，以避免残留过时的引擎、模型或运行库文件。你在 %LOCALAPPDATA%\FluxScale\Profiles 中保存的游戏配置、快捷键、语言与主题设置均会完整保留。
+
+本软件按“现状”提供，不提供任何明示或暗示的担保。

@@ -113,7 +113,7 @@ pub struct Options {
     pub blend: crate::Blend,
     /// realtime with fast_render: `SessionOptions::pin` (default on)
     pub pin: bool,
-    /// realtime: `SessionOptions::contrail` (default mouse, here the same as on: a Generator has no camera warp)
+    /// realtime: `SessionOptions::contrail` (default auto; mouse bends as on does here: a Generator has no camera warp)
     pub contrail: crate::Contrail,
     /// persisted autotune table for this frame size ("" = default kernel routing)
     pub tune: String,
@@ -337,6 +337,12 @@ impl Generator {
         let v = self.read_out(gpu)?;
         self.last_mid_ms = t0.elapsed().as_secs_f64() * 1000.0;
         Ok(Some(v))
+    }
+
+    /// The time of the next frame pushed, in the host's units: with frames unevenly apart, FH_Contrail compares the
+    /// motion of two pairs per unit of time. A push without one counts as evenly spaced.
+    pub fn set_time(&mut self, time: f64) {
+        self.gen.set_time(time);
     }
 
     /// Push the next source frame; returns the frames to display, in order. `factor` = output frames per source

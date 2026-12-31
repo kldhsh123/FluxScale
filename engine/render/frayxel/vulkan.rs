@@ -71,11 +71,12 @@ pub(super) struct StreamVk {
 impl StreamVk {
     pub fn new(
         engine: &Engine,
-        input: &wgpu::Texture,
+        input: &mut wgpu::Texture,
         outputs: &[wgpu::Texture],
         hdr: bool,
         adaptive: bool,
         o: &mut Options,
+        fallback_rgba: impl FnOnce() -> wgpu::Texture,
     ) -> Result<Self> {
         let (lib, addr) = abi::load("frayxel_vk.dll", s!("fxGetRealtimeApiVulkan"))
             .context("engine.frayxelLoad")?;
@@ -156,7 +157,7 @@ impl StreamVk {
                 format: if hdr {
                     vk::Format::R16G16B16A16_SFLOAT
                 } else {
-                    vk::Format::R8G8B8A8_UNORM
+                    vk::Format::B8G8R8A8_UNORM
                 },
                 current: image(input)?,
                 factor: outputs.len() as u32 + 1,
@@ -190,13 +191,38 @@ impl StreamVk {
                 frame,
                 _lib: lib,
             };
-            let mut flags = 0;
-            abi::check(
-                this.api.format.unwrap()(stream, this.frame.format.as_raw() as u32, &mut flags),
-                this.api.error,
-            )?;
+            let out_fmt = if hdr {
+                vk::Format::R16G16B16A16_SFLOAT
+            } else {
+                vk::Format::R8G8B8A8_UNORM
+            };
+            let (mut in_flags, mut out_flags) = (0, 0);
+            if hdr {
+                abi::check(
+                    this.api.format.unwrap()(stream, this.frame.format.as_raw() as u32, &mut in_flags),
+                    this.api.error,
+                )?;
+                out_flags = in_flags;
+            } else {
+                if this.api.format.unwrap()(stream, this.frame.format.as_raw() as u32, &mut in_flags)
+                    != 0
+                {
+                    in_flags = 0;
+                }
+                abi::check(
+                    this.api.format.unwrap()(stream, out_fmt.as_raw() as u32, &mut out_flags),
+                    this.api.error,
+                )?;
+            }
+            if !hdr && (in_flags & 1 == 0) && (out_flags & 3 == 3) {
+                eprintln!("Frayxel Vulkan BGRA8 input unsupported; falling back to RGBA8");
+                *input = fallback_rgba();
+                this.frame.format = vk::Format::R8G8B8A8_UNORM;
+                this.frame.current = image(input)?;
+                in_flags = out_flags;
+            }
             ensure!(
-                flags & 3 == 3,
+                (in_flags & 1 != 0) && (out_flags & 2 != 0),
                 if hdr {
                     "engine.hdrUnsupported"
                 } else {

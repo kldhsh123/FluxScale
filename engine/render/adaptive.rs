@@ -62,18 +62,45 @@ fn reduce_phases_without_second_cooldown() {
 
 // Keep a midpoint available for the normal deadline guard. Eliminate extra
 // phases first, otherwise a slow interval creates even more GPU work.
-pub(super) fn fit(n: usize, period: f64, pair: f64, mid: f64) -> usize {
-    if n <= 2 || pair <= 0. || mid <= 0. {
+pub(super) fn fit(n: usize, period: f64, pair: f64, mid: f64, extra_mid: f64) -> usize {
+    if n <= 2
+        || period <= 0.
+        || pair <= 0.
+        || mid <= 0.
+        || !period.is_finite()
+        || !pair.is_finite()
+        || !mid.is_finite()
+    {
         return n;
     }
-    let extra = ((period * 0.9 - pair) / mid).floor().clamp(1., 3.) as usize;
-    n.min(1 + extra)
+    let budget = period * 0.9 - pair;
+    let extra_mid = if extra_mid.is_finite() && extra_mid > 0. {
+        extra_mid
+    } else {
+        mid
+    };
+    let phases = if budget < mid {
+        1
+    } else {
+        (1. + ((budget - mid) / extra_mid).floor()).clamp(1., 3.) as usize
+    };
+    n.min(1 + phases)
 }
 #[test]
 fn measured_budget_limits_extra_phases() {
-    assert_eq!(fit(4, 27., 36.8, 15.9), 2);
-    assert_eq!(fit(4, 25., 10., 6.), 3);
-    assert_eq!(fit(4, 25., 5., 2.), 4);
-    assert_eq!(fit(1, 25., 5., 2.), 1);
-    assert_eq!(fit(4, 25., 0., 0.), 4);
+    assert_eq!(fit(4, 27., 36.8, 15.9, 15.9), 2);
+    assert_eq!(fit(4, 25., 10., 6., 6.), 3);
+    assert_eq!(fit(4, 25., 5., 2., 2.), 4);
+    assert_eq!(fit(1, 25., 5., 2., 2.), 1);
+    assert_eq!(fit(4, 25., 0., 0., 0.), 4);
+}
+
+#[test]
+fn measured_extra_phases_use_their_own_cost() {
+    // A 16.67 ms interval has enough room for three 1 ms extra phases
+    // after a 7 ms pair and a 5 ms first phase.
+    assert_eq!(fit(4, 16.67, 7., 5., 1.), 4);
+    assert_eq!(fit(4, 16.67, 7., 5., 2.), 3);
+    // Without a measured extra phase cost, use the first phase as fallback.
+    assert_eq!(fit(4, 16.67, 7., 5., 0.), 2);
 }

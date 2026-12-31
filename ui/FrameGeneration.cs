@@ -18,7 +18,6 @@ public sealed partial class MainWindow
         FxAiHint.Text=T("fxAiHint");
         FxMode.Header = T("mode");
         Choices(FxMode,"fixed2","fixed3","fixed4","fixed5","fixed6","fxAdaptive");
-        FrayxelHint.Text = T("frayxelHint");
         FrameModel.Header = T("frameModel");
         Choices(FrameModel,"classicModel","fullModel","lightModel");
         FluxModel.Header = T("fluxModelLabel");
@@ -100,18 +99,21 @@ public sealed partial class MainWindow
         bool hdrEnabled = hdrSupported && CaptureApi.SelectedIndex != 1 && (fx || RenderBackend.SelectedIndex != 1);
         bool fxPixelSupported = fxDx11 && !balanced && !fxAdaptive && !(hdrEnabled && HdrOutput.IsChecked == true);
 
-        FxSettings.Visibility = FrayxelHint.Visibility = fx ? Visibility.Visible : Visibility.Collapsed;
-        FxBackendRow.Visibility = FxModeRow.Visibility = fx && !ai ? Visibility.Visible : Visibility.Collapsed;
+        FxSettings.Visibility = fx ? Visibility.Visible : Visibility.Collapsed;
+        SetRowVisible(FxBackend, fx && !ai);
+        SetRowVisible(FxMode, fx && !ai);
         FxFlowTools.Visibility = fx && !ai ? Visibility.Visible : Visibility.Collapsed;
         SetRowVisible(FxPixel, fxPixelSupported);
         FxPixel.IsEnabled = fxPixelSupported;
         FxAiHint.Visibility = ai ? Visibility.Visible : Visibility.Collapsed;
-        FrameModelRow.Visibility = fx || fsfg || rife ? Visibility.Collapsed : Visibility.Visible;
-        FluxModelRow.Visibility = fsfg ? Visibility.Visible : Visibility.Collapsed;
-        RifeModelRow.Visibility = rife ? Visibility.Visible : Visibility.Collapsed;
-        ModeRow.Visibility = FastRow.Visibility = fx ? Visibility.Collapsed : Visibility.Visible;
-        TargetRow.Visibility = FollowRefreshRow.Visibility = !fx || fxAdaptive ? Visibility.Visible : Visibility.Collapsed;
-        SmartRow.Visibility = fx || rife ? Visibility.Collapsed : Visibility.Visible;
+        SetRowVisible(FrameModel, !fx && !fsfg && !rife);
+        SetRowVisible(FluxModel, fsfg);
+        SetRowVisible(RifeModel, rife);
+        SetRowVisible(Mode, !fx);
+        SetRowVisible(Fast, !fx);
+        SetRowVisible(Target, !fx || fxAdaptive);
+        SetRowVisible(FollowRefresh, !fx || fxAdaptive);
+        SetRowVisible(Smart, !fx && !rife);
         AdvancedFrames.Visibility = fx ? Visibility.Collapsed : Visibility.Visible;
 
         bool supportsCamera = !fx && !rife;
